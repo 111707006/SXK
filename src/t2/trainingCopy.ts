@@ -38,6 +38,8 @@ export function childLabel(name: string | undefined): string {
 
 export const COMMON = {
   back: '返回',
+  /** 導覽列左上角那顆按鈕上的字（使用者 2026-11-30：只有箭頭不夠明顯）。 */
+  prevPage: '上一页',
   close: '关闭',
   comingSoon: '即将开放',
 } as const;

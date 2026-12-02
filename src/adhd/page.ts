@@ -38,6 +38,9 @@ export const PAGE_PROBES: readonly { name: string; text: string }[] = [
   { name: 'resetCase（開新個案）', text: 'resetCase=function(){' },
   { name: '個案 JSON 的 system 標記', text: "system:'SXK-ADHD-SCREEN'" },
   { name: '報告頁區塊', text: 'id="st_s2"' },
+  // bridge 換掉的兩句「只存在你的设备」（2026-12-02）：客戶換版改了這兩句，要重看新的字還對不對。
+  { name: '報告「个案档只存在你的设备」', text: '个案档只存在你的设备；带去后续评估系统时导入即可。' },
+  { name: '自動保存「仅保存在当前浏览器与设备」', text: '仅保存在当前浏览器与设备，请勿在共用设备上留存个人资料。' },
 ];
 
 /**

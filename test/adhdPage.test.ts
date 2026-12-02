@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ADHD_PAGE_FILE, PAGE_PROBES, bridgeTag, patchAdhdPage } from '../src/adhd/page';
@@ -64,5 +65,62 @@ describe('成人篩查頁面換成我們的主色（客戶 2026-12-02）', () =>
   it('八位數（帶透明度）與 rgba() 也換，透明度原樣', () => {
     expect(recolorPage('a{color:#1F4A3D80;b:rgba(31,74,61,.16)}')).toBe('a{color:#2D3E2B80;b:rgba(45,62,43,.16)}');
     expect(recolorPage('#fff #FFFFFF rgb(300,1,1)')).toBe('#fff #FFFFFF rgb(300,1,1)');
+  });
+});
+
+/**
+ * 客戶頁面說個案「只存在你的设备」「仅保存在当前浏览器与设备」，報告其實會存到伺服器；bridge 看 DOM 換字（2026-12-02）。
+ * 在 vm 裡跑真的 bridge（後台只讀、沒通行證：最早返回的那條路），把客戶原句當文字節點餵給它的 MutationObserver。
+ */
+describe('bridge 換掉「只存在你的设备」', () => {
+  const bridge = readFileSync(join(ROOT, 'src/adhd/bridge.js'), 'utf8');
+  const report = '个案档只存在你的设备；带去后续评估系统时导入即可。';
+  const autosave = '仅保存在当前浏览器与设备，请勿在共用设备上留存个人资料。';
+
+  type Text = { nodeType: 3; nodeValue: string };
+  const text = (v: string): Text => ({ nodeType: 3, nodeValue: v });
+
+  function boot(bodyText: Text) {
+    let observer: ((list: unknown[]) => void) | null = null;
+    const win: Record<string, unknown> = {
+      location: { search: '?admin-view=1', pathname: '/assess/', replace() {} },
+      localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+      document: {
+        documentElement: { style: {} },
+        body: { nodeType: 1, childNodes: [{ nodeType: 1, childNodes: [bodyText] }] },
+        addEventListener() {},
+      },
+      URLSearchParams,
+      MutationObserver: class {
+        constructor(cb: (list: unknown[]) => void) { observer = cb; }
+        observe() {}
+      },
+    };
+    win.window = win;
+    runInNewContext(bridge, win);
+    return (list: unknown[]) => observer!(list);
+  }
+
+  it('原句真的在客戶原檔裡（測試沒有對著空字串跑）', () => {
+    expect(original).toContain(report);
+    expect(original).toContain(autosave);
+  });
+
+  it('載入時已在頁面上的、之後加進來的、改字的，都換掉；其他字不動', () => {
+    const initial = text('前面' + autosave);
+    const fire = boot(initial);
+    expect(initial.nodeValue).toBe('前面填写中的草稿仅保存在当前浏览器与设备，完成后结果会保存到您登录的账号；请勿在共用设备上留存个人资料。');
+
+    const note = text(report);
+    fire([{ type: 'childList', addedNodes: [{ nodeType: 1, childNodes: [{ nodeType: 1, childNodes: [note] }] }] }]);
+    expect(note.nodeValue).toBe('结果会保存到您登录的账号；另存的个案档只存在你的设备，带去后续评估系统时导入即可。');
+
+    const changed = text(autosave);
+    fire([{ type: 'characterData', target: changed, addedNodes: [] }]);
+    expect(changed.nodeValue).not.toContain('仅保存在当前浏览器与设备，请勿');
+
+    const other = text('已保存：张三_量表评定.json');
+    fire([{ type: 'childList', addedNodes: [other] }]);
+    expect(other.nodeValue).toBe('已保存：张三_量表评定.json');
   });
 });

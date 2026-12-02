@@ -78,6 +78,39 @@
     if (!retry) setTimeout(function () { if (toastEl) toastEl.style.display = 'none'; }, 2500);
   }
 
+  // ───────────────────── 資料存在哪裡的字（2026-12-02） ─────────────────────
+  // 客戶頁面說個案「只存在你的设备」「仅保存在当前浏览器与设备」；接上平台以後報告會存到伺服器，這兩句不對
+  // （使用者 2026-12-02：與成人心理一樣由 bridge 換）。兩句都是客戶頁面在閉包裡動態寫進去的，包不到函式，
+  // 只能看 DOM：文字節點出現原句就換。原句找不到（客戶換版）就不動，探針（src/adhd/page.ts）會先讓建置失敗。
+  var WORDING = [
+    ['个案档只存在你的设备；带去后续评估系统时导入即可。',
+      '结果会保存到您登录的账号；另存的个案档只存在你的设备，带去后续评估系统时导入即可。'],
+    ['仅保存在当前浏览器与设备，请勿在共用设备上留存个人资料。',
+      '填写中的草稿仅保存在当前浏览器与设备，完成后结果会保存到您登录的账号；请勿在共用设备上留存个人资料。'],
+  ];
+  function fixWording(node) {
+    if (node.nodeType === 3) {
+      var t = node.nodeValue;
+      for (var w = 0; w < WORDING.length; w++) {
+        if (t.indexOf(WORDING[w][0]) !== -1) t = t.split(WORDING[w][0]).join(WORDING[w][1]);
+      }
+      if (t !== node.nodeValue) node.nodeValue = t;
+      return;
+    }
+    var kids = node.childNodes;
+    if (kids) for (var k = 0; k < kids.length; k++) fixWording(kids[k]);
+  }
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(function (list) {
+      for (var m = 0; m < list.length; m++) {
+        if (list[m].type === 'characterData') fixWording(list[m].target);
+        var added = list[m].addedNodes;
+        if (added) for (var a = 0; a < added.length; a++) fixWording(added[a]);
+      }
+    }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  }
+  if (document.body) fixWording(document.body);
+
   // ───────────────────────── 只讀檢視 ─────────────────────────
   if (viewId || adminViewId) {
     var admin = !!adminViewId;

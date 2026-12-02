@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>情绪行为综合筛查量表（成人版）</title>
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:128px}
+body{margin:0;color:#183b37;background:#f3f5ee;font:16px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",sans-serif}
+[hidden]{display:none!important}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid #b6c8bd;background:#fff;color:#214c42;padding:8px 16px;border-radius:9px;font-size:14px;font-weight:600}
+button:hover:not(:disabled){background:#e8f1e6}
+.primary{background:#255448;color:#fff;border-color:#255448}.primary:hover:not(:disabled){background:#346a5b}
+.big{font-size:17px;padding:12px 28px}
+.textlink{border:0;background:none;padding:2px 4px;text-decoration:underline;text-underline-offset:3px;color:#23634e}
+:focus-visible{outline:3px solid #bb7d31;outline-offset:2px}
+#top{position:sticky;top:0;z-index:5;background:#183f39;color:#fff;box-shadow:0 2px 10px #0002}
+.bar{max-width:940px;margin:auto;display:flex;align-items:center;gap:12px;padding:9px 20px}
+
+.who{min-width:0;margin-right:auto}.who b{display:block;font-size:17px;line-height:1.35}.who span{font-size:12px;color:#c4d6cb}
+.codebox{flex:none;text-align:right;border:1px solid #6f938a;border-radius:9px;padding:3px 11px;line-height:1.35}.codebox b{font-size:14px;letter-spacing:.02em;white-space:nowrap}
+.steps{background:#fff;color:#214c42;border-bottom:1px solid #d1dad0}
+.steps>div{max-width:940px;margin:auto;display:flex;gap:4px;padding:6px 14px}
+.steps a{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;text-decoration:none;color:inherit;padding:5px 6px;border-radius:8px;font-size:14px;font-weight:600;white-space:nowrap}
+.steps a:hover,.steps a.now{background:#e5eee2}.steps a.off{opacity:.45;cursor:default}.steps a.off:hover{background:none}
+.steps i{font-style:normal;width:22px;height:22px;border-radius:50%;border:1.5px solid #9bb3a6;display:grid;place-items:center;font-size:12px;flex:none}
+.steps a.done i{background:#2f6b55;border-color:#2f6b55;color:#fff}.steps small{font-weight:400;color:#61766d}
+main{max-width:940px;margin:auto;padding:16px 20px 50px}
+.card{background:#fff;border:1px solid #d1dad0;border-radius:16px;padding:20px 22px;margin:0 0 16px}
+.card>h2{display:flex;align-items:center;gap:10px;font-size:21px;line-height:1.35;margin:0 0 14px;flex-wrap:wrap}
+.card>h2 i{font-style:normal;background:#255448;color:#fff;border-radius:50%;width:30px;height:30px;display:grid;place-items:center;font-size:15px;flex:none}
+.card>h2 small{font-size:13px;font-weight:400;color:#61766d}
+h3{font-size:16px;margin:16px 0 8px}p{margin:6px 0 10px}small{font-size:13px;color:#586c64}
+.warnline{background:#f5ede2;border-left:4px solid #8a6141;color:#5a3d27;border-radius:0 8px 8px 0;padding:9px 12px;font-size:14px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,.85fr);gap:14px;margin-top:14px}.grid>.full{grid-column:1/-1}
+.field{display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:600;min-width:0}
+.field input,.field select,.field textarea{width:100%;min-width:0;background:#fff;border:1px solid #aebfb4;border-radius:8px;padding:8px 10px;font-weight:400;font-size:16px;height:44px}
+.field textarea{resize:vertical;height:auto;min-height:70px}.field input:disabled,.field select:disabled{background:#eef1ec}
+.birth{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:6px}.birth select{padding:6px 4px}
+.age{display:flex;align-items:center;gap:6px;min-height:44px;background:#eef4ea;border-radius:8px;padding:4px 12px;font-weight:600;flex-wrap:wrap}.age b{font-size:24px}.age.empty{font-weight:400;font-size:13px;color:#61766d}.age.bad{background:#f2e4d4;color:#6a4327}.age small{flex-basis:100%;color:inherit}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg label{position:relative;cursor:pointer}.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg span{display:block;text-align:center;border:1.5px solid #c3d2c6;background:#fff;border-radius:9px;padding:8px 22px;font-size:15px;font-weight:500;min-height:42px}
+.seg label:hover span{background:#eef5ec}
+.seg input:checked+span{background:#255448;border-color:#255448;color:#fff;font-weight:700}
+.seg input:focus-visible+span{outline:3px solid #bb7d31;outline-offset:2px}
+.seg input:disabled+span{cursor:not-allowed;opacity:.5}
+#rolehint{color:#7a4f30;font-weight:400}#rolehint:empty{display:none}
+.consent{display:flex;align-items:center;flex-wrap:wrap;background:#f0f5ef;border:1.5px solid #b9ccbd;border-radius:10px;padding:12px 14px;margin-top:16px}
+.consent label,.after label{display:flex;align-items:center;gap:9px;cursor:pointer}.consent input,.after input{width:19px;height:19px;accent-color:#285d4c;flex:none}.consent .textlink{font-size:16px;font-weight:700}
+.minor{text-align:right;margin-top:8px}.minor .textlink{font-weight:400;font-size:13px}
+.howto{background:#eef4ea;border-radius:10px;padding:10px 14px}.howto b{display:inline-block;margin-right:8px;color:#6a4327}
+.banner{border-radius:10px;padding:10px 14px;margin:12px 0;background:#f7efdf;border:1px solid #d6bd92;color:#5f4425}.banner button{margin:3px 0 3px 8px;padding:3px 12px}
+.tools{position:sticky;top:var(--toph,100px);z-index:3;background:#fff;border-bottom:1px solid #dbe3d9;padding:8px 0 10px}
+.line{display:flex;align-items:center;gap:12px}.meter{flex:1;height:9px;background:#dde5d9;border-radius:6px;overflow:hidden}.meter i{display:block;height:100%;background:#3d7a5f;transition:width .25s}
+.jump{display:flex;gap:6px;overflow-x:auto;padding-top:8px}.jump a{flex:0 0 auto;display:flex;align-items:center;gap:5px;text-decoration:none;border:1px solid #c6d5c8;border-radius:20px;padding:2px 10px;font-size:13px;color:inherit}.jump a.done{background:#e0eddc;border-color:#80a58a}.jump b{font-size:11px;color:#61766d}
+.skipwarn{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#7b5236;color:#fff;border-radius:9px;padding:6px 8px 6px 12px;margin-top:8px;font-size:14px;font-weight:600}.skipwarn button{flex:none;padding:3px 12px}
+fieldset.lock{border:0;margin:0;padding:0;min-width:0}fieldset.lock:disabled{opacity:.55}
+.domain{border-top:3px solid var(--d);margin-top:22px;scroll-margin-top:92px}
+.domain>header{display:flex;align-items:center;gap:10px;padding:10px 0 2px}.domain>header h3{margin:0;font-size:18px}.domain>header em{margin-left:auto;font-style:normal;font-size:13px;color:#61766d}
+.ico{width:34px;height:34px;border-radius:10px;background:var(--d);display:grid;place-items:center;flex:none}.ico svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.q{border:0;border-radius:10px;margin:4px -10px;padding:9px 10px;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:8px 16px;align-items:center;min-width:0;scroll-margin-top:240px;scroll-margin-bottom:60px}
+.q>p{margin:0;font-weight:500}.q>p b{color:#6c877b;font-size:13px;margin-right:6px}
+.q .seg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}.q .seg span{padding:5px 1px;font-size:14px;line-height:1.3;white-space:nowrap}.q .seg span small{display:block;font-size:10px;font-weight:400;color:inherit;opacity:.75}
+.q .seg .a0 input:checked+span{background:#3d7a5f;border-color:#3d7a5f}.q .seg .a1 input:checked+span{background:#e3cf9f;border-color:#a98a45;color:#3a2b08}.q .seg .a2 input:checked+span{background:#c9a572;border-color:#8c6a38;color:#2b1a04}.q .seg .a3 input:checked+span{background:#93683f;border-color:#93683f}.q .seg .a4 input:checked+span{background:#65412a;border-color:#65412a}
+.q.answered:not(.cur){background:#f6f9f4}.q.cur{background:#fbf5e8;box-shadow:inset 3px 0 #a98a45}.q.skipped{background:#f4e9dc;box-shadow:inset 4px 0 #7b5236,0 0 0 1.5px #b08a68}
+.after{font-size:14px;color:#47615a;padding:6px 0 0}
+.note-in{margin-top:22px}
+.finish{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:20px}
+dialog{border:0;border-radius:16px;padding:22px 24px;width:min(620px,94vw);max-height:86vh;color:inherit;box-shadow:0 20px 60px #0006}dialog::backdrop{background:#0b221d99}
+dialog h3{margin:0 0 8px;font-size:20px}dialog ol{padding-left:22px;margin:0}dialog li{margin-bottom:8px}dialog li p{margin:0;font-size:14px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+/* 报告页 */
+.report{background:#fff;border:1px solid #d1dad0;border-radius:16px;padding:24px 28px}
+.rhead{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;border-bottom:3px solid #255448;padding-bottom:10px}.rhead span{font-size:12px;color:#5a736a;letter-spacing:.1em}.rhead h1{font-size:23px;line-height:1.35;margin:2px 0}.rhead p{margin:0;font-size:14px;color:#47615a}
+.rcode{flex:none;text-align:right}.rcode b{font-size:16px;white-space:nowrap}
+.rid{display:flex;gap:8px 24px;align-items:center;flex-wrap:wrap;padding:10px 0}.rid strong{font-size:24px;overflow-wrap:anywhere}.rid dl{display:flex;flex-wrap:wrap;gap:4px 20px;margin:0}.rid dt{font-size:11px;color:#61766d}.rid dd{margin:0;font-size:14px;font-weight:600}
+.verdict{border-radius:12px;padding:14px 18px}.verdict h2{margin:0 0 4px;font-size:22px;line-height:1.4}.verdict p{margin:0}
+.verdict.t0{background:#e8f2e4;border:1.5px solid #a9c8a3;color:#1f4a30}.verdict.t1{background:#f3e8d8;border:1.5px solid #c7a77d;color:#57391f}.verdict.t2{background:#8a6140;border:1.5px solid #8a6140;color:#fff}.verdict.t3{background:#5c3a24;border:1.5px solid #5c3a24;color:#fff}
+.steps3{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.steps3 li{border:1px solid #d3ddd0;border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:26px 1fr;gap:3px 8px;align-content:start}.steps3 i{font-style:normal;width:24px;height:24px;border-radius:50%;background:#255448;color:#fff;display:grid;place-items:center;font-size:13px}.steps3 b{align-self:center}.steps3 span{grid-column:1/-1;font-size:13px;line-height:1.55}
+.viz{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:16px;align-items:center}.radar{width:100%;height:auto;overflow:visible}
+.scores{display:grid;gap:3px}.srow{display:grid;grid-template-columns:166px minmax(36px,1fr) 48px 82px;gap:8px;align-items:center;padding:3px 6px;border-radius:8px}.srow.on{background:#f4eadd}.srow .lab{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;white-space:nowrap}.srow .ico{width:24px;height:24px;border-radius:7px}.srow .ico svg{width:15px;height:15px}.srow>b{text-align:right;font-size:17px}.srow>b small{font-size:11px;font-weight:400}
+.sbar{height:11px;background:#e6eae2;border-radius:6px;overflow:hidden}.sbar i{display:block;height:100%}
+.lv{display:inline-block;text-align:center;font-size:12px;font-weight:700;border-radius:6px;padding:2px 6px;white-space:nowrap}.lv.h0{background:#dfeada;color:#2a4d2f}.lv.h1{background:#efe3c2;color:#4a380d}.lv.h2{background:#8a6140;color:#fff}.lv.h3{background:#5c3a24;color:#fff}
+.total{border-top:1px dashed #bccdbd;margin-top:4px;padding:6px 6px 0;font-size:14px}.total b{font-size:20px}.total span{float:right;font-size:12px;color:#61766d}.total span i{display:inline-block;width:13px;height:13px;background:#f4eadd;border:1px solid #cdb99d;border-radius:3px;margin-right:5px;vertical-align:-2px}
+.focus{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.focus article{border:1px solid #d8d2c4;border-left:5px solid var(--d);border-radius:10px;padding:9px 12px}.focus header{display:flex;align-items:center;gap:8px;margin-bottom:3px}.focus header .lv{margin-left:auto}.focus .ico{width:26px;height:26px;border-radius:7px}.focus .ico svg{width:16px;height:16px}.focus p{margin:3px 0;font-size:13px;line-height:1.55;overflow-wrap:anywhere}.focus em{font-style:normal;font-weight:700;color:#6a4a31;margin-right:7px}.focus .why{color:#5f4a38;background:#f6efe5;border-radius:6px;padding:2px 7px}
+.note{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f6f1;border-radius:8px;padding:8px 12px;font-size:14px}
+.disclaimer{border:2px solid #7b5236;border-radius:12px;padding:10px 14px;margin-top:16px;color:#4d3220}.disclaimer p{margin:4px 0 0;font-size:13px}
+footer{max-width:940px;margin:auto;padding:0 20px 30px;font-size:12px;color:#61766d}
+#notice{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#173c35;color:#fff;border-radius:10px;padding:10px 18px;margin:0;max-width:92vw;z-index:20;box-shadow:0 6px 24px #0004;font-size:14px}#notice:empty{display:none}
+@media(max-width:820px){.q{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}.grid>:first-child{grid-column:1/-1}.viz{grid-template-columns:1fr}.viz>div:first-child{max-width:360px;width:100%;margin:auto}}
+@media(max-width:600px){main{padding:10px 8px 40px}.card,.report{padding:14px 12px}.bar{padding:8px 10px;gap:8px}.who b{font-size:15px}.codebox{padding:3px 7px}.codebox b{font-size:12px}.steps>div{padding:5px 4px}.steps a{gap:4px;font-size:13px}.steps small{display:none}
+.grid{grid-template-columns:1fr}.grid>:first-child{grid-column:auto}.seg span{padding:8px 14px}#rolebox .seg label,#groupbox .seg label{flex:1}.q{margin:4px -6px;padding:9px 6px}.q .seg{gap:3px}.q .seg span{font-size:13px}
+.rhead{flex-direction:column-reverse;gap:4px}.rcode{text-align:left;display:flex;gap:8px;align-items:baseline}.rhead h1{font-size:20px}.steps3,.focus{grid-template-columns:1fr}.srow{grid-template-columns:minmax(0,1fr) 48px 82px}.srow .sbar{grid-column:1/-1;grid-row:2}.total span{float:none;display:block}}
+@media print{@page{size:A4;margin:9mm}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{background:#fff;font-size:12px;line-height:1.45}
+#top,#notice,footer,.noprint,button,dialog{display:none!important}main{padding:0;max-width:none}.report{border:0;padding:0}body[data-view=form] .card{border:0;padding:0}
+.rhead{flex-direction:row;padding-bottom:6px}.rcode{text-align:right;display:block}.rhead h1{font-size:18px}.rid{padding:6px 0}.rid strong{font-size:19px}.rid dd{font-size:12px}
+h3{font-size:13px;margin:9px 0 5px;break-after:avoid}.verdict{padding:8px 14px}.verdict h2{font-size:17px}.verdict,.steps3,.viz,.focus article,.disclaimer{break-inside:avoid}
+.steps3{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.steps3 li{padding:6px 9px}.steps3 span{font-size:11px}.steps3 i{width:20px;height:20px;font-size:11px}.steps3 li{grid-template-columns:22px 1fr}
+.viz{grid-template-columns:235px minmax(0,1fr);gap:10px}.viz>div:first-child{max-width:none;margin:0}.scores{gap:0}.srow{grid-template-columns:140px minmax(36px,1fr) 42px 70px;padding:2px 4px}.srow .sbar{grid-column:auto;grid-row:auto}.srow .lab{font-size:11px}.srow .ico{width:19px;height:19px}.srow .ico svg{width:13px;height:13px}.srow>b{font-size:13px}.total b{font-size:15px}
+.focus{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.focus article{padding:5px 9px}.focus p{font-size:10.5px;margin:2px 0;line-height:1.45}.focus .ico{width:20px;height:20px}.focus .ico svg{width:13px;height:13px}.disclaimer{margin-top:9px;padding:6px 11px}.disclaimer p{font-size:10.5px}}
+</style></head><body>
+<div id="top"><div class="bar"><div class="who"><b>情绪行为综合筛查量表</b><span>成人版</span></div><div class="codebox"><b id="code"></b></div><input id="file" type="file" accept=".json,application/json" hidden></div><nav class="steps" aria-label="填写顺序"><div><a href="#s-info" id="nav-info"><i>1</i>基本资料 <small></small></a><a href="#s-quiz" id="nav-quiz"><i>2</i>量表作答 <small></small></a><a href="#s-report" id="nav-report"><i>3</i>结果报告 <small></small></a></div></nav></div>
+<main><div id="view-form"><section class="card" id="s-info"></section><section class="card" id="s-quiz"></section></div><section class="report" id="s-report" hidden></section></main>
+<dialog id="dlg" aria-label="知情同意书"></dialog><p id="notice" role="status" aria-live="polite"></p>
+<footer>本量表仅为筛查所用，不代表诊断。资料不会自动保存或上传；档案含个人与健康相关资料，请妥善保管。</footer>
+<script>'use strict';const DATA={"kind":"adult","items":{"study":{"depression":["上课前后，我有一段时间心情沉重，很难振作起来。","以前会让我期待的学习之外的活动，现在也提不起我的兴趣。","哪怕作业有了进展，我仍觉得自己的努力毫无价值。","心情低落时，我把原本能完成的日常小事放着没做。","想到接下来一个学期的生活，我很难想象有什么值得期待。"],"anxiety":["处理一门课的事情时，我又开始担心好几件别的事。","作业已经交出去了，我还反复想着可能哪里出错。","在没有紧急任务的时候，我的身体仍然绷得很紧。","等反馈时，我被各种不好的可能性占住了注意力。","我想把担心放一放，开始眼前的学习，却很难做到。"],"aggression":["讨论有分歧时，我用带侮辱性的话攻击了别人。","发生争执时，我用要伤害对方的话吓唬过人。","我生气时故意摔坏东西，让周围的人害怕。","我在当面冲突时动手推过对方。","我在同学能看到的群聊里故意发过羞辱某个人的内容。"],"suppression":["学习遇到挫折时，我明明很难过，却刻意装作轻松。","信任的人关心我时，我想告诉对方我的感受，话到嘴边又收回去。","小组分工让我感到委屈时，我刻意掩饰了这种感受。","我想找人谈谈心里的难受，却把谈话一直转回课业。","我努力不让同伴看出我的情绪，以至于需要帮助时也没能开口。"],"sleep":["给自己留了足够睡眠时间后，我躺下还是很久睡不着。","夜里醒后，我迟迟无法重新入睡。","我在还想继续睡时就醒了，比原定起床时间早许多。","起床开始一天的学习时，我感觉这一觉没有让我恢复。","我的睡意直到很晚才来，第二天很难按预定时间起床上课。"],"fear":["一想到某个具体的场合，例如上台或进入拥挤的地方，我就明显害怕。","遇到令我害怕的对象时，即使身处安全环境，我也觉得必须马上离开。","为了避开某个让我害怕的地点，我改了本来方便的路线。","一个明知通常安全的场合，我也要找人陪着才敢去。","令我害怕的事情过去后，我仍要很久才能从惊吓中平静下来。"],"withdrawal":["我其实想和同学一起吃饭，最后却还是独自离开。","本来对学习小组有兴趣，我却比以往更少参加。","朋友发来我想回应的消息，我却把联系一再拖下去。","自由讨论时，我比平时更常退出原本想参与的对话。","周末有我愿意见的人，我却把自己关在住处，没有赴约。"]},"work":{"depression":["工作日结束后，即使有休息的机会，我还是长时间情绪低沉。","原本能让我开心的休闲活动，现在也难以让我感到愉快。","同事肯定我做好的事时，我仍觉得自己一无是处。","因为心情低落，我连日常照料自己的事也很难开始。","安排接下来几周的生活时，我很难看到让我有盼头的事。"],"anxiety":["手头一件事刚处理好，我的担心就转到另一件事上。","工作沟通已经结束，我还被可能出问题的念头反复打断。","即使已交接下班，我仍很难从紧张的状态放松下来。","我因反复设想最坏结果，迟迟无法作出日常的小决定。","在处理熟悉的任务时，各种担心让我很难专注于眼前一步。"],"aggression":["遇到不同意见时，我当面用贬损对方人格的话回击。","我用带有身体伤害意味的话威胁过别人。","我生气时故意砸东西来惊吓在场的人。","在与人冲突时，我有过拉扯或推撞对方的行为。","为了让对方难堪，我把针对某个人的侮辱性内容发给其他人。"],"suppression":["工作中受到委屈时，我强迫自己表现得若无其事。","下班后面对愿意倾听的人，我仍把想表达的难过压了回去。","别人问我状态怎样时，我明明想说实话，却刻意掩饰了不安。","表达个人界限时，我把心里的不舒服藏了起来。","我花力气维持镇定的样子，事后觉得这种掩饰很耗人。"],"sleep":["到了计划的休息时段，即使条件合适，我也难以入睡。","我在主要睡眠时段中途醒来后，要等很久才能再睡着。","还没有睡够时我就提前醒来，没能接着睡。","开始一天的日常活动时，我觉得刚才的睡眠没有恢复精力。","工作或照护所要求的作息与我的睡意错开，影响了我实际能睡的时间。"],"fear":["当某个我特别害怕的场合临近时，即使其他事情顺利，我也会明显害怕。","面对令我害怕的对象时，即使确认环境安全，我仍强烈想马上离开。","我为避开一个自己害怕的具体情境，放弃了本来需要办的事。","去一个通常安全但让我害怕的地方时，我一定要有人陪才敢去。","因为害怕某个特定场合，我提前很久就开始改变当天的安排。"],"withdrawal":["下班有人相约时，我明明想和大家相处，却总是先离开。","我退出了以前愿意参加的固定聚会，过后又感到遗憾。","我想联系熟悉的人，但好几次把原本要发的消息搁下了。","在需要与人配合的日常事务中，我比平时更常避开交流。","我和亲近的人共处时，比以前更常躲进另一个房间，尽管我也想加入他们。"]}},"tools":[{"id":"phq9","name":"PHQ-9 患者健康问卷抑郁分量表","domains":["depression"],"groups":["study","work"],"rater":"本人自评","age":"本系统成人路径适用18岁及以上","minAge":18,"maxAge":120,"when":"近两周持续心情低落、兴趣下降或生活功能改变时，记录原表与当前功能。","scoring":"9题各0–3分，合计0–27。常用程度分界为5、10、15、20分。第9题非零应当面追问死亡或自伤想法，独立评估当前安全。总分不能排除风险。","access":"PHQ/GAD 开发团队及 Pfizer 说明原表可公开使用，请保留原题、版本与出处。","zh":"上海一般人群已有验证。不同研究的适宜筛查切点不同，登记所用简体或繁体正式译本及施测人群。","source":"Kroenke 等，PHQ-9 成人原始验证","url":"https://pubmed.ncbi.nlm.nih.gov/11556941/","zhUrl":"https://pubmed.ncbi.nlm.nih.gov/25023953/"},{"id":"gad7","name":"GAD-7 广泛性焦虑量表","domains":["anxiety"],"groups":["study","work"],"rater":"本人自评","age":"本系统成人路径适用18岁及以上","minAge":18,"maxAge":120,"when":"近两周多个主题的担忧、难以控制担心或持续紧张时选用。若害怕主要围绕某个对象，另辨别具体触发情境。","scoring":"7题各0–3分，合计0–21。常用程度分界为5、10、15分。同步记录功能，依据临床访谈解释。","access":"PHQ/GAD 开发团队及 Pfizer 说明原表可公开使用，请保留原题、版本与出处。","zh":"中国医学研究生有测量学研究。应用到一般职场时需结合就诊情境，记录当地正式译本。","source":"Spitzer 等，GAD-7 成人原始验证","url":"https://pubmed.ncbi.nlm.nih.gov/16717171/","zhUrl":"https://pmc.ncbi.nlm.nih.gov/articles/PMC8170102/"},{"id":"moas_adult","name":"MOAS 修订版外显攻击行为量表","domains":["aggression"],"groups":["study","work"],"rater":"受训临床人员根据观察及可靠事件记录评定","age":"本系统成人路径适用18岁及以上","minAge":18,"maxAge":120,"when":"发生过明确的言语、财物、自身或他人受伤事件，先了解时间、对象、后果和当下安全。具备观察依据再安排评定。","scoring":"依同一正式版本的观察期与锚点分四类登记，按该版加权规则计分。保留分项及事件背景。评分无法预测某人将来是否会伤害别人。","access":"取得机构采用的正式原表与评分说明，核对本地临床使用权。","zh":"成功大学团队在精神科病房做过中文版研究。大学或一般职场仅有本人主诉时，先访谈并核实事件及信息来源。","source":"Huang 等，中文版 MOAS 原始信效度研究","url":"https://pubmed.ncbi.nlm.nih.gov/24916941/","zhUrl":"https://researchoutput.ncku.edu.tw/zh/publications/the-reliability-and-validity-of-the-chinese-version-of-the-modifi/"},{"id":"erq_adult","name":"ERQ 情绪调节问卷","domains":["suppression"],"groups":["study","work"],"rater":"本人自评","age":"本系统成人路径适用18岁及以上","minAge":18,"maxAge":120,"when":"想了解一个人平常如何控制情绪表达时，询问哪里可以安全表达、本人希望改变什么，再安排本问卷。","scoring":"完整10题各1–7分，保留原顺序。表达抑制分量表看2、4、6、9题均分，认知重评分量表看其余6题均分。分别记录，结合当事人意愿解释。","access":"作者实验室所列使用范围为适当引用下的学术研究。临床或数字用途向作者或权利方确认后施测。","zh":"Stanford 作者资源页列有简体与台湾繁体翻译。原版测量表达抑制习惯。创伤、文化习惯、现实安全或不愿透露的私事，需由本人说明。","source":"Stanford Psychophysiology Laboratory 作者资源及使用条款","url":"https://spl.stanford.edu/resources","zhUrl":"https://spl.stanford.edu/sites/g/files/sbiybj19321/files/media/file/chinese.pdf"},{"id":"isi_adult","name":"ISI 失眠严重程度指数","domains":["sleep"],"groups":["study","work"],"rater":"本人自评","age":"本系统成人路径适用18岁及以上","minAge":18,"maxAge":120,"when":"有睡眠机会仍难以入睡、维持睡眠或过早醒来时。先访谈轮班、实际睡眠机会及日间影响，有呼吸暂停或危险性嗜睡时优先医学评估。","scoring":"7题各0–4分，合计0–28。常见版本回顾近两周，按取得原表核实。总分0–7、8–14、15–21、22–28对应逐渐增加的症状程度。","access":"按用途向 Mapi Research Trust 申请获准的语言、版本及施测方式。","zh":"香港华人社区老年人已有中文研究。学业或轮班情境的解释须同时记录实际作息。","source":"Mapi Research Trust，ISI 开发与取得方式","url":"https://eprovide.mapi-trust.org/isi-insomnia-severity-index/","zhUrl":"https://pubmed.ncbi.nlm.nih.gov/20722803/"},{"id":"sp_adult","name":"APA 特定恐惧严重程度量表（成人）","domains":["fear"],"groups":["study","work"],"rater":"本人自评，由临床人员确认靶情境","age":"本系统成人路径适用18岁及以上","minAge":18,"maxAge":120,"when":"经访谈确认有显著的特定对象或情境恐惧后，针对同一触发对象回顾近7天。面对真实危险，优先了解环境与保护需求。","scoring":"10题各0–4分，总分0–40。完整表平均分0–4。缺项按 APA 同版本说明。分数用于追踪指定恐惧。","access":"查阅 APA 原表许可。核对中文翻译与数字呈现许可后安排。","zh":"此链接为 APA 英文原版。机构若尚无已核验适用中文版本，先记录访谈，暂缓分配。","source":"American Psychiatric Association，Severity Measure for Specific Phobia—Adult","url":"https://www.psychiatry.org/getmedia/b281daed-b8a9-4d45-8d6f-6315ce8f784b/APA-DSM5TR-SeverityMeasureForSpecificPhobiaAdult.pdf"},{"id":"sad_adult","name":"APA 社交焦虑严重程度量表（成人）","domains":["fear","withdrawal"],"groups":["study","work"],"rater":"本人自评，由临床人员确认社交评价恐惧","age":"本系统成人路径适用18岁及以上","minAge":18,"maxAge":120,"when":"因害怕被审视、出丑而回避报告、会议或与人往来时可安排。先问是否想参与，区分资源限制、现实排斥、低能量及单纯喜好独处。","scoring":"回顾近7天，10题各0–4分，完整表总分0–40、平均分0–4。按正式版本解释。","access":"查阅 APA 原表许可。核对中文翻译和数字施测许可。","zh":"此链接为 APA 英文原表。先核实适当中文版本及使用权。","source":"American Psychiatric Association，Severity Measure for Social Anxiety Disorder—Adult","url":"https://www.psychiatry.org/getContentAsset/c2a38445-1837-420d-893d-86bcd72d20ac/dfc3d011-8f63-43f6-9ed8-4b444333a1d0/APA-DSM5-Severity-Measure-For-Social-Anxiety-Disorder-Adult.pdf?language=en"},{"id":"whodas12_adult","name":"WHODAS 2.0 十二题版（参与及整体功能）","domains":["withdrawal"],"groups":["study","work"],"rater":"本人自填、访谈或代理版，选择其一并记录","age":"本系统成人路径适用18岁及以上","minAge":18,"maxAge":120,"when":"近期退出原本想参加的活动时，评估近30天整体功能影响。另记实际参与的机会、频率、想参加的活动与障碍。","scoring":"12题版提供整体功能分。按所用 WHO 模板记录计分方式。简易计分采用0–4新版编码时总和0–48。36题才提供六领域分。","access":"由 WHO 取得正式版本与手册并核对许可，依版本使用相应模板。","zh":"登记地区、语言、填答者及所用版本。同一个人纵向比较时保持施测与评分方式一致。","source":"世界卫生组织，WHODAS 2.0 版本与计分","url":"https://www.who.int/standards/classifications/international-classification-of-functioning-disability-and-health/who-disability-assessment-schedule"},{"id":"hq25_adult","name":"HQ-25 长期严重社会退缩问卷","domains":["withdrawal"],"groups":["study","work"],"rater":"本人自评","age":"本系统成人路径适用18岁及以上","minAge":18,"maxAge":120,"when":"访谈提示持续数月显著居家退缩、减少外出或社交参与时，使用近六个月版。短期请假、照护责任、实际安全问题及自愿独处应分别记录。","scoring":"25题，按正式原表规则计分0–100，分数越高表示退缩相关表现越多。原日本研究的切点不能当作本地确诊标准。","access":"作者网站分别提供各语言版本，按其下载说明、署名及使用范围取得。","zh":"作者网站列有简、繁体版本及不同验证进度。两种译本需各自核对，不能互套当地常模。","source":"Teo，HQ-25 开发者与译本登记","url":"https://www.dralanteo.com/hq25","zhUrl":"https://www.dralanteo.com/hq25"},{"id":"bpaq_cn_college","name":"BPAQ 中国大学生版（22题）","domains":["aggression"],"groups":["study"],"rater":"大学生本人自评","age":"本系统成人路径适用18岁及以上","minAge":18,"maxAge":120,"when":"学习情境中反复出现冲突，本人希望了解自己的攻击倾向时，作为实际事件访谈的补充。仅对具相应大学生背景者使用。","scoring":"该研究报告22题、4个因素。依此大学生版正式计分键分别记录。本系统不按英文29题版换算。","access":"向作者或机构取得22题版、计分键及使用许可。","zh":"国内九所高校大学生样本开发与验证，使用范围限与样本相符者。","source":"中国心理卫生杂志，中国大学生版原始研究","url":"https://zxws.cbpt.cnki.net/portal/journal/portal/client/paper/0ab99c86db5247586a02b838107cd1ed","zhUrl":"https://zxws.cbpt.cnki.net/portal/journal/portal/client/paper/0ab99c86db5247586a02b838107cd1ed"}]};</script>
+<script>// 输入为正式题本的原始选项分数，按该题本的题号排列。
+function scoringSpec(id) {
+  switch (id) {
+    case 'phq9': return { n: 9, min: 0, max: 3 };
+    case 'gad7': return { n: 7, min: 0, max: 3 };
+    case 'isi_adult':
+    case 'c_isi': return { n: 7, min: 0, max: 4 };
+    case 'erq_adult': return { n: 10, min: 1, max: 7 };
+    case 'sp_adult':
+    case 'sad_adult':
+    case 'c_apa_phobia': return { n: 10, min: 0, max: 4 };
+    default: return null;
+  }
+}
+
+function scoreOfficial(id, values) {
+  const spec = scoringSpec(id);
+  if (!spec || !Array.isArray(values) || values.length !== spec.n) return '';
+
+  // 空白、漏答、越界及非整数均留作待补。0 是有意义的合法答案。
+  const scores = [];
+  for (const value of values) {
+    const score = typeof value === 'string' && /^[0-9]$/.test(value) ? Number(value) : value;
+    if (!Number.isInteger(score) || score < spec.min || score > spec.max) return '';
+    scores.push(score);
+  }
+
+  if (id === 'erq_adult') {
+    const average = (itemNumbers) => (
+      itemNumbers.reduce((sum, itemNumber) => sum + scores[itemNumber - 1], 0) / itemNumbers.length
+    ).toFixed(2);
+    return '表达抑制均分 ' + average([2, 4, 6, 9]) + ' / 7，认知重评均分 ' + average([1, 3, 5, 7, 8, 10]) + ' / 7';
+  }
+
+  const total = scores.reduce((sum, value) => sum + value, 0);
+  if (['sp_adult', 'sad_adult', 'c_apa_phobia'].includes(id)) {
+    return '总分 ' + total + ' / 40，平均分 ' + (total / spec.n).toFixed(1) + ' / 4';
+  }
+  return String(total);
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { scoringSpec, scoreOfficial };
+}
+
+// Interpret the presenting situation before selecting a tool that matches actual age and respondent.
+const routingNotes = {
+  primary: {
+    depression: '6–7岁先听孩子说最近哪件开心的事变得没意思，再由家长用CBCL了解家中变化。8岁起若低落与担忧并存，可先选一份RCADS-25，分别记录两个维度。',
+    anxiety: '6–7岁可请熟悉孩子的照护者填写SCAS-P，追问哪些担心打断了游戏或上学。8岁起若要了解孩子心里的担忧，可另选RCADS-25本人版。',
+    aggression: '先核实最近一次推人、威胁或损坏物品的经过及是否有人受伤。家中先看CBCL攻击行为，在校线索为主时选TRF教师版并记录当时场景。',
+    suppression: '6岁先用孩子愿意的方式私下问“那时候你想让谁知道什么”，保留孩子不想说的选择。7–12岁能理解题意时可选ERQ-CCA中文儿童改编版，家长另述自己看到的变化。',
+    sleep: '先请最了解孩子夜间作息的人填写CSHQ-CH-R中文修订版，并记录上学日与休息日的睡眠机会。若目击反复呼吸暂停或白天困到影响安全，先安排儿科评估。',
+    fear: '先问孩子在哪里害怕、那里是否确有危险，再用SCAS-P相应分量表补充家长观察。6岁若没有适龄常模，保留原始分和具体情境。',
+    withdrawal: '先了解孩子是否仍想参加游戏、是否有机会加入及是否遭到排斥。家中变化可选CBCL，主要在课间发生时选TRF，分别记录退缩／抑郁维度和实际参与情况。'
+  },
+  middle: {
+    depression: '用RCADS-25本人版了解低落与兴趣变化，另问这些变化是否持续到休息日。孩子和照护者描述不同，可追加对应照护者版并分开解释。',
+    anxiety: '若多个主题的担忧已打断课堂或课间活动，先选RCADS-25本人版。需要了解离家、社交等不同情境时，再与家长讨论SCAS-P。',
+    aggression: '11–15岁反复卷入冲突，可用RPQ区分遭挑衅后的反应与为达到目的所采取的行为。若事件集中在学校，另取教师观察并核实欺凌及当下安全。',
+    suppression: '先安排可私下交谈的时间，请学生说明在哪些人面前会收起感受。按年龄和理解能力在ERQ-CCA与ERQ-CA中选一种，后续比较沿用同一版本。',
+    sleep: '至12岁可先用CSHQ-CH-R了解家庭作息，12岁起若本人有睡眠机会仍难入睡或维持睡眠，可选青少年中文研究使用的ISI。白天困倦时另问实际睡眠时长。',
+    fear: '分离或同伴情境的恐惧可参照SCAS-P相应维度。11–17岁若主要害怕某个具体对象，核对可用译本后可选APA儿童特定恐惧表。',
+    withdrawal: '11岁起可用YSR了解学生对退缩变化的看法，再问课间想与谁相处及能否加入。需要比较家校时按主诉追加CBCL或TRF，分开保留各方观察。'
+  },
+  high: {
+    depression: '在保护隐私的条件下先请学生完成RCADS-25，询问失去兴趣是否也出现在假日。按本人年龄和适用同意流程，再考虑向照护者补充观察。',
+    anxiety: '跨多种情境持续担心时，先用RCADS-25本人版描述程度，并把考试周和一般学习周分开询问。有明确特定触发物时，再进入恐惧方向确认。',
+    aggression: '优先访谈具体冲突与伤害后果，11–18岁可用YSR攻击行为维度补充本人报告。RPQ仅在本库核对的11–15岁范围内安排，家校观察来源分别记录。',
+    suppression: '先问学生是否希望别人知道这些感受，以及在哪些情况下表达是安全的。可用ERQ-CA的表达抑制维度讨论这种策略的代价，记录对应的中文版本。',
+    sleep: '先区分准备考试、宿舍安排造成的睡眠机会不足与有机会仍睡不着。失眠主诉可选ISI并登记实际作息，睡眠呼吸或危险性嗜睡线索需优先医学评估。',
+    fear: '先区分害怕被同伴评价、害怕特定对象和真实人身威胁。APA儿童特定恐惧表限11–17岁，已满18岁的高中生可先访谈，或经本人同意参照适龄SCAS-P家长报告。',
+    withdrawal: '11–18岁可先用YSR了解社交参与的变化，再追问是想独处、被排斥，还是想靠近却没能参加。按需并列教师或照护者观察，18岁学生应参与决定资料来源。'
+  },
+  study: {
+    depression: '优先用成人PHQ-9记录近两周低落或兴趣减少，并核实是否连非课业活动也受影响。出现死亡或自伤想法时，及时个别询问当前安全。',
+    anxiety: '对成绩、生活和人际等不同主题均难以停止担忧时，可选成人GAD-7。若困扰只在特定场合出现，先澄清触发与回避。',
+    aggression: '先问最近一次当面或网络冲突造成的实际后果。确为与验证样本相近的大学生时，可用BPAQ大学生版了解倾向；有可核实的行为观察时再考虑由人员评定MOAS。',
+    suppression: '先问学生在谁面前能表达情绪，以及刻意隐藏是否妨碍求助。可用ERQ的表达抑制维度，结合宿舍、小组或家庭情境讨论。',
+    sleep: '先把上课日、无课日、睡眠机会和入睡时间记在一起。若预留充足时间仍有入睡或维持困难，可用ISI观察主观负担。',
+    fear: '课堂发言时主要担心被负面评价，可讨论成人社交焦虑表；若集中于针具或特定场所，考虑特定恐惧表。缺合适正式中文版时先作情境访谈。',
+    withdrawal: '先询问原本想参加的学习或社交活动如何受限，可用WHODAS 12题版记录整体功能。持续数月显著居家并减少外出时，才进一步讨论HQ-25。'
+  },
+  work: {
+    depression: '用PHQ-9了解近期低落及失去乐趣，问休息日与上班日有何不同。兼顾家庭生活和自理变化，出现安全线索时另作即时评估。',
+    anxiety: '担忧延伸至多类任务、下班后仍难放松时可用GAD-7。同步核实现实工作压力、岗位安全和当前可用支持。',
+    aggression: '记录一次具体事件中的行为、对象、后果与当前安全。有可核实的观察资料时，由受训人员评定MOAS；只有当事人描述时先保留访谈记录。',
+    suppression: '先问哪些情境要求维持镇定、本人在哪些关系中可以表达。可用ERQ分别记录表达抑制和认知重评，了解维持这种表达方式的个人代价。',
+    sleep: '先核对轮班、通勤和照护挤占了多少实际睡眠时间。有睡眠机会仍睡不着可安排ISI，若困倦已影响驾驶或危险岗位，先处理当下安全。',
+    fear: '开会时主要害怕受审视，可考虑成人社交焦虑表；只在同一对象或情境下明显害怕，可考虑特定恐惧表。先核实职业暴露和现实危险并确认可用中文版本。',
+    withdrawal: '先用WHODAS 12题版描述近30天整体功能，再问哪些本人重视的往来中断。若长时间明显居家少外出，可追加HQ-25并记录本人意愿及现实限制。'
+  }
+};
+
+const areas={depression:'情绪状态',anxiety:'担忧与紧张',aggression:'冲突性行为',suppression:'情绪、行为与表达',sleep:'睡眠状况',fear:'特定情境反应',withdrawal:'社交行为'};
+const guide={
+ depression:'问最近少了哪些原来喜欢的活动，变化从何时开始。核对失落、身体不适和生活事件。',
+ anxiety:'区分反复预期坏结果与眼前确实需要解决的困难，了解担忧妨碍了什么。',
+ aggression:'问清最近一次事件的前因、具体行为、后果及当下安全。区分冲突、自我保护和持续欺凌。',
+ suppression:'询问本人是否想表达却觉得不能说，或选择暂时保留感受。考虑家庭文化、表达安全与个人意愿。',
+ sleep:'先核对可睡时间、入睡与夜醒、作息和白天功能。有呼吸暂停、明显嗜睡等线索时安排医学评估。',
+ fear:'辨认引起恐惧的具体对象和回避情境，先了解是否存在现实威胁或欺凌。',
+ withdrawal:'比较本人平常与最近的参与，区分喜欢独处、被排斥、缺少机会，以及想参与却逐渐退出。'
+};
+const groups={primary:'小学',middle:'初中',high:'高中',study:'大学与学习',work:'工作与日常生活'};
+const answers=['无','少部分','部分','大部分','一直','不清楚／不适用'];
+const impacts=['未核实','未发现影响','有一些影响','明显妨碍生活','不清楚'];
+const checks=['当下是否可能马上伤害自己或他人，或有人已经受伤、需要紧急医疗？','近来是否有过自伤、想死或伤害他人的想法或行为，需要进一步了解？','目前是否担心遭受虐待、欺凌或威胁，或无法安全回到生活环境？'];
+const statuses=['未核实','目前未发现','有线索','不清楚／不便回答'];
+const dateNow=()=>{const t=new Date();return [t.getFullYear(),String(t.getMonth()+1).padStart(2,'0'),String(t.getDate()).padStart(2,'0')].join('-')};
+const copy=x=>JSON.parse(JSON.stringify(x));
+const keys=Object.keys(areas);
+const adult=DATA.kind==='adult';
+const rater=g=>g==='primary'?'熟悉孩子近况的照顾者':'本人';
+const familyEligible=age=>Number.isInteger(age)&&(adult?age>=18&&age<=120:age>=6&&age<=18);
+const band=age=>age>=25?'25岁及以上':'18–24岁';
+function validDate(value){if(typeof value!=='string'||!/^\d{4}-\d\d-\d\d$/.test(value))return false;const t=new Date(value+'T12:00:00Z');return !Number.isNaN(t.getTime())&&t.toISOString().slice(0,10)===value}
+function blankScreen(){
+ return Object.fromEntries(keys.map(k=>[k,{a:[null,null,null,null,null],impact:0,wish:false,example:''}]));
+}
+function blankCase(){
+ return {schema:'SXK-PSY-12',version:2,kind:DATA.kind,opened:false,code:'',name:'',filler:'',assessor:'',birth:'',age:null,group:'',date:dateNow(),role:'',consent:false,background:'',safety:[0,0,0],disposition:'',reviewer:'',reviewDate:'',screen:blankScreen(),plans:[],results:[]};
+}
+function profileReady(c){return familyEligible(c.age)&&Object.hasOwn(DATA.items,c.group)&&validDate(c.date)&&c.consent===true&&c.code.trim().length>0}
+// 五级计分：作答值 0–4 即分数，5＝不清楚（不计分）
+const UNSURE=5,LEVELS=['无','少部分','部分','大部分','一直'];
+// 缺 1 题按已评分题平均折算为 5 题；缺 2 题以上不给分
+function domainData(v){
+ const scored=v.a.filter(n=>Number.isInteger(n)&&n>=0&&n<=4),known=scored.length,unknown=v.a.filter(n=>n===UNSURE).length,sum=scored.reduce((a,b)=>a+b,0);
+ const score=known>=4?Math.round(sum*5/known):null,high=scored.some(n=>n>=3);
+ return {known,unknown,blank:5-known-unknown,sum,score,estimated:known===4,level:score===null?null:Math.ceil(score/5),high,active:(score??sum)>=6||high||[2,3].includes(v.impact)||v.wish};
+}
+function totalData(screen){
+ const d=Object.keys(areas).map(k=>domainData(screen[k]));
+ if(d.some(x=>x.score===null))return {score:null,level:null,estimated:false,missing:d.filter(x=>x.score===null).length};
+ const score=d.reduce((a,x)=>a+x.score,0);
+ return {score,level:Math.ceil(score/35),estimated:d.some(x=>x.estimated),missing:0};
+}
+function eligible(t,c){return t.groups.includes(c.group)&&familyEligible(c.age)&&c.age>=t.minAge&&c.age<=t.maxAge}
+function safety(c){
+ if(c.safety[0]===2)return 'urgent';
+ if(c.safety.some(n=>n===0||n===3))return 'unknown';
+ const concern=c.safety.includes(2)||c.results.some(r=>r.item9>0);
+ if(concern&&!(c.disposition.trim()&&c.reviewer.trim()&&validDate(c.reviewDate)))return 'review';
+ return concern?'reviewed':'routine';
+}
+function reasons(c,t){return t.domains.filter(k=>domainData(c.screen[k]).active)}
+function isInterview(id){return keys.some(k=>id==='visit_'+k)}
+function toolName(id){return isInterview(id)?areas[id.slice(6)]+' · 专业访谈':DATA.tools.find(t=>t.id===id)?.name||'未知工具'}
+function ageHint(c){if(!adult)return groups[c.group]+' · '+c.age+'岁';return band(c.age)+' · '+groups[c.group]}
+function caseBasis(c){return {code:c.code,age:c.age,group:c.group,date:c.date,role:c.role,consent:c.consent,background:c.background,screen:copy(c.screen),safety:[...c.safety],disposition:c.disposition,reviewer:c.reviewer,reviewDate:c.reviewDate,phqFollowup:c.results.filter(r=>r.item9>0).length}}
+function addPlan(c,ids,staff,due,reason){
+ if(!profileReady(c)||!['routine','reviewed'].includes(safety(c)))throw Error('请先完成基本资料与安全核实。');
+ if(!staff.trim()||!validDate(due)||!reason.trim())throw Error('请填写负责人、有效日期与安排理由。');
+ if(!ids.length||new Set(ids).size!==ids.length||c.plans.length>=80)throw Error('请选取本次要安排的工具。');
+ const tools=ids.filter(id=>!isInterview(id)).map(id=>DATA.tools.find(t=>t.id===id));if(tools.some(t=>!t||!eligible(t,c)))throw Error('工具年龄或版本与个案不符。');
+ const materials={revision:'T1/T2 2.0',questions:copy(DATA.items[c.group]),tools:copy(tools)};
+ const plan={materials,id:'P'+(c.plans.length+1),date:dateNow(),staff:staff.trim(),due,reason:reason.trim(),basis:caseBasis(c),ids:[...ids]};
+ c.plans.push(plan);return plan;
+}
+const isCalc=id=>!!scoringSpec(id);
+function addResult(c,planId,id,entry){
+ if(c.results.length>=200)throw Error('本档最多200条记录，请先保存再开始新档。');
+ const p=c.plans.find(p=>p.id===planId);if(!p||!p.ids.includes(id))throw Error('请先在 T2 留下量表安排。');
+ if(!entry.edition.trim()||!entry.who.trim()||!entry.staff.trim()||!entry.origin.trim()||!validDate(entry.date)||entry.date>dateNow()||entry.checked!==true)throw Error('请核对原表与授权，填写版本、日期、填答者、记录人员与来源。');
+ const r={planId,id,edition:entry.edition,who:entry.who,staff:entry.staff,origin:entry.origin,date:entry.date,checked:true,clinical:entry.clinical||'',raw:entry.raw||'',values:null,item9:null};
+ if(isCalc(id)){
+  const score=scoreOfficial(id,entry.values);if(!score)throw Error("请逐题录入正式原表的有效分数，缺题时无法登记完成。");
+  r.values=[...entry.values];r.raw=score;r.item9=id==='phq9'?r.values[8]:null;
+ }else if(!r.raw.trim())throw Error('请记录正式原表的得分、分量表及单位，或正式工具报告结论。');
+ c.results.push(r);
+ if(r.item9>0){c.disposition='';c.reviewer='';c.reviewDate='';}
+ return r;
+}
+function validScreen(screen){return screen&&keys.every(k=>{const s=screen[k];return s&&Array.isArray(s.a)&&s.a.length===5&&s.a.every(n=>n===null||Number.isInteger(n)&&n>=0&&n<=5)&&Number.isInteger(s.impact)&&s.impact>=0&&s.impact<=4&&typeof s.wish==='boolean'&&typeof s.example==='string'})}
+function readCase(raw){
+ if(raw.length>64*1024*1024)throw Error('个案档案过大。');
+ const c=JSON.parse(raw);const fail=()=>{throw Error('档案格式、版本、题本或记录内容不相符。')};
+ if(c&&c.schema==='SXK-PSY-12'&&c.version===1)throw Error('这是旧版（按天数作答）的档案，天数无法换算成五级分数，请用原来的旧版档案打开。');
+ if(!c||c.schema!=='SXK-PSY-12'||c.version!==2||c.kind!==DATA.kind||c.opened!==true)fail();
+ const text=(o,ks)=>o&&ks.every(k=>typeof o[k]==='string'&&o[k].length<=12000);
+ const safe=a=>Array.isArray(a)&&a.length===3&&a.every(n=>Number.isInteger(n)&&n>=0&&n<=3);
+ const validBasis=b=>text(b,['code','date','group','role','background','disposition','reviewer','reviewDate'])&&profileReady(b)&&validScreen(b.screen)&&safe(b.safety);
+ if(!validBasis(c)||!Array.isArray(c.plans)||!Array.isArray(c.results)||c.plans.length>80||c.results.length>200)fail();
+ if(c.working!==undefined){
+  const w=c.working;if(!text(w,['staff','due','reason'])||!Array.isArray(w.ids)||w.ids.some(id=>!isInterview(id)&&!DATA.tools.some(t=>t.id===id&&eligible(t,c)))||new Set(w.ids).size!==w.ids.length)fail();
+ }
+ for(const [i,p] of c.plans.entries()){
+  if(!text(p,['id','date','due','staff','reason'])||p.id!=='P'+(i+1)||!validDate(p.date)||!validDate(p.due)||!p.staff.trim()||!p.reason.trim()||!validBasis(p.basis)||p.basis.code!==c.code||p.basis.group!==c.group||p.basis.age!==c.age||!Array.isArray(p.ids)||!p.ids.length||new Set(p.ids).size!==p.ids.length||p.ids.some(id=>!isInterview(id)&&!DATA.tools.some(t=>t.id===id&&eligible(t,p.basis))))fail();
+ }
+ for(const p of c.plans){
+  if(!p.materials||p.materials.revision!=='T1/T2 2.0'||!keys.every(k=>Array.isArray(p.materials.questions?.[k])&&p.materials.questions[k].length===5&&p.materials.questions[k].every(q=>typeof q==='string'&&q.length<1200)))fail();
+  const definitions=p.materials.tools;
+  if(!Array.isArray(definitions)||definitions.length!==p.ids.filter(id=>!isInterview(id)).length||new Set(definitions.map(t=>t.id)).size!==definitions.length||definitions.some(t=>!p.ids.includes(t.id)||!text(t,['id','name','rater','age','when','scoring','source','url','zh','access'])))fail();
+ }
+ for(const r of c.results){
+  if(!text(r,['planId','id','edition','who','date','staff','origin','raw','clinical'])||r.checked!==true||!validDate(r.date)||r.date>dateNow()||!c.plans.find(p=>p.id===r.planId)?.ids.includes(r.id)||!r.raw.trim()||!r.edition.trim()||!r.who.trim()||!r.staff.trim()||!r.origin.trim())fail();
+  if(isCalc(r.id)){if(r.raw!==scoreOfficial(r.id,r.values)||r.item9!==(r.id==='phq9'?r.values[8]:null))fail()}else if(r.item9!==null||r.values!==null)fail();
+ }
+ for(const k of ['name','filler','assessor','birth']){if(c[k]===undefined)c[k]='';if(typeof c[k]!=='string'||c[k].length>12000)fail()}
+ return c;
+}
+
+const $=id=>document.getElementById(id);
+const VER=adult?'成人版':'儿童青少年版';
+const TITLE='情绪行为综合筛查量表';
+const NOTICE='本筛查仅作参考，不是医疗诊断，不能替代医院专业诊疗。具体情况请咨询专业医生或专业人员。';
+const CRISIS='如出现伤害自己或他人的想法，或处于紧急危险中，请立即拨打 120 或 110，或前往最近医院急诊；也可拨打全国统一心理援助热线 12356。';
+const esc=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const COLORS={depression:'#4a6fa5',anxiety:'#7d6395',aggression:'#8a5f42',suppression:'#6d7f3a',sleep:'#3b5b78',fear:'#9a742f',withdrawal:'#2f7a73'};
+const ICONS={
+ depression:'<path d="M7 15a4 4 0 0 1 .4-8 5 5 0 0 1 9.4 1.4A3.4 3.4 0 0 1 16.5 15zM9 18l-1 2M13 18l-1 2M17 18l-1 2"/>',
+ anxiety:'<path d="M3 12h3l2-6 4 13 3-10 2 3h4"/>',
+ aggression:'<path d="M13 2 5 13h6l-1 9 9-12h-6z"/>',
+ suppression:'<path d="M4 5h16v11H11l-5 4v-4H4zM8 10.5h.1M12 10.5h.1M16 10.5h.1"/>',
+ sleep:'<path d="M20 14.5A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/>',
+ fear:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/>',
+ withdrawal:'<circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 9-5M14 17h7M18 14l3 3-3 3"/>'
+};
+const SHORT={depression:'情绪',anxiety:'担忧紧张',aggression:'冲突行为',suppression:'表达',sleep:'睡眠',fear:'特定情境',withdrawal:'社交'};
+const ABOUT={
+ depression:['最近两周的心情与兴趣，例如是否常感低落、对原本喜欢的事提不起劲、容易否定自己。','低落持续多久，是否影响起居和日常安排。'],
+ anxiety:['是否反复担心、身体紧绷、难以放松或专心。','担心多在什么情境出现，是否让事情迟迟无法进行。'],
+ aggression:['与人发生分歧或生气时的反应方式，例如言语冲撞、威胁、摔东西或肢体动作。','事情发生的前因，以及对自己和他人的影响。'],
+ suppression:['感受和行为表现是否一致，例如把情绪藏起来、想说却说不出口。','在谁面前能放心表达，隐藏感受是否妨碍了求助。'],
+ sleep:['入睡、夜间醒来、早醒和睡后精神恢复的情况。','实际可以睡的时间、作息是否规律、白天精神如何。'],
+ fear:['面对特定对象或场合时是否明显害怕、紧张或回避。','引起反应的具体情境，是否为此改变了原本的安排。'],
+ withdrawal:['与人往来和参与活动的情况，是否比平时更常回避或退出。','是想独处，还是想参与却做不到或缺少机会。']
+};
+const icon=k=>'<span class="ico" style="--d:'+COLORS[k]+'" aria-hidden="true"><svg viewBox="0 0 24 24">'+ICONS[k]+'</svg></span>';
+// 结果分级（作答仍是五级）：0–5 常规关注、6–10 适度关注、11–15 进一步关注、16–20 重点关注；任一题达「大部分」以上至少为适度关注
+const ATTENTION=['常规关注','适度关注','进一步关注','重点关注'];
+const attention=d=>Math.max(d.score>=16?3:d.score>=11?2:d.score>=6?1:0,d.high?1:0);
+const LEVEL_FILL=['#a9c3a0','#d9bd8a','#a57c52','#6f4a30'];
+const lv=i=>'<span class="lv h'+i+'">'+ATTENTION[i]+'</span>';
+const btn=(a,label,cls='',v='')=>'<button type="button" data-action="'+a+'" data-value="'+esc(v)+'" class="'+cls+'">'+label+'</button>';
+const seg=(name,options,chosen,attrs='')=>'<div class="seg" role="radiogroup">'+options.map(([v,l])=>'<label><input type="radio" name="'+name+'" value="'+esc(v)+'" '+attrs+' '+(String(v)===String(chosen)?'checked':'')+'><span>'+esc(l)+'</span></label>').join('')+'</div>';
+
+let c,birthParts,family,manualGroup,manualRole,dirty,cur,view;
+const openKeys=new Set();
+function newCode(){const r=Math.floor(1000+Math.random()*9000);return (adult?'A':'C')+dateNow().replace(/-/g,'')+'-'+r}
+function resetState(){c=blankCase();c.code=newCode();if(adult)c.role='本人';birthParts=['','',''];family='';manualGroup=false;manualRole=false;dirty=false;cur=null;view='form';openKeys.clear()}
+let timer;
+function notify(m){$('notice').textContent=m;clearTimeout(timer);timer=setTimeout(()=>$('notice').textContent='',6000)}
+
+/* 资料 */
+const pad=n=>String(n).padStart(2,'0');
+function ageAt(birth,date){const [y,m,d]=birth.split('-').map(Number),[Y,M,D]=date.split('-').map(Number);return Y-y-(M<m||M===m&&D<d?1:0)}
+const answered=()=>keys.reduce((n,k)=>n+c.screen[k].a.filter(x=>x!==null).length,0);
+const qids=keys.flatMap(k=>[0,1,2,3,4].map(i=>'q-'+k+'-'+i));
+const valueAt=n=>c.screen[keys[Math.floor(n/5)]].a[n%5];
+const blanks=()=>qids.map((_,n)=>n).filter(n=>valueAt(n)===null);
+const lastAnswered=()=>{for(let n=34;n>=0;n--)if(valueAt(n)!==null)return n;return -1};
+function missing(){
+ const m=[];
+ if(!c.name.trim())m.push(['name','姓名']);
+ if(!c.plans.length&&!(validDate(c.birth)&&c.birth<=c.date))m.push(['birth','出生日期']);
+ else if(!familyEligible(c.age))m.push(['birth','年龄须为 '+(adult?'18 岁及以上':'6–18 岁')]);
+ if(!Object.hasOwn(DATA.items,c.group))m.push(['group',adult?'目前主要生活状态':'就读学段']);
+ if(c.role!=='本人'&&c.role!=='家属'&&!c.plans.length)m.push(['role','填写人']);
+ if(c.role==='家属'&&!c.filler.trim())m.push(['family','家属姓名']);
+ if(!c.consent)m.push(['consent','知情同意']);
+ return m;
+}
+const locked=()=>missing().length>0;
+function syncFiller(){c.filler=c.role==='本人'?c.name:c.role==='家属'?family:c.filler}
+
+function birthSelects(){
+ const y=Number(c.date.slice(0,4)),lo=adult?y-110:y-20,hi=adult?y-16:y-4;
+ const years=[];for(let i=hi;i>=lo;i--)years.push(i);
+ if(birthParts[0]&&!years.includes(Number(birthParts[0])))years.push(Number(birthParts[0]));
+ const days=birthParts[0]&&birthParts[1]?new Date(Number(birthParts[0]),Number(birthParts[1]),0).getDate():31;
+ const sel=(i,label,list)=>'<select data-birth="'+i+'" aria-label="出生'+label+'" '+(c.plans.length?'disabled':'')+'><option value="">'+label+'</option>'+list.map(v=>'<option value="'+v+'" '+(String(v)===String(birthParts[i])?'selected':'')+'>'+v+' '+label+'</option>').join('')+'</select>';
+ return sel(0,'年',years)+sel(1,'月',Array.from({length:12},(_,i)=>i+1))+sel(2,'日',Array.from({length:days},(_,i)=>i+1));
+}
+function ageHtml(){
+ if(c.age===null)return '<output class="age empty">选好生日后自动计算</output>';
+ return '<output class="age'+(familyEligible(c.age)?'':' bad')+'"><b>'+c.age+'</b> 周岁'+(familyEligible(c.age)?'':'<small>本版适用 '+(adult?'18 岁及以上，请改用儿童青少年版':'6–18 岁')+'</small>')+'</output>';
+}
+function roleHint(){
+ if(adult||!c.group||!c.role)return '';
+ if(c.group==='primary'&&c.role==='本人')return '小学版题目是从家长角度写的，建议由家属填写。';
+ if(c.group!=='primary'&&c.role==='家属')return '初中、高中版题目是以孩子口吻写的，家属协助时请按孩子本人的回答填写。';
+ return '';
+}
+function renderInfo(){
+ const dis=c.plans.length?'disabled':'';
+ $('s-info').innerHTML='<h2><i>1</i>基本资料 <small>全部必填</small></h2>'
+ +'<p class="warnline">'+NOTICE+'</p><div class="grid">'
+ +'<label class="field">姓名<input id="name" type="text" maxlength="60" autocomplete="off" placeholder="请输入姓名" value="'+esc(c.name)+'"></label>'
+ +'<div class="field">出生日期<div class="birth" id="birth">'+birthSelects()+'</div></div>'
+ +'<div class="field">年龄<div id="agebox">'+ageHtml()+'</div></div>'
+ +'<div class="field full" id="groupbox">'+(adult?'目前主要生活状态':'就读学段')+seg('group',Object.keys(DATA.items).map(g=>[g,groups[g]]),c.group,'data-info="group" '+dis)+'</div>'
+ +'<div class="field full" id="rolebox">填写人'+seg('role',[['本人','本人'],['家属','家属']],c.role,'data-info="role"')+'<small id="rolehint">'+roleHint()+'</small></div>'
+ +(c.role==='家属'?'<label class="field">家属姓名<input id="family" type="text" maxlength="60" autocomplete="off" placeholder="请输入家属姓名" value="'+esc(family)+'"></label>':'')
+ +'</div><div class="consent" id="consentbox"><label><input type="checkbox" id="consent" '+(c.consent?'checked':'')+' '+dis+'><span>'+(adult?'我已阅读并同意':'监护人与本人已阅读并同意')+'</span></label>'+btn('consentOpen','《知情同意书》','textlink')+'</div>'
+ +'<div class="minor">'+btn('load','读取已保存的档案','textlink')+'</div>';
+}
+function consentHtml(){
+ const items=[
+  ['目的','了解最近 14 天情绪与行为方面的状况，帮助判断是否需要进一步的专业协助。本量表属于筛查，不是医疗诊断。'],
+  ['内容与时间','由本人或家属填写，共 35 题，大约需要 5–10 分钟。请按实际情况逐题作答。'],
+  ['自愿参与',adult?'参与完全自愿，您可以随时停止填写，不会因此受到任何不利影响。':'参与完全自愿。未满 18 岁者须经监护人知情同意，同时尊重孩子本人的意愿；可以随时停止填写，不会因此受到任何不利影响。'],
+  ['可能的不适','部分题目可能引起不舒服的感受。可以先暂停，需要时请联系专业人员或信任的人。'],
+  ['资料与隐私','本页面不会自动保存或上传资料。只有按下「保存档案」时才会在本机生成文件，内容包含姓名、出生日期和健康相关信息，请妥善保管，只交给您同意的专业人员。法律法规另有规定，或涉及生命安全的紧急情况除外。'],
+  ['结果使用',NOTICE],
+  ['咨询','对本量表或资料使用有疑问，请向提供本量表的机构人员提出。']];
+ return '<h3>知情同意书（'+VER+'）</h3><ol>'+items.map(([a,b])=>'<li><b>'+a+'</b><p>'+b+'</p></li>').join('')+'</ol><p class="warnline">'+CRISIS+'</p><div class="actions">'+btn('consentYes','我已阅读并同意','primary')+btn('consentClose','关闭')+'</div>';
+}
+
+/* 作答 */
+function lockHtml(){const m=missing();return m.length?'<div class="banner">填完以下项目即可开始作答：'+m.map(([k,l])=>btn('focus',l,'',k)).join('')+'</div>':''}
+function itemSeg(k,i,value){return '<div class="seg" role="radiogroup">'+LEVELS.map((l,j)=>'<label class="a'+j+'"><input type="radio" name="a-'+k+'-'+i+'" value="'+j+'" data-answer="1" '+(value===j?'checked':'')+'><span>'+l+'<small>'+j+' 分</small></span></label>').join('')+'</div>'}
+function renderQuiz(){
+ const el=$('s-quiz');
+ const head='<h2><i>2</i>量表作答 <small>最近 14 天 · 共 35 题</small></h2>';
+ if(!Object.hasOwn(DATA.items,c.group)){el.innerHTML=head+'<div id="lock">'+lockHtml()+'</div>';return}
+ el.innerHTML=head
+ +'<p class="howto"><b>请按顺序逐题作答，不要跳题。</b>'+(c.group==='primary'?'请按最近 14 天亲眼看到或听孩子说过的情况选择，没有出现过选「无」。':'回想最近 14 天，选择每种情况出现的程度。')+'</p>'
+ +'<div id="lock">'+lockHtml()+'</div>'
+ +'<div class="tools"><div class="line"><strong id="count"></strong><div class="meter"><i id="meter"></i></div></div><div id="skip"></div><nav class="jump" id="jump" aria-label="题组"></nav></div>'
+ +'<fieldset class="lock" id="quizset" '+(locked()?'disabled':'')+'>'
+ +keys.map((k,d)=>{const v=c.screen[k];return '<section class="domain" id="d-'+k+'" style="--d:'+COLORS[k]+'"><header>'+icon(k)+'<h3>'+areas[k]+'</h3><em>'+(d+1)+' / 7</em></header>'
+  +DATA.items[c.group][k].map((q,i)=>'<fieldset class="q '+(v.a[i]!==null?'answered':'')+'" id="q-'+k+'-'+i+'" data-k="'+k+'" data-i="'+i+'" aria-label="'+esc(q)+'"><p><b>'+(d*5+i+1)+'</b>'+esc(q)+'</p>'+itemSeg(k,i,v.a[i])+'</fieldset>').join('')
+  +'<div class="after"><label><input type="checkbox" data-wish="'+k+'" '+(v.wish?'checked':'')+'><span>这方面希望进一步谈（选填）</span></label></div></section>'}).join('')
+ +'<label class="field full note-in">想补充说明的事（选填）<textarea id="background" maxlength="2000">'+esc(c.background)+'</textarea></label></fieldset>'
+ +'<div class="finish">'+btn('finish','完成作答，生成报告 →','primary big')+btn('save','暂存进度','textlink')+'</div>';
+ drawProgress();
+}
+function drawProgress(){
+ if(!$('count'))return;
+ const n=answered(),last=lastAnswered(),gaps=blanks().filter(i=>i<last);
+ $('count').textContent='已答 '+n+' / 35';$('meter').style.width=n/35*100+'%';
+ $('jump').innerHTML=keys.map(k=>{const m=c.screen[k].a.filter(x=>x!==null).length;return '<a href="#d-'+k+'" class="'+(m===5?'done':'')+'">'+areas[k]+' <b>'+(m===5?'✓':m+'/5')+'</b></a>'}).join('');
+ qids.forEach((id,i)=>$(id)?.classList.toggle('skipped',gaps.includes(i)));
+ $('skip').innerHTML=gaps.length?'<div class="skipwarn" role="alert"><span>⚠ 请勿跳题：第 '+gaps.slice(0,6).map(i=>i+1).join('、')+(gaps.length>6?' 等':'')+' 题还没作答</span>'+btn('goto','回到第 '+(gaps[0]+1)+' 题','',qids[gaps[0]])+'</div>':'';
+}
+function setCurrent(id){if(cur&&$(cur))$(cur).classList.remove('cur');cur=id;if(id&&$(id))$(id).classList.add('cur')}
+function goQuestion(id,focus){setCurrent(id);const el=$(id);el.scrollIntoView({behavior:'smooth',block:'center'});if(focus)el.querySelector('input').focus({preventScroll:true})}
+const complete=()=>answered()===35;
+
+/* 报告 */
+const state=()=>{
+ // 结果只看得分；整体取各方面最高级别，3 个及以上方面需要关注时至少为进一步关注；「希望进一步谈」另列，不提高级别
+ const levels=keys.map(k=>attention(domainData(c.screen[k]))),focus=keys.filter((_,i)=>levels[i]>0);
+ const wishes=keys.filter(k=>c.screen[k].wish&&!focus.includes(k));
+ const tier=Math.max(...levels,focus.length>=3?2:0);
+ return {focus,tier,wishes};
+};
+function summary({focus,tier,wishes}){
+ const list=a=>a.map(k=>'「'+areas[k]+'」').join('、'),names=list(focus);
+ const also=wishes.length?'填写时另表示希望就'+list(wishes)+'进一步谈，可一并告诉专业人员。':'';
+ const advice=['','建议咨询专业医生或专业人员进一步了解。','建议近期咨询专业医生或专业人员做进一步评估。','建议尽快咨询专业医生或专业人员做进一步评估。'][tier];
+ if(!tier)return [ATTENTION[0],'本次筛查各方面暂时只需常规关注。请继续留意状态变化；如果仍感到困扰，或情况持续、加重，建议咨询专业人员。'+also];
+ return [ATTENTION[tier],'本次在'+names+(focus.length>1?'共 '+focus.length+' 个':'')+'方面需要留意，'+advice+also];
+}
+function nextSteps(tier){
+ const who=adult?'心理咨询师或精神心理科医生':'儿童青少年心理科、发育行为儿科医生或心理专业人员';
+ const school=!adult?'可同时与学校心理老师沟通。':c.group==='study'?'也可先联系学校心理咨询中心。':'';
+ return [
+  [['继续观察','留意心情、睡眠与日常生活是否出现变化。'],['保持支持','维持规律作息，和信任的人保持联系。'],['需要时求助','困扰持续或加重时，咨询专业人员。'+school]],
+  [['记录变化','留意困扰在什么情境出现、持续多久。'],['咨询了解','可向'+who+'咨询是否需要进一步评估。'+school],['定期回看','约两周后再填一次对照变化；加重时提早就诊。']],
+  [['预约评估','近期联系'+who+'做进一步评估。'+school],['带上报告','说明最困扰的事、从什么时候开始、在什么情境出现。'],['记录变化','继续记录近期状况；加重时提早就诊。']],
+  [['尽快预约','尽快联系'+who+'。'+school],['带上报告','说明最困扰的事、从什么时候开始、对生活的影响。'],['有人陪伴','让'+(adult?'信任的人':'信任的大人')+'知道目前的状况；明显加重时立即就医。']]][tier];
+}
+function radar(screen){
+ const cx=180,cy=150,R=100,pt=(i,r)=>{const a=-Math.PI/2+i*2*Math.PI/7;return [cx+r*Math.cos(a),cy+r*Math.sin(a)]},poly=r=>keys.map((_,i)=>pt(i,r(i)).map(n=>n.toFixed(1)).join(',')).join(' ');
+ const data=keys.map(k=>domainData(screen[k])),rad=i=>R*data[i].score/20;
+ return '<svg class="radar" viewBox="0 0 360 292" role="img" aria-label="七个方面得分图">'
+ +[4,3,2,1].map(n=>'<polygon points="'+poly(()=>R*n/4)+'" fill="'+['#f6f8f2','#f7f4ea','#f4ecdf','#efe3d3'][n-1]+'" stroke="#d3d6c8"/>').join('')
+ +keys.map((_,i)=>'<line x1="'+cx+'" y1="'+cy+'" x2="'+pt(i,R)[0]+'" y2="'+pt(i,R)[1]+'" stroke="#d3d6c8"/>').join('')
+ +'<polygon points="'+poly(rad)+'" fill="#25544833" stroke="#255448" stroke-width="2.5" stroke-linejoin="round"/>'
+ +keys.map((k,i)=>{const [x,y]=pt(i,rad(i)),[lx,ly]=pt(i,R+20),anchor=Math.abs(lx-cx)<20?'middle':lx>cx?'start':'end',dx=anchor==='start'?-6:anchor==='end'?6:0;
+  return '<circle cx="'+x+'" cy="'+y+'" r="4" fill="#255448"/><text x="'+(lx+dx)+'" y="'+(ly+(ly<cy-60?0:6))+'" text-anchor="'+anchor+'" font-size="14" font-weight="600" fill="#183b37">'+SHORT[k]+'</text>'}).join('')+'</svg>';
+}
+function renderReport(){
+ const el=$('s-report');
+ if(view!=='report'){el.innerHTML='';return}
+ const s=state(),[headline,text]=summary(s),total=totalData(c.screen);
+ const info=[['出生日期',c.birth||'—'],['年龄',c.age+' 周岁'],[adult?'生活状态':'学段',groups[c.group]],['填写日期',c.date],['填写人',c.role==='家属'?'家属（'+c.filler+'）':c.role||c.filler||'—']];
+ el.innerHTML='<header class="rhead"><div><h1>'+TITLE+'（'+VER+'）</h1><p>结果报告</p></div><div class="rcode"><b>'+esc(c.code)+'</b></div></header>'
+ +'<div class="rid"><strong>'+esc(c.name)+'</strong><dl>'+info.map(([a,b])=>'<div><dt>'+a+'</dt><dd>'+esc(b)+'</dd></div>').join('')+'</dl></div>'
+ +'<div class="verdict t'+s.tier+'"><h2>'+headline+'</h2><p>'+esc(text)+'</p></div>'
+ +'<h3>后续专业协助</h3><ol class="steps3">'+nextSteps(s.tier).map(([a,b],i)=>'<li><i>'+(i+1)+'</i><b>'+a+'</b><span>'+b+'</span></li>').join('')+'</ol>'
+ +'<h3>各方面得分</h3><div class="viz"><div>'+radar(c.screen)+'</div><div class="scores">'+keys.map(k=>{const d=domainData(c.screen[k]);
+   const t=attention(d);
+   return '<div class="srow'+(t?' on':'')+'"><span class="lab">'+icon(k)+areas[k]+'</span><div class="sbar" aria-hidden="true"><i style="width:'+d.score*5+'%;background:'+LEVEL_FILL[t]+'"></i></div><b>'+d.score+'<small>/20</small></b>'+lv(t)+'</div>'}).join('')
+   +'<div class="total">总分 <b>'+total.score+'</b> / 140<span><i></i>底色标示＝需要关注</span></div></div></div>'
+ +(s.focus.length?'<h3>需要关注的方面</h3><div class="focus">'+s.focus.map(k=>{const v=c.screen[k],d=domainData(v);
+   return '<article style="--d:'+COLORS[k]+'"><header>'+icon(k)+'<b>'+areas[k]+'</b>'+lv(attention(d))+'</header><p><em>反映</em>'+ABOUT[k][0]+'</p><p><em>留意</em>'+ABOUT[k][1]+'</p>'
+    +(d.score<6?'<p class="why">整体分数不高，但有个别情况出现得较多。</p>':'')
+    +(v.wish?'<p class="why">填写时表示希望进一步谈。</p>':'')
+    +(v.example?'<p class="why">补充：'+esc(v.example)+'</p>':'')+'</article>'}).join('')+'</div>':'')
+ +(c.background?'<h3>补充说明</h3><p class="note">'+esc(c.background)+'</p>':'')
+ +'<div class="disclaimer"><b>'+NOTICE+'</b><p>'+CRISIS+'</p></div>'
+ +'<div class="actions noprint">'+btn('save','保存档案','primary')+btn('new','开始新的填写')+'</div>';
+}
+
+function drawTop(){
+ $('code').textContent=c.code;
+ const m=missing(),n=answered(),done=view==='report';
+ const st=[['info',done||!m.length,done||!m.length?'':'缺 '+m.length+' 项'],['quiz',done||n===35,done?'':n+'/35'],['report',done,'']];
+ st.forEach(([id,ok,t],i)=>{const a=$('nav-'+id);a.classList.toggle('done',ok);a.classList.toggle('now',done&&id==='report');a.classList.toggle('off',done?id!=='report':id==='report');a.querySelector('i').textContent=ok?'✓':i+1;a.querySelector('small').textContent=t});
+ document.documentElement.style.setProperty('--toph',$('top').offsetHeight+'px');
+}
+function show(v){view=v;$('view-form').hidden=v!=='form';$('s-report').hidden=v!=='report';document.body.dataset.view=v}
+function renderAll(){if(view==='report'){$('s-info').innerHTML='';$('s-quiz').innerHTML=''}else{renderInfo();renderQuiz()}show(view);renderReport();drawTop()}
+function drawGate(){if($('lock'))$('lock').innerHTML=lockHtml();if($('quizset'))$('quizset').disabled=locked();drawTop()}
+
+function finish(){
+ const m=missing();
+ if(m.length){focusField(m[0][0]);throw Error('请先填写：'+m.map(x=>x[1]).join('、'))}
+ const b=blanks();
+ if(b.length){qids.forEach((id,i)=>$(id).classList.toggle('skipped',b.includes(i)));goQuestion(qids[b[0]],true);throw Error('还有 '+b.length+' 题没有作答（从第 '+(b[0]+1)+' 题开始），请勿跳题。')}
+ syncFiller();view='report';renderAll();window.scrollTo({top:0,behavior:'instant'});
+}
+function focusField(k){
+ const el=k==='birth'?document.querySelector('[data-birth="'+Math.max(0,birthParts.findIndex(x=>!x))+'"]'):k==='group'?document.querySelector('[name=group]'):k==='role'?document.querySelector('[name=role]'):$(k);
+ if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.focus({preventScroll:true})}
+}
+function save(){
+ syncFiller();
+ const m=missing().filter(x=>x[0]!=='family');
+ if(m.length)throw Error('请先填写：'+m.map(x=>x[1]).join('、'));
+ const out={...c,opened:true};const txt=JSON.stringify(out,null,2);readCase(txt);c.opened=true;
+ const url=URL.createObjectURL(new Blob([txt],{type:'application/json;charset=utf-8'})),a=document.createElement('a');
+ a.href=url;a.download=[c.name.trim(),c.code,c.date,'情绪行为筛查'].filter(Boolean).join('_').replace(/[^\w㐀-鿿-]/g,'_')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);
+ dirty=false;notify('档案已下载，请确认文件存在并妥善保管。');
+}
+function load(text){
+ const d=readCase(text);
+ // 本版没有「不清楚」选项与生活影响：旧档的「不清楚」改为未答
+ for(const k of keys){const v=d.screen[k];v.a=v.a.map(n=>n===5?null:n);v.impact=0}
+ if(!d.code.trim())d.code=newCode();
+ c=d;birthParts=validDate(c.birth)?c.birth.split('-').map(n=>String(Number(n))):['','',''];family=c.role==='本人'?'':c.filler;manualGroup=true;manualRole=true;dirty=false;cur=null;openKeys.clear();
+ view=complete()&&familyEligible(c.age)&&Object.hasOwn(DATA.items,c.group)?'report':'form';renderAll();window.scrollTo({top:0,behavior:'instant'});
+}
+
+/* 操作 */
+document.addEventListener('click',e=>{
+ const q=e.target.closest('.q');if(q&&!$('quizset').disabled&&!e.target.closest('input,label'))setCurrent(q.id);
+ const nav=e.target.closest('.steps a');if(nav&&nav.classList.contains('off')){e.preventDefault();if(view==='form')notify('35 题全部作答后，按「完成作答，生成报告」。');return}
+ const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;
+ const a=b.dataset.action,v=b.dataset.value;
+ try{
+  if(a==='new'){if(dirty&&!confirm('开始新的填写会清空本页内容。需要保留请先「保存档案」。继续？'))return;resetState();renderAll();window.scrollTo({top:0,behavior:'instant'})}
+  if(a==='save')save();
+  if(a==='load'){if(dirty&&!confirm('读取档案会覆盖本页目前内容，继续？'))return;$('file').click()}
+  if(a==='focus')focusField(v);
+  if(a==='goto')goQuestion(v,true);
+  if(a==='finish')finish();
+  if(a==='consentOpen'){$('dlg').innerHTML=consentHtml();$('dlg').showModal();$('dlg').scrollTop=0}
+  if(a==='consentClose')$('dlg').close();
+  if(a==='consentYes'){$('dlg').close();if(!c.plans.length){c.consent=true;$('consent').checked=true;dirty=true;drawGate()}}
+ }catch(err){notify(err.message)}
+});
+document.addEventListener('input',e=>{
+ const el=e.target;
+ if(el.type==='radio'||el.type==='checkbox')return;
+ if(el.id==='name'){c.name=el.value;syncFiller();dirty=true;drawGate()}
+ if(el.id==='family'){family=el.value;syncFiller();dirty=true;drawGate()}
+ if(el.id==='background'){c.background=el.value;dirty=true}
+});
+function setGroup(g){if(g===c.group)return;c.group=g;c.screen=blankScreen();cur=null;if(!adult&&!manualRole)c.role=g==='primary'?'家属':g?'本人':'';syncFiller()}
+document.addEventListener('change',e=>{
+ const el=e.target;
+ if(el.dataset.birth!==undefined){
+  birthParts[Number(el.dataset.birth)]=el.value;const [y,m,d]=birthParts;
+  if(y&&m&&d&&Number(d)>new Date(Number(y),Number(m),0).getDate())birthParts[2]='';
+  const full=birthParts.every(Boolean),iso=full?[birthParts[0],pad(birthParts[1]),pad(birthParts[2])].join('-'):'';
+  c.birth=iso&&iso<=c.date?iso:'';c.age=c.birth?ageAt(c.birth,c.date):null;
+  if(iso&&!c.birth)notify('出生日期不能晚于今天。');
+  let changed=false;
+  if(!adult&&!manualGroup&&!answered()){const g=familyEligible(c.age)?(c.age<12?'primary':c.age<15?'middle':'high'):'';if(g!==c.group){setGroup(g);changed=true}}
+  dirty=true;const i=el.dataset.birth;renderInfo();document.querySelector('[data-birth="'+i+'"]').focus({preventScroll:true});if(changed)renderQuiz();drawGate();
+ }
+ if(el.dataset.info==='group'){
+  if(answered()&&el.value!==c.group&&!confirm('更换'+(adult?'生活状态':'学段')+'会清空目前的作答，继续？')){renderInfo();return}
+  setGroup(el.value);manualGroup=true;dirty=true;renderInfo();renderQuiz();drawGate();document.querySelector('[name=group]:checked').focus({preventScroll:true});
+ }
+ if(el.dataset.info==='role'){c.role=el.value;manualRole=true;syncFiller();dirty=true;renderInfo();drawGate();document.querySelector('[name=role]:checked').focus({preventScroll:true})}
+ if(el.id==='consent'){c.consent=el.checked;dirty=true;drawGate()}
+ if(el.dataset.answer){const q=el.closest('.q'),k=q.dataset.k,i=Number(q.dataset.i);c.screen[k].a[i]=Number(el.value);dirty=true;q.classList.add('answered');setCurrent(q.id);drawProgress();drawTop()}
+ if(el.dataset.wish){c.screen[el.dataset.wish].wish=el.checked;dirty=true}
+});
+/* 鼠标／触控点选后自动前进到下一题；键盘用方向键浏览时不跳题 */
+let viaPointer=false,wasBlank=false;
+const isBlank=q=>c.screen[q.dataset.k].a[Number(q.dataset.i)]===null;
+function nextAfter(id){const at=qids.indexOf(id),b=blanks();return b.find(n=>n>at)??b[0]}
+function advance(id){
+ const n=nextAfter(id);
+ if(n===undefined){setCurrent(null);document.querySelector('[data-action=finish]').scrollIntoView({behavior:'smooth',block:'center'});return}
+ goQuestion(qids[n],false);
+}
+document.addEventListener('pointerdown',e=>{const l=e.target.closest('.q .seg label');viaPointer=!!l;if(l)wasBlank=isBlank(l.closest('.q'))});
+document.addEventListener('click',e=>{if(!viaPointer||!e.target.matches('.q input'))return;viaPointer=false;if(!wasBlank)return;const id=e.target.closest('.q').id;setTimeout(()=>advance(id),130)});
+document.addEventListener('keydown',e=>{
+ if(view!=='form'||$('dlg').open||e.ctrlKey||e.metaKey||e.altKey||!/^[1-5]$/.test(e.key)||!$('quizset')||$('quizset').disabled)return;
+ const a=document.activeElement,inQ=a&&a.closest&&a.closest('.q');
+ if(!inQ&&a&&a!==document.body)return;
+ const q=inQ||(cur&&$(cur));if(!q)return;
+ e.preventDefault();const fresh=isBlank(q),input=q.querySelectorAll('input')[Number(e.key)-1];input.checked=true;input.dispatchEvent(new Event('change',{bubbles:true}));
+ const n=nextAfter(q.id);if(fresh&&n!==undefined)goQuestion(qids[n],true);
+});
+document.addEventListener('focusin',e=>{const q=e.target.closest&&e.target.closest('.q');if(q)setCurrent(q.id)});
+$('file').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const r=new FileReader();r.onload=()=>{try{load(String(r.result));notify('档案已读取。')}catch(err){notify(err instanceof SyntaxError?'这不是有效的档案文件。':err.message)}};r.readAsText(f)});
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+window.addEventListener('resize',drawTop);
+resetState();renderAll();
+</script></body></html>

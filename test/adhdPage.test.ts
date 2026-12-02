@@ -1,18 +1,20 @@
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ADHD_PAGE_FILE, PAGE_PROBES, bridgeTag, patchAdhdPage } from '../src/adhd/page';
 import { buildAssessFiles } from '../src/adhd/pageFiles';
+import { brandShift, recolorPage } from '../src/adhd/recolor';
 
 const ROOT = join(__dirname, '..');
 const original = readFileSync(join(ROOT, ADHD_PAGE_FILE), 'utf8');
 
 describe('成人 ADHD 頁面：客戶原檔＋一行 bridge', () => {
-  it('站上那一份＝原檔在 </body> 前多一段 bridgeTag，其他位元組不動', () => {
+  it('站上那一份＝換過色的原檔在 </body> 前多一段 bridgeTag，其他位元組不動', () => {
     const { html, bridgeVersion } = buildAssessFiles(ROOT);
-    const at = original.indexOf('</body>');
-    expect(html).toBe(original.slice(0, at) + bridgeTag(bridgeVersion) + original.slice(at));
-    expect(html.length - original.length).toBe(bridgeTag(bridgeVersion).length);
+    const recolored = recolorPage(original);
+    const at = recolored.indexOf('</body>');
+    expect(html).toBe(recolored.slice(0, at) + bridgeTag(bridgeVersion) + recolored.slice(at));
   });
 
   it('bridge 依賴的全域變數都在客戶原檔裡', () => {
@@ -31,5 +33,94 @@ describe('成人 ADHD 頁面：客戶原檔＋一行 bridge', () => {
 
   it('bridge 版本只收十六進位', () => {
     expect(() => bridgeTag('"><script>')).toThrow();
+  });
+});
+
+/** 色碼都抹掉之後的頁面：換色前後要一字不差。 */
+const COLOR_TOKEN = /#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?(?![0-9a-fA-F])|rgba?\([^)]*\)/g;
+const hexOf = (rgb: number[]) => rgb.map(n => n.toString(16).padStart(2, '0').toUpperCase()).join('');
+
+describe('成人篩查頁面換成我們的主色（客戶 2026-12-02）', () => {
+  const recolored = recolorPage(original);
+
+  it('只動色碼，其他字元一個都不動；色碼個數也不變', () => {
+    expect(recolored.replace(COLOR_TOKEN, '#')).toBe(original.replace(COLOR_TOKEN, '#'));
+    expect(recolored.match(COLOR_TOKEN)!.length).toBe(original.match(COLOR_TOKEN)!.length);
+  });
+
+  it('客戶的青綠主色換成我們的墨綠一族（色相 113°），亮度不變', () => {
+    expect(original).toContain('#1F4A3D');
+    expect(recolored).not.toContain('#1F4A3D');
+    expect(recolored).not.toContain('#3C7A66');
+    expect(hexOf(brandShift([0x1f, 0x4a, 0x3d])!)).toBe('2D3E2B');
+  });
+
+  it('分級用的顏色原樣留著（紅、橘、鮮綠、金、藍、紫）', () => {
+    for (const c of ['#d32f2f', '#ef8a00', '#2e9e5b', '#C8A24B', '#D9793E', '#B84A3A', '#3C6E9E', '#8A6BA8', '#7FA86B']) {
+      expect(original, c).toContain(c);
+      expect(recolored, c).toContain(c);
+    }
+  });
+
+  it('八位數（帶透明度）與 rgba() 也換，透明度原樣', () => {
+    expect(recolorPage('a{color:#1F4A3D80;b:rgba(31,74,61,.16)}')).toBe('a{color:#2D3E2B80;b:rgba(45,62,43,.16)}');
+    expect(recolorPage('#fff #FFFFFF rgb(300,1,1)')).toBe('#fff #FFFFFF rgb(300,1,1)');
+  });
+});
+
+/**
+ * 客戶頁面說個案「只存在你的设备」「仅保存在当前浏览器与设备」，報告其實會存到伺服器；bridge 看 DOM 換字（2026-12-02）。
+ * 在 vm 裡跑真的 bridge（後台只讀、沒通行證：最早返回的那條路），把客戶原句當文字節點餵給它的 MutationObserver。
+ */
+describe('bridge 換掉「只存在你的设备」', () => {
+  const bridge = readFileSync(join(ROOT, 'src/adhd/bridge.js'), 'utf8');
+  const report = '个案档只存在你的设备；带去后续评估系统时导入即可。';
+  const autosave = '仅保存在当前浏览器与设备，请勿在共用设备上留存个人资料。';
+
+  type Text = { nodeType: 3; nodeValue: string };
+  const text = (v: string): Text => ({ nodeType: 3, nodeValue: v });
+
+  function boot(bodyText: Text) {
+    let observer: ((list: unknown[]) => void) | null = null;
+    const win: Record<string, unknown> = {
+      location: { search: '?admin-view=1', pathname: '/assess/', replace() {} },
+      localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+      document: {
+        documentElement: { style: {} },
+        body: { nodeType: 1, childNodes: [{ nodeType: 1, childNodes: [bodyText] }] },
+        addEventListener() {},
+      },
+      URLSearchParams,
+      MutationObserver: class {
+        constructor(cb: (list: unknown[]) => void) { observer = cb; }
+        observe() {}
+      },
+    };
+    win.window = win;
+    runInNewContext(bridge, win);
+    return (list: unknown[]) => observer!(list);
+  }
+
+  it('原句真的在客戶原檔裡（測試沒有對著空字串跑）', () => {
+    expect(original).toContain(report);
+    expect(original).toContain(autosave);
+  });
+
+  it('載入時已在頁面上的、之後加進來的、改字的，都換掉；其他字不動', () => {
+    const initial = text('前面' + autosave);
+    const fire = boot(initial);
+    expect(initial.nodeValue).toBe('前面填写中的草稿仅保存在当前浏览器与设备，完成后结果会保存到您登录的账号；请勿在共用设备上留存个人资料。');
+
+    const note = text(report);
+    fire([{ type: 'childList', addedNodes: [{ nodeType: 1, childNodes: [{ nodeType: 1, childNodes: [note] }] }] }]);
+    expect(note.nodeValue).toBe('结果会保存到您登录的账号；另存的个案档只存在你的设备，带去后续评估系统时导入即可。');
+
+    const changed = text(autosave);
+    fire([{ type: 'characterData', target: changed, addedNodes: [] }]);
+    expect(changed.nodeValue).not.toContain('仅保存在当前浏览器与设备，请勿');
+
+    const other = text('已保存：张三_量表评定.json');
+    fire([{ type: 'childList', addedNodes: [other] }]);
+    expect(other.nodeValue).toBe('已保存：张三_量表评定.json');
   });
 });

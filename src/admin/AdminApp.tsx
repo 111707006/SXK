@@ -352,7 +352,7 @@ function AdminCenter() {
         <div key={scopeKey(current, shape)}>
           {activeTab === 'parents' && shape.adhd && (
             <LazyBoundary>
-              <AdhdPeoplePanel onError={handleError} />
+              <AdhdPeoplePanel onError={handleError} isGlobal={current.role === 'global_admin'} />
             </LazyBoundary>
           )}
           {activeTab === 'parents' && !shape.adhd && (

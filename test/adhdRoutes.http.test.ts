@@ -72,6 +72,18 @@ describe('APP_MODE=adhd 的路由', () => {
     expect(res.headers.get('location')).toBe('/assess/?view=3');
   });
 
+  it('/psych/ 回成人心理頁面，</body> 前多一行它自己的 bridge', async () => {
+    const res = await client.get('/psych/');
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('情绪行为综合筛查量表');
+    expect(html).toMatch(/<script src="\/psych\/bridge\.js\?v=[0-9a-f]{12}"><\/script>\n<\/body>/);
+    const js = await client.get('/psych/bridge.js');
+    expect(js.status).toBe(200);
+    expect(js.headers.get('content-type')).toMatch(/javascript/);
+    expect(await js.text()).toContain("var MODULE = 'psych'");
+  });
+
   it('/assess/bridge.js 是 JS', async () => {
     const res = await client.get('/assess/bridge.js');
     expect(res.status).toBe(200);

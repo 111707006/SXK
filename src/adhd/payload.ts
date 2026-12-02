@@ -8,6 +8,9 @@
  * 前後端共用（後台列表也讀 `conclusionOf`）。
  */
 
+import { ADULT_MODULES, type AdultModule } from './page';
+import { checkPsychPayload } from './psychPayload';
+
 export const ADHD_PAYLOAD_SYSTEM = 'SXK-ADHD-SCREEN';
 
 /** 客戶頁面報告結論的代碼（`APP.d.s2.conclusion.status`）。`incomplete` 不存（bridge 不送、伺服器也不收）。 */
@@ -61,4 +64,23 @@ export function checkAdhdPayload(payload: unknown): AdhdPayloadCheck {
     ok: true,
     summary: { subjectName: name, conclusionStatus: status as AdhdConclusionStatus, conclusionTitle: title.trim() },
   };
+}
+
+// ── 依模組分派（成人篩查平台，2026-12-02）──
+
+export function isAdultModule(v: unknown): v is AdultModule {
+  return (ADULT_MODULES as readonly unknown[]).includes(v);
+}
+
+export interface ModulePayloadSummary {
+  subjectName: string;
+  conclusionStatus: string;
+  conclusionTitle: string;
+}
+
+export function checkModulePayload(
+  module: AdultModule,
+  payload: unknown,
+): { ok: true; summary: ModulePayloadSummary } | { ok: false; error: string } {
+  return module === 'psych' ? checkPsychPayload(payload) : checkAdhdPayload(payload);
 }

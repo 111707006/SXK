@@ -402,11 +402,27 @@ export const adminApi = {
    */
   deleteParent: (id: number) => request<{ ok: true }>(`/parents/${id}`, { method: 'DELETE' }),
 
-  /** 成人 ADHD（`APP_MODE=adhd`）：受評者評估列表，一頁 `ADHD_PAGE_SIZE` 筆。 */
-  adhdAssessments: (page: number) => request<AdhdAdminPage>(`/adhd/assessments?page=${page}`),
+  /** 成人篩查（`APP_MODE=adhd`）：受評者評估列表，一頁 `ADHD_PAGE_SIZE` 筆；`module` 不帶＝這個帳號看得到的全部。 */
+  adhdAssessments: (page: number, module?: string) =>
+    request<AdhdAdminPage>(`/adhd/assessments?page=${page}${module ? `&module=${encodeURIComponent(module)}` : ''}`),
 
-  /** 成人 ADHD：導出 `.xlsx`，每按一次伺服器記一筆導出紀錄。 */
-  exportAdhdAssessments: () => download('/adhd/assessments/export', { method: 'POST', body: '{}' }, '成人ADHD评估.xlsx'),
+  /** 成人篩查：導出一個模組的 `.xlsx`，每按一次伺服器記一筆導出紀錄。 */
+  exportAdhdAssessments: (module: string) =>
+    download('/adhd/assessments/export', { method: 'POST', body: JSON.stringify({ module }) }, `${module}.xlsx`),
+
+  /** 成人篩查：這個後台帳號看得到哪些模組（2026-12-02）。 */
+  adhdModules: () => request<{ modules: string[] }>('/adhd/modules'),
+
+  /** 成人篩查（全域管理員）：每個後台帳號看得到哪些模組。 */
+  adhdAdminModules: () =>
+    request<{ modules: string[]; accounts: { adminUserId: number; all: boolean; modules: string[] }[] }>('/adhd/admin-modules'),
+
+  /** 成人篩查（全域管理員）：設定一個帳號看得到的模組；`all: true` ＝ 通用。 */
+  setAdhdAdminModules: (adminUserId: number, body: { all: true } | { modules: string[] }) =>
+    request<{ ok: true; all: boolean; modules: string[] }>(`/adhd/admin-users/${adminUserId}/modules`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
 
   /** B→A 交接的邀請簡訊（ADR-0009）：只有專案 B 的全域管理員叫得到。 */
   inviteConfig: () => request<AdminInviteConfig>('/handoff-invites/config'),

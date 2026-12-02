@@ -5,10 +5,14 @@
  * 前後端共用（列表的型別；導出的欄位只有伺服器用）。
  */
 
+import { PSYCH_AREAS, PSYCH_TIERS, psychResult } from './psychPayload';
+
 export const ADHD_PAGE_SIZE = 100;
 
 export interface AdhdAdminListItem {
   id: number;
+  /** 成人篩查平台的模組（`ADULT_MODULES`，2026-12-02）。 */
+  module: string;
   userId: number;
   subjectName: string;
   phone: string | null;
@@ -92,5 +96,32 @@ export function exportCellsOf(payload: unknown): (string | number | null)[] {
     ...OBS_DOMAIN_COLUMNS.map(d => domainCell(d.key)),
     num(conv?.hits),
     num(copm?.completeCount),
+  ];
+}
+
+// ── 成人心理（2026-12-02）：導出的欄位。一樣直接讀存下的個案 JSON；整體關注程度與各方面分數照頁面的規則算（`psychPayload.ts`）。
+
+
+export const PSYCH_EXPORT_HEADER: readonly string[] = [
+  '姓名', '电话', '单位', '评估日期', '年龄', '生活状态', '填写人', '整体关注程度', '总分（/140）',
+  ...PSYCH_AREAS.map(a => `${a.name}（/20）`),
+];
+
+const PSYCH_GROUPS: Record<string, string> = { study: '大学与学习', work: '工作与日常生活' };
+
+/** 一份個案 JSON → 導出那一行從「年龄」之後的欄位。形狀不對的格子留空。 */
+export function psychExportCellsOf(payload: unknown): (string | number | null)[] {
+  const p = obj(payload);
+  const screen = obj(p?.screen);
+  const ok = !!screen && PSYCH_AREAS.every(a => Array.isArray(obj(screen[a.key])?.a) && obj(screen[a.key])!.a.length === 5);
+  const r = ok ? psychResult(screen as Record<string, { a: (number | null)[] }>) : null;
+  const role = str(p?.role);
+  return [
+    num(p?.age),
+    PSYCH_GROUPS[str(p?.group)] ?? str(p?.group),
+    role === '家属' ? `家属${str(p?.filler) ? `（${str(p?.filler)}）` : ''}` : role,
+    r ? PSYCH_TIERS[r.tier].title : '',
+    r?.total ?? null,
+    ...PSYCH_AREAS.map(a => r?.domains.find(d => d.key === a.key)?.score ?? null),
   ];
 }

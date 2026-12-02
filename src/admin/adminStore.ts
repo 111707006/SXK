@@ -30,6 +30,7 @@ import { nextPassRange } from '../t2/trainingPass';
 import { homeMediaFromRow, type HomeMediaItem, type HomeMediaKind, type HomeMediaSlot } from '../homeMedia/shape';
 import type { SummarySource } from './parentSummary';
 import { ADHD_PAGE_SIZE, type AdhdAdminListItem, type AdhdAdminPage } from '../adhd/adminRows';
+import type { AdultModule } from '../adhd/page';
 
 // ── 對外型別 ──
 
@@ -328,12 +329,13 @@ function rowToAdminUser(row: any): AdminUserRecord {
 // ── 成人 ADHD（`APP_MODE=adhd`，設計第 2.3 節）：一筆評估一行。`adhd_assessments` 沒有 company_id，
 // 一律 JOIN `users u` 帶公司條件。找不到與不在視野裡是同一個 null（同 `getParentDetail`）。
 
-const ADHD_LIST_COLUMNS = `a.id, a.user_id, a.subject_name, a.conclusion_status, a.conclusion_title, a.created_at, a.updated_at,
+const ADHD_LIST_COLUMNS = `a.id, a.module, a.user_id, a.subject_name, a.conclusion_status, a.conclusion_title, a.created_at, a.updated_at,
             u.phone, c.name AS company_name`;
 
 function adhdRowOf(row: any): AdhdAdminListItem {
   return {
     id: Number(row.id),
+    module: String(row.module),
     userId: Number(row.user_id),
     subjectName: String(row.subject_name),
     phone: row.phone ?? null,
@@ -345,9 +347,24 @@ function adhdRowOf(row: any): AdhdAdminListItem {
   };
 }
 
-export async function listAdhdAssessmentsPage(condition: CompanyCondition, page: number): Promise<AdhdAdminPage> {
+/**
+ * 成人篩查平台的模組條件（2026-12-02，`src/adhd/adminModules.ts`）：跟公司條件疊在一起。
+ * 一個模組都沒有就不查（回空），不會因為 `IN ()` 寫不出來就變成不過濾。
+ */
+function moduleWhereSql(modules: readonly AdultModule[]): { sql: string; params: string[] } {
+  return { sql: `a.module IN (${modules.map(() => '?').join(', ')})`, params: [...modules] };
+}
+
+export async function listAdhdAssessmentsPage(
+  condition: CompanyCondition,
+  page: number,
+  modules: readonly AdultModule[]
+): Promise<AdhdAdminPage> {
+  if (modules.length === 0) return { rows: [], total: 0, page: 1, pageSize: ADHD_PAGE_SIZE };
   const p = requirePool();
-  const scope = companyWhereSql(condition);
+  const company = companyWhereSql(condition);
+  const mod = moduleWhereSql(modules);
+  const scope = { sql: `${company.sql} AND ${mod.sql}`, params: [...company.params, ...mod.params] };
   const [countRows] = await p.execute(
     `SELECT COUNT(*) AS n FROM adhd_assessments a JOIN users u ON u.id = a.user_id WHERE ${scope.sql}`,
     scope.params
@@ -372,10 +389,13 @@ export async function listAdhdAssessmentsPage(condition: CompanyCondition, page:
 /** 導出用：連 payload 一起，最多 `ADHD_EXPORT_MAX` 筆（新到舊）。 */
 export const ADHD_EXPORT_MAX = 5000;
 export async function listAdhdAssessmentsForExport(
-  condition: CompanyCondition
+  condition: CompanyCondition,
+  module: AdultModule
 ): Promise<Array<AdhdAdminListItem & { payload: unknown }>> {
   const p = requirePool();
-  const scope = companyWhereSql(condition);
+  const company = companyWhereSql(condition);
+  const mod = moduleWhereSql([module]);
+  const scope = { sql: `${company.sql} AND ${mod.sql}`, params: [...company.params, ...mod.params] };
   const [rows] = await p.execute(
     `SELECT ${ADHD_LIST_COLUMNS}, a.payload
        FROM adhd_assessments a
@@ -389,15 +409,51 @@ export async function listAdhdAssessmentsForExport(
   return (rows as any[]).map(r => ({ ...adhdRowOf(r), payload: parseJson<unknown>(r.payload, null) }));
 }
 
-export async function getAdhdAssessmentPayload(condition: CompanyCondition, id: number): Promise<unknown | null> {
+export async function getAdhdAssessmentPayload(
+  condition: CompanyCondition,
+  id: number,
+  modules: readonly AdultModule[]
+): Promise<{ payload: unknown; module: string } | null> {
+  if (modules.length === 0) return null;
   const p = requirePool();
-  const scope = companyWhereSql(condition);
+  const company = companyWhereSql(condition);
+  const mod = moduleWhereSql(modules);
+  const scope = { sql: `${company.sql} AND ${mod.sql}`, params: [...company.params, ...mod.params] };
   const [rows] = await p.execute(
-    `SELECT a.payload FROM adhd_assessments a JOIN users u ON u.id = a.user_id WHERE a.id = ? AND ${scope.sql}`,
+    `SELECT a.payload, a.module FROM adhd_assessments a JOIN users u ON u.id = a.user_id WHERE a.id = ? AND ${scope.sql}`,
     [id, ...scope.params]
   );
   const row = (rows as any[])[0];
-  return row ? parseJson<unknown>(row.payload, null) : null;
+  return row ? { payload: parseJson<unknown>(row.payload, null), module: String(row.module) } : null;
+}
+
+/**
+ * 後台帳號看得到的模組（`admin_users.adult_modules` 原值；`NULL` ＝ 全部）。**只有成人篩查的資料庫有這一欄**，
+ * 所以不放進 `findAdminUserById`（A、B 每一次後台請求都走那一句）。找不到帳號回 `''`（一個都不看）。
+ */
+export async function getAdminAdultModules(adminUserId: number): Promise<string | null> {
+  const p = requirePool();
+  const [rows] = await p.execute('SELECT adult_modules FROM admin_users WHERE id = ? LIMIT 1', [adminUserId]);
+  const row = (rows as any[])[0];
+  if (!row) return '';
+  return row.adult_modules === null || row.adult_modules === undefined ? null : String(row.adult_modules);
+}
+
+/** 全部後台帳號各看得到哪些模組（全域管理員設定用）。 */
+export async function listAdminAdultModules(): Promise<Array<{ adminUserId: number; adultModules: string | null }>> {
+  const p = requirePool();
+  const [rows] = await p.execute('SELECT id, adult_modules FROM admin_users ORDER BY id ASC', []);
+  return (rows as any[]).map(r => ({
+    adminUserId: Number(r.id),
+    adultModules: r.adult_modules === null || r.adult_modules === undefined ? null : String(r.adult_modules),
+  }));
+}
+
+/** 回影響的列數（0 ＝ 找不到帳號）。 */
+export async function setAdminAdultModules(adminUserId: number, value: string | null): Promise<number> {
+  const p = requirePool();
+  const [res] = await p.execute('UPDATE admin_users SET adult_modules = ? WHERE id = ?', [value, adminUserId]);
+  return (res as ResultSetHeader).affectedRows;
 }
 
 export async function listParents(

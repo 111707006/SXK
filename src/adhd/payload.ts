@@ -4,7 +4,7 @@
  * 伺服器**不重算分數**（設計第 3 節、ADR-0021）：分數與結論是客戶頁面算的，原樣存。這裡只擋形狀 ——
  * 題數、值域、結論的代碼 —— 形狀不對就 400、不落表，免得後台列表讀到一份畫不出來的東西。
  *
- * 形狀出自客戶頁面 20261111 版（`ADHD/`）：`{system:'SXK-ADHD-SCREEN', version, basics, flow, raw:{s1,a18,obs,copm}, data:{…, s2}}`。
+ * 形狀出自客戶頁面 20261111 版（`ADHD/`；20261202 只改報告的字，形狀相同）：`{system:'SXK-ADHD-SCREEN', version, basics, flow, raw:{s1,a18,obs,copm}, data:{…, s2}}`。
  * 前後端共用（後台列表也讀 `conclusionOf`）。
  */
 

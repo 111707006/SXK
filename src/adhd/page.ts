@@ -10,11 +10,17 @@
  * 純函式，不碰檔案系統：建置（`vite.config.ts`）與伺服器（`server.ts`，開發模式）各自讀檔再叫它。
  */
 
-/** 客戶頁面的版本（頁面上「改版时间」）。每一筆存檔都記這個值。 */
-export const ADHD_PAGE_VERSION = '20261111';
+/**
+ * 客戶頁面的版本。每一筆存檔都記這個值。
+ *
+ * 20261202：客戶 12/02 簡報《成人ADHD 修改》要的八處改字（報告頭的機構名、等級改「明显困扰／需要关注／正常范围」、
+ * 「注意力相关」、拿掉重複的說明句、「下一步：安排深入评估」卡與「查看完整说明与资料来源」），**由我們照簡報改在
+ * `ADHD/成人ADHD筛查版_20261202.html`**，原檔 20261111 留著對照。作答、計分、`casePayload()` 的形狀一行沒動。
+ */
+export const ADHD_PAGE_VERSION = '20261202';
 
-/** 客戶原檔，相對於 repo 根目錄。 */
-export const ADHD_PAGE_FILE = 'ADHD/成人ADHD筛查版_20261111.html';
+/** 站上用的那一份，相對於 repo 根目錄。 */
+export const ADHD_PAGE_FILE = 'ADHD/成人ADHD筛查版_20261202.html';
 
 /** bridge 的原始檔，相對於 repo 根目錄。 */
 export const ADHD_BRIDGE_FILE = 'src/adhd/bridge.js';

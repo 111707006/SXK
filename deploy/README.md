@@ -38,6 +38,16 @@ sudo bash setup-server.sh
 > `VITE_APP_MODE=adhd VITE_ICP_BEIAN=... pnpm run build`，整个 `dist/`（含 `dist/assess/`）传到 `/var/www/sxk-adhd/`（不是 git repo），
 > 有新迁移先跑 `node deploy/migrate.mjs --confirm`，再 `bash deploy/deploy-app.sh adhd`。
 > `/var/www/arscreen/` 与 `sxkscreen.com/adhd/`（纯静态的客户页面）照旧。
+>
+> 2026-12-02 起是「成人筛查平台」（ADR-0022，成人 ADHD＋成人心理）。网址第一段决定首页显示哪一项（`moduleForHost`）：
+> `adhd.sxkscreen.com` 只显示成人 ADHD、`psy.sxkscreen.com` 只显示成人心理；备案通过后 `arscreen.cn` 是总入口、
+> `adhd.arscreen.cn`／`psy.arscreen.cn` 各一个入口。同一个程序、资料库与后台（`/admin` 在哪个网址都一样）。
+> 第一次上 `psy.sxkscreen.com`：
+> 1. DNS 加一笔 `psy` 的 A 记录，指到同一台主机；
+> 2. `/etc/nginx/sites-available/sxk-adhd` 的 `server_name`（443 与 80 两段）加上 `psy.sxkscreen.com`；
+> 3. `certbot certonly --webroot -w <同 adhd 那一份的 webroot> --expand -d adhd.sxkscreen.com -d psy.sxkscreen.com`，
+>    `nginx -t && systemctl reload nginx`；
+> 4. 跑迁移 `2026-12-02-adult-assessment-module.sql`（`sxk_adhd_db`）后再换 `dist/`、`bash deploy/deploy-app.sh adhd`。
 
 **A 已经在服务了**（2026-08-11 实测：`https://sxkscreen.com` 回 200）。它的目录与
 进程名不对称，是因为它在双产品拆分之前就上线了。这里照实记录，不改成好看的

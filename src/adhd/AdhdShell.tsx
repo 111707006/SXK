@@ -9,8 +9,7 @@ import { ClipboardList, FileText, LogOut, Plus } from 'lucide-react';
 import AuthScreen from '../components/AuthScreen';
 import { BrandMark } from '../components/BrandMark';
 import { BeianFooter } from '../components/BeianFooter';
-import { PRODUCT } from '../productConfig';
-import { ADULT_PAGES, ASSESS_PATH, type AdultModule } from './page';
+import { ADULT_MODULES, ADULT_PAGES, ASSESS_PATH, moduleForHost, type AdultModule } from './page';
 
 /** 這幾個鍵 `bridge.js` 也用（`test/adhdShell.structure.test.ts` 比對兩邊一致）。 */
 export const USER_TOKEN_KEY = 'senxinkang_token';
@@ -71,15 +70,25 @@ const when = (iso: string) => {
     : d.toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 };
 
+/** 總入口的名字（`arscreen.cn`、本機）。 */
+export const PLATFORM_TITLE = '成人筛查平台';
+
 export default function AdhdShell() {
+  // 子網域只顯示一個模組（`moduleForHost`）；總入口全部都列。
+  const hostModule = moduleForHost(window.location.hostname);
+  const shown: readonly AdultModule[] = hostModule ? [hostModule] : ADULT_MODULES;
+  // 子網域叫那一項筛查的名字；總入口叫平台（2026-12-02）。
+  const title = hostModule ? ADULT_PAGES[hostModule].label : PLATFORM_TITLE;
   const [token, setToken] = useState<string | null>(() => read(USER_TOKEN_KEY));
   const [identity, setIdentity] = useState<string | null>(() => read(IDENTITY_KEY));
-  const [items, setItems] = useState<ListItem[] | null>(null);
+  const [allItems, setItems] = useState<ListItem[] | null>(null);
+  // 子網域只列那一個模組的結果（同一個帳號在總入口看得到全部）。
+  const items = allItems && allItems.filter(it => (shown as readonly string[]).includes(pageOf(it.module).module));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    document.title = PRODUCT.brand.documentTitle;
-  }, []);
+    document.title = title;
+  }, [title]);
 
   const logout = useCallback(() => {
     clearSession();
@@ -112,6 +121,7 @@ export default function AdhdShell() {
     return (
       <div className="min-h-screen bg-brand-cream/40 flex flex-col items-center justify-center gap-4 p-4">
         <AuthScreen
+          title={title}
           dbConfigured={null}
           onAuthSuccess={(phone, newToken) => {
             if (!newToken) return;
@@ -142,7 +152,7 @@ export default function AdhdShell() {
           <div className="w-10 h-10 rounded-2xl bg-brand-forest text-white flex items-center justify-center font-extrabold overflow-hidden">
             <BrandMark />
           </div>
-          <h1 className="text-base font-black text-brand-forest flex-1">{PRODUCT.brand.headerTitle}</h1>
+          <h1 className="text-base font-black text-brand-forest flex-1">{title}</h1>
           {identity && <span className="text-xs text-brand-charcoal/70 hidden sm:inline">{identity}</span>}
           <button
             type="button"
@@ -156,6 +166,7 @@ export default function AdhdShell() {
       </header>
 
       <main className="max-w-3xl mx-auto px-4 py-6 space-y-5">
+        {shown.includes('adhd') && (
         <section className="bg-white rounded-3xl border border-brand-stone/60 p-5 space-y-3">
           <h2 className="text-sm font-black text-brand-forest">{ADULT_PAGES.adhd.label}</h2>
           <p className="text-xs leading-relaxed text-brand-charcoal/80">
@@ -178,7 +189,9 @@ export default function AdhdShell() {
             </a>
           </div>
         </section>
+        )}
 
+        {shown.includes('psych') && (
         <section className="bg-white rounded-3xl border border-brand-stone/60 p-5 space-y-3">
           <h2 className="text-sm font-black text-brand-forest">{ADULT_PAGES.psych.label}</h2>
           <p className="text-xs leading-relaxed text-brand-charcoal/80">
@@ -194,6 +207,7 @@ export default function AdhdShell() {
             </a>
           </div>
         </section>
+        )}
 
         <section className="bg-white rounded-3xl border border-brand-stone/60 p-5 space-y-3">
           <h2 className="text-sm font-black text-brand-forest">我的结果</h2>
@@ -225,7 +239,7 @@ export default function AdhdShell() {
       </main>
 
       <footer className="max-w-3xl mx-auto px-4 pb-8 text-center text-[11px] text-brand-charcoal/50">
-        {PRODUCT.brand.copyright}
+        © 2026 {title}
         <BeianFooter />
       </footer>
     </div>

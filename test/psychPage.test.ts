@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ADULT_PAGES, bridgeTag, patchPage } from '../src/adhd/page';
+import { ADULT_PAGES, bridgeTag, moduleForHost, patchPage } from '../src/adhd/page';
 import { buildPageFiles } from '../src/adhd/pageFiles';
 import { recolorPage } from '../src/adhd/recolor';
 import { PSYCH_AREAS, checkPsychPayload, psychResult } from '../src/adhd/psychPayload';
@@ -74,5 +74,22 @@ describe('成人心理：列表的整體關注程度', () => {
     const two = psychResult(screen(k => (k === 'sleep' ? [2, 2, 2, 5, 5] : [0, 0, 0, 0, 0])));
     expect(two.domains.find(d => d.key === 'sleep')!.score).toBeNull();
     expect(two.total).toBeNull();
+  });
+});
+
+describe('子網域 → 只顯示哪一個模組（2026-12-02）', () => {
+  it.each([
+    ['adhd.sxkscreen.com', 'adhd'],
+    ['psy.sxkscreen.com', 'psych'],
+    ['adhd.arscreen.cn', 'adhd'],
+    ['PSY.arscreen.cn', 'psych'],
+    ['arscreen.cn', null],
+    ['www.arscreen.cn', null],
+    ['localhost', null],
+    ['127.0.0.1', null],
+    ['psychology.example.com', null],
+    ['constructor.example.com', null],
+  ])('%s → %s', (host, module) => {
+    expect(moduleForHost(host)).toBe(module);
   });
 });

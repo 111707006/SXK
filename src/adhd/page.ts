@@ -98,6 +98,20 @@ export const ADULT_PAGES: Record<AdultModule, AdultPage> = {
   },
 };
 
+/**
+ * 子網域 → 這個入口只顯示哪一個模組（使用者 2026-12-02：「子網域你決定」）。看網址的第一段：
+ * - `adhd.` 開頭 → 成人 ADHD（`adhd.sxkscreen.com`、之後的 `adhd.arscreen.cn`）
+ * - `psy.` 開頭 → 成人心理（`psy.sxkscreen.com`、之後的 `psy.arscreen.cn`）
+ * - 其他（`arscreen.cn`、本機）→ `null`：成人篩查平台總入口，全部模組都列。
+ * 只決定外殼先給哪一張卡；帳號、資料、後台在每個網址都一樣。
+ */
+export const MODULE_SUBDOMAINS: Record<string, AdultModule> = { adhd: 'adhd', psy: 'psych' };
+
+export function moduleForHost(hostname: string): AdultModule | null {
+  const first = hostname.toLowerCase().split('.')[0];
+  return Object.hasOwn(MODULE_SUBDOMAINS, first) ? MODULE_SUBDOMAINS[first] : null;
+}
+
 /** 插進去的那一段（前後各一個換行，原檔其他位元組不動）。 */
 export function bridgeTag(bridgeVersion: string, bridgePath: string = BRIDGE_PATH): string {
   if (!/^[0-9a-f]{8,64}$/.test(bridgeVersion)) throw new Error(`bridge 版本格式不對：${bridgeVersion}`);

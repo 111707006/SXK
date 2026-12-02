@@ -64,6 +64,29 @@
     if (!retry) setTimeout(function () { if (toastEl) toastEl.style.display = 'none'; }, 2500);
   }
 
+  // ───────────────────── 資料與隱私的字（2026-12-02） ─────────────────────
+  // 客戶原檔的頁尾與知情同意書寫「不会自动保存或上传」，接上平台以後結果會存到伺服器，這兩句不對。
+  // 使用者 2026-12-02 選由 bridge 換成我們的版本（設計文件 §9.1）。只換這兩句；原句找不到（客戶換版）
+  // 就不動，探針（src/adhd/page.ts）會先讓建置失敗。三種模式都換：只讀檢視也看得到頁尾。
+  var OLD_FOOTER = '资料不会自动保存或上传；档案含个人与健康相关资料，请妥善保管。';
+  var NEW_FOOTER = '完成作答后，结果会保存到您登录的账号；另存的档案含个人与健康相关资料，请妥善保管。';
+  var OLD_PRIVACY = '本页面不会自动保存或上传资料。只有按下「保存档案」时才会在本机生成文件，';
+  var NEW_PRIVACY = '完成作答、生成报告时，您的作答与结果会保存到您登录的账号，之后登录可以再次查看；' +
+    '提供本量表的机构与平台的管理人员可以在管理后台查看。按下「保存档案」时，另会在本机生成一份文件，';
+
+  var footers = document.querySelectorAll('footer');
+  for (var i = 0; i < footers.length; i++) {
+    if (footers[i].textContent.indexOf(OLD_FOOTER) !== -1) {
+      footers[i].textContent = footers[i].textContent.split(OLD_FOOTER).join(NEW_FOOTER);
+    }
+  }
+  var pageConsentHtml = window.consentHtml;
+  if (typeof pageConsentHtml === 'function') {
+    window.consentHtml = function () {
+      return String(pageConsentHtml.apply(this, arguments)).split(OLD_PRIVACY).join(NEW_PRIVACY);
+    };
+  }
+
   // ───────────────────────── 只讀檢視 ─────────────────────────
   if (viewId || adminViewId) {
     var admin = !!adminViewId;

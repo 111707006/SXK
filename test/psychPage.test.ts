@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ADULT_PAGES, bridgeTag, moduleForHost, patchPage } from '../src/adhd/page';
@@ -92,4 +93,55 @@ describe('子網域 → 只顯示哪一個模組（2026-12-02）', () => {
   ])('%s → %s', (host, module) => {
     expect(moduleForHost(host)).toBe(module);
   });
+});
+
+/**
+ * 客戶原檔的頁尾與知情同意書寫「不会自动保存或上传」，結果其實會存到伺服器；bridge 換成我們的字（2026-12-02，§9.1）。
+ * 在 vm 裡跑真的 bridge，頁尾與 consentHtml 用客戶原檔裡的原句。
+ */
+describe('bridge 換掉「不会自动保存或上传」', () => {
+  const bridge = readFileSync(join(ROOT, page.bridgeFile), 'utf8');
+  const footerText = /<footer>([^<]*)<\/footer>/.exec(original)![1];
+  const privacy = /\['资料与隐私','([^']*)'\]/.exec(original)![1];
+
+  function run(search: string) {
+    const footer = { textContent: footerText };
+    const win: Record<string, unknown> = {
+      location: { search, pathname: '/psych/', replace() {} },
+      localStorage: { getItem: () => 'token' },
+      document: {
+        documentElement: { style: {} },
+        querySelectorAll: (sel: string) => (sel === 'footer' ? [footer] : []),
+        createElement: () => ({ style: {}, setAttribute() {} }),
+        head: { appendChild() {} },
+        body: { appendChild() {} },
+      },
+      URLSearchParams,
+      fetch: () => new Promise(() => {}),
+      consentHtml: () => '<li><b>资料与隐私</b><p>' + privacy + '</p></li>',
+      finish() {},
+      resetState() {},
+      load() {},
+    };
+    win.window = win;
+    runInNewContext(bridge, win);
+    return { footer: footer.textContent, consent: (win.consentHtml as () => string)() };
+  }
+
+  it('原句真的在客戶原檔裡（測試沒有對著空字串跑）', () => {
+    expect(footerText).toContain('资料不会自动保存或上传');
+    expect(privacy).toContain('本页面不会自动保存或上传资料');
+  });
+
+  for (const [mode, search] of [['作答', ''], ['受評者只讀', '?view=1'], ['後台只讀', '?admin-view=1']]) {
+    it(`${mode}：頁尾與同意書不再說「不会自动保存或上传」，改說存到帳號`, () => {
+      const { footer, consent } = run(search);
+      expect(footer).not.toContain('不会自动保存');
+      expect(footer).toContain('结果会保存到您登录的账号');
+      expect(footer).toContain('本量表仅为筛查所用');
+      expect(consent).not.toContain('不会自动保存');
+      expect(consent).toContain('保存到您登录的账号');
+      expect(consent).toContain('法律法规另有规定');
+    });
+  }
 });

@@ -94,6 +94,10 @@ export const ADULT_PAGES: Record<AdultModule, AdultPage> = {
       { name: '個案 JSON 的 schema 標記', text: "schema:'SXK-PSY-12'" },
       { name: '成人版題本', text: '"kind":"adult"' },
       { name: '報告區塊', text: 'id="s-report"' },
+      // bridge 換掉的兩句「不会自动保存或上传」（2026-12-02，§9.1）：客戶換版改了這兩句，要重看新的字還對不對。
+      { name: 'consentHtml（知情同意書）', text: 'function consentHtml(){' },
+      { name: '頁尾「资料不会自动保存或上传」', text: '资料不会自动保存或上传；档案含个人与健康相关资料，请妥善保管。' },
+      { name: '同意書「本页面不会自动保存或上传资料」', text: '本页面不会自动保存或上传资料。只有按下「保存档案」时才会在本机生成文件，' },
     ],
   },
 };

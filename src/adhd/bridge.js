@@ -61,7 +61,7 @@
       toastEl = document.createElement('div');
       toastEl.className = 'noprint';
       toastEl.setAttribute('role', 'status');
-      toastEl.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:9999;background:#1F4A3D;color:#fff;' +
+      toastEl.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:9999;background:#3D4B3B;color:#fff;' +
         'padding:10px 14px;border-radius:8px;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.18);max-width:calc(100vw - 32px)';
       document.body.appendChild(toastEl);
     }
@@ -70,7 +70,7 @@
       var b = document.createElement('button');
       b.type = 'button';
       b.textContent = '重试';
-      b.style.cssText = 'margin-left:10px;background:#fff;color:#1F4A3D;border:0;border-radius:6px;padding:2px 10px;cursor:pointer;font:inherit';
+      b.style.cssText = 'margin-left:10px;background:#fff;color:#3D4B3B;border:0;border-radius:6px;padding:2px 10px;cursor:pointer;font:inherit';
       b.onclick = retry;
       toastEl.appendChild(b);
     }

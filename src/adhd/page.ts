@@ -1,5 +1,6 @@
 /**
- * 成人 ADHD（`APP_MODE=adhd`）的作答與報告頁：客戶的單頁 HTML 原樣，只在 `</body>` 前插一行 script。
+ * 成人 ADHD（`APP_MODE=adhd`）的作答與報告頁：客戶的單頁 HTML，換成我們的主色（`recolor.ts`，客戶 2026-12-02），
+ * 再在 `</body>` 前插一行 script。
  *
  * 設計：`docs/specs/adhd-product-design.md` 第 3 節（2026-11-23）。客戶原檔放在 `ADHD/`，一個位元組都不改；
  * 我們加的東西全部在 `src/adhd/bridge.js`（登入、存檔、只讀檢視），這裡只負責把那一行插進去。
@@ -9,6 +10,8 @@
  *
  * 純函式，不碰檔案系統：建置（`vite.config.ts`）與伺服器（`server.ts`，開發模式）各自讀檔再叫它。
  */
+
+import { recolorPage } from './recolor';
 
 /** 客戶頁面的版本（頁面上「改版时间」）。每一筆存檔都記這個值。 */
 export const ADHD_PAGE_VERSION = '20261111';
@@ -46,9 +49,10 @@ export function bridgeTag(bridgeVersion: string): string {
   );
 }
 
-/** 原檔 → 站上那一份。探針少一個、`</body>` 不是恰好一個都丟錯。 */
-export function patchAdhdPage(html: string, bridgeVersion: string): string {
-  const missing = PAGE_PROBES.filter(p => !html.includes(p.text)).map(p => p.name);
+/** 原檔 → 站上那一份（換色＋bridge 那一行）。探針少一個、`</body>` 不是恰好一個都丟錯。 */
+export function patchAdhdPage(original: string, bridgeVersion: string): string {
+  const html = recolorPage(original);
+  const missing = PAGE_PROBES.filter(p => !original.includes(p.text)).map(p => p.name);
   if (missing.length) {
     throw new Error(`客戶 ADHD 頁面少了 bridge 依賴的東西：${missing.join('、')}。客戶換版了？先看 src/adhd/bridge.js。`);
   }

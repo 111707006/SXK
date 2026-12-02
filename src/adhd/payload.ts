@@ -62,3 +62,24 @@ export function checkAdhdPayload(payload: unknown): AdhdPayloadCheck {
     summary: { subjectName: name, conclusionStatus: status as AdhdConclusionStatus, conclusionTitle: title.trim() },
   };
 }
+
+// ── 依模組分派（成人篩查平台，2026-12-02）──
+import { ADULT_MODULES, type AdultModule } from './page';
+import { checkPsychPayload } from './psychPayload';
+
+export function isAdultModule(v: unknown): v is AdultModule {
+  return (ADULT_MODULES as readonly unknown[]).includes(v);
+}
+
+export interface ModulePayloadSummary {
+  subjectName: string;
+  conclusionStatus: string;
+  conclusionTitle: string;
+}
+
+export function checkModulePayload(
+  module: AdultModule,
+  payload: unknown,
+): { ok: true; summary: ModulePayloadSummary } | { ok: false; error: string } {
+  return module === 'psych' ? checkPsychPayload(payload) : checkAdhdPayload(payload);
+}

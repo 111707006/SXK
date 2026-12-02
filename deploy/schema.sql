@@ -260,6 +260,9 @@ CREATE TABLE IF NOT EXISTS `admin_users` (
   -- 因此每次请求都要回查这一栏，不能只信 token。
   `active` TINYINT(1) NOT NULL DEFAULT 1,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  -- 成人筛查平台：这个帐号看得到哪些模组（逗号分隔，例如 'adhd'、'adhd,psych'）；NULL ＝ 全部。
+  -- 只有 APP_MODE=adhd 读它（2026-12-02 迁移加的）。
+  `adult_modules` VARCHAR(100) NULL DEFAULT NULL,
   INDEX `idx_company` (`company_id`),
   CONSTRAINT `fk_admin_users_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -957,6 +960,8 @@ CREATE TABLE IF NOT EXISTS `wechat_openids` (
 CREATE TABLE IF NOT EXISTS `adhd_assessments` (
   `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   `user_id` INT UNSIGNED NOT NULL,
+  -- 成人筛查平台的模组（adhd／psych，src/adhd/page.ts 的 ADULT_PAGES；2026-12-02 迁移加的）
+  `module` VARCHAR(20) NOT NULL DEFAULT 'adhd',
   `client_case_id` VARCHAR(100) NOT NULL,
   `page_version` VARCHAR(40) NOT NULL,
   `payload` JSON NOT NULL,
@@ -967,5 +972,6 @@ CREATE TABLE IF NOT EXISTS `adhd_assessments` (
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY `uk_user_case` (`user_id`, `client_case_id`),
   INDEX `idx_user_created` (`user_id`, `created_at`),
+  INDEX `idx_module_created` (`module`, `created_at`),
   CONSTRAINT `fk_adhd_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

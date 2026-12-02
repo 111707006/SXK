@@ -1,0 +1,113 @@
+{
+ "schema": "SXK-PSY-12",
+ "version": 2,
+ "kind": "adult",
+ "opened": true,
+ "code": "A20261202-7467",
+ "name": "测试",
+ "filler": "测试",
+ "assessor": "",
+ "birth": "1991-03-03",
+ "age": 35,
+ "group": "work",
+ "date": "2026-12-02",
+ "role": "本人",
+ "consent": true,
+ "background": "",
+ "safety": [
+  0,
+  0,
+  0
+ ],
+ "disposition": "",
+ "reviewer": "",
+ "reviewDate": "",
+ "screen": {
+  "depression": {
+   "a": [
+    4,
+    3,
+    1,
+    0,
+    2
+   ],
+   "impact": 0,
+   "wish": false,
+   "example": ""
+  },
+  "anxiety": {
+   "a": [
+    4,
+    3,
+    1,
+    0,
+    2
+   ],
+   "impact": 0,
+   "wish": false,
+   "example": ""
+  },
+  "aggression": {
+   "a": [
+    4,
+    3,
+    1,
+    0,
+    2
+   ],
+   "impact": 0,
+   "wish": false,
+   "example": ""
+  },
+  "suppression": {
+   "a": [
+    4,
+    3,
+    1,
+    0,
+    2
+   ],
+   "impact": 0,
+   "wish": false,
+   "example": ""
+  },
+  "sleep": {
+   "a": [
+    4,
+    3,
+    1,
+    0,
+    2
+   ],
+   "impact": 0,
+   "wish": false,
+   "example": ""
+  },
+  "fear": {
+   "a": [
+    4,
+    3,
+    1,
+    0,
+    2
+   ],
+   "impact": 0,
+   "wish": false,
+   "example": ""
+  },
+  "withdrawal": {
+   "a": [
+    4,
+    3,
+    1,
+    0,
+    2
+   ],
+   "impact": 0,
+   "wish": false,
+   "example": ""
+  }
+ },
+ "plans": [],
+ "results": []
+}

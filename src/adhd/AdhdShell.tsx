@@ -1,6 +1,7 @@
 /**
- * 成人 ADHD（`VITE_APP_MODE=adhd`）的受評者端外殼：登入（沿用 B 的 `AuthScreen`，`?c=` 照舊）、歷次結果、
- * 開始新的評估。作答與報告不在這裡 —— 是客戶的 HTML（`/assess/`，`src/adhd/bridge.js`）。
+ * 成人篩查平台（`VITE_APP_MODE=adhd`）的受評者端外殼：登入（沿用 B 的 `AuthScreen`，`?c=` 照舊）、歷次結果、
+ * 開始新的評估。作答與報告不在這裡 —— 是客戶的 HTML，一個模組一份（`ADULT_PAGES`：成人 ADHD 在 `/assess/`、
+ * 成人心理在 `/psych/`，2026-12-02）。
  * 設計：`docs/specs/adhd-product-design.md` 第 2.2 節。
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -9,7 +10,7 @@ import AuthScreen from '../components/AuthScreen';
 import { BrandMark } from '../components/BrandMark';
 import { BeianFooter } from '../components/BeianFooter';
 import { PRODUCT } from '../productConfig';
-import { ASSESS_PATH } from './page';
+import { ADULT_PAGES, ASSESS_PATH, type AdultModule } from './page';
 
 /** 這幾個鍵 `bridge.js` 也用（`test/adhdShell.structure.test.ts` 比對兩邊一致）。 */
 export const USER_TOKEN_KEY = 'senxinkang_token';
@@ -20,17 +21,23 @@ export const CASE_KEY = 'sxk_adhd_case';
 
 interface ListItem {
   id: number;
+  module: string;
   subjectName: string;
   conclusionTitle: string;
   createdAt: string;
   updatedAt: string;
 }
 
-/** 登入後要回去的地方：只收 `/assess/` 底下（不做開放轉址）。 */
+/** 登入後要回去的地方：只收各模組頁面底下（不做開放轉址）。 */
 export function safeNext(search: string): string | null {
   const next = new URLSearchParams(search).get('next');
-  if (!next || !next.startsWith(ASSESS_PATH) || next.includes('//') || next.includes('\\')) return null;
-  return next;
+  if (!next || next.includes('//') || next.includes('\\')) return null;
+  return Object.values(ADULT_PAGES).some(p => next.startsWith(p.path)) ? next : null;
+}
+
+/** 一筆結果開哪一頁看（舊資料沒有模組＝ADHD）。 */
+function pageOf(module: string) {
+  return ADULT_PAGES[(Object.hasOwn(ADULT_PAGES, module) ? module : 'adhd') as AdultModule];
 }
 
 function read(k: string): string | null {
@@ -150,7 +157,7 @@ export default function AdhdShell() {
 
       <main className="max-w-3xl mx-auto px-4 py-6 space-y-5">
         <section className="bg-white rounded-3xl border border-brand-stone/60 p-5 space-y-3">
-          <h2 className="text-sm font-black text-brand-forest">开始评估</h2>
+          <h2 className="text-sm font-black text-brand-forest">{ADULT_PAGES.adhd.label}</h2>
           <p className="text-xs leading-relaxed text-brand-charcoal/80">
             依序填写基本信息与四页量表，完成后查看筛查结果。结果会保存在您的账户里，之后可以在这里再次查看。
           </p>
@@ -173,6 +180,22 @@ export default function AdhdShell() {
         </section>
 
         <section className="bg-white rounded-3xl border border-brand-stone/60 p-5 space-y-3">
+          <h2 className="text-sm font-black text-brand-forest">{ADULT_PAGES.psych.label}</h2>
+          <p className="text-xs leading-relaxed text-brand-charcoal/80">
+            了解最近 14 天的情绪与行为状况，共 35 题，约 5–10 分钟。完成后查看结果，结果会保存在您的账户里。
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={ADULT_PAGES.psych.path}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-brand-forest text-white text-xs font-extrabold hover:bg-brand-forest-dark"
+            >
+              <Plus size={14} />
+              开始新的评估
+            </a>
+          </div>
+        </section>
+
+        <section className="bg-white rounded-3xl border border-brand-stone/60 p-5 space-y-3">
           <h2 className="text-sm font-black text-brand-forest">我的结果</h2>
           {error && <p className="text-xs text-rose-700">{error}</p>}
           {items === null && !error && <p className="text-xs text-brand-charcoal/60">读取中…</p>}
@@ -184,11 +207,11 @@ export default function AdhdShell() {
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-bold text-brand-charcoal truncate">{it.conclusionTitle}</p>
                     <p className="text-xs text-brand-charcoal/60">
-                      {it.subjectName} · {when(it.updatedAt || it.createdAt)}
+                      {pageOf(it.module).label} · {it.subjectName} · {when(it.updatedAt || it.createdAt)}
                     </p>
                   </div>
                   <a
-                    href={`${ASSESS_PATH}?view=${it.id}`}
+                    href={`${pageOf(it.module).path}?view=${it.id}`}
                     className="inline-flex items-center gap-1 text-xs font-extrabold text-brand-forest hover:underline"
                   >
                     <FileText size={13} />

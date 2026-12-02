@@ -119,8 +119,8 @@ import { Alerter, readAlertWebhook, wecomSender } from './src/alerts';
 import helmet from 'helmet';
 import { LLMClient, Config } from 'coze-coding-dev-sdk';
 import { adhdRouteVerdict } from './src/adhd/routeGate';
-import { buildAssessFiles, readBuiltAssessFiles } from './src/adhd/pageFiles';
-import { ASSESS_PATH, BRIDGE_PATH } from './src/adhd/page';
+import { buildPageFiles, readBuiltPageFiles } from './src/adhd/pageFiles';
+import { ADULT_PAGES } from './src/adhd/page';
 import { createAdhdRouter } from './src/adhd/routes';
 import * as adhdAssessments from './src/db/adhdAssessments';
 
@@ -4875,23 +4875,26 @@ ${BRAND_FONT_LINK_TAG}
 // 讀不到或客戶換版少了探針就讓程序起不來（不要起一個 /assess/ 是 404 的站）。
 // 頁面與 bridge 都不放長快取：換版本後下一次開頁就是新的（bridge 網址另帶內容雜湊）。
 if (APP_MODE === 'adhd') {
-  const assess =
-    process.env.NODE_ENV === 'production'
-      ? readBuiltAssessFiles(path.join(process.cwd(), 'dist'))
-      : buildAssessFiles(process.cwd());
-  // Express 預設不分結尾斜線，`/assess` 與 `/assess/` 會進同一支：沒有斜線的轉一次（頁面裡的相對路徑才對）。
-  app.get([ASSESS_PATH, `${ASSESS_PATH}index.html`], (req, res) => {
-    const [pathname, query] = req.originalUrl.split(/\?(.*)/s, 2);
-    if (pathname === ASSESS_PATH.slice(0, -1)) {
-      return res.redirect(302, ASSESS_PATH + (query ? `?${query}` : ''));
-    }
-    res.setHeader('Cache-Control', 'no-cache');
-    res.type('html').send(assess.html);
-  });
-  app.get(BRIDGE_PATH, (_req, res) => {
-    res.setHeader('Cache-Control', 'no-cache');
-    res.type('application/javascript').send(assess.bridge);
-  });
+  // 每個模組一份（`ADULT_PAGES`：成人 ADHD 在 /assess/、成人心理在 /psych/）。
+  for (const page of Object.values(ADULT_PAGES)) {
+    const files =
+      process.env.NODE_ENV === 'production'
+        ? readBuiltPageFiles(path.join(process.cwd(), 'dist'), page)
+        : buildPageFiles(process.cwd(), page);
+    // Express 預設不分結尾斜線，`/assess` 與 `/assess/` 會進同一支：沒有斜線的轉一次（頁面裡的相對路徑才對）。
+    app.get([page.path, `${page.path}index.html`], (req, res) => {
+      const [pathname, query] = req.originalUrl.split(/\?(.*)/s, 2);
+      if (pathname === page.path.slice(0, -1)) {
+        return res.redirect(302, page.path + (query ? `?${query}` : ''));
+      }
+      res.setHeader('Cache-Control', 'no-cache');
+      res.type('html').send(files.html);
+    });
+    app.get(page.bridgePath, (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.type('application/javascript').send(files.bridge);
+    });
+  }
 }
 
 // 成人 ADHD 受評者端的三支（src/adhd/routes.ts）。只在 `APP_MODE=adhd`。

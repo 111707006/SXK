@@ -5,6 +5,8 @@
  *
  *   VITE_APP_MODE=full   → 專案 A：篩查 → 報告 → 深度評估（付費）→ 商城
  *   VITE_APP_MODE=t1only → 專案 B：篩查 → 報告 → 聯繫專家 → 結束
+ *   VITE_APP_MODE=adhd   → 成人 ADHD（arscreen.cn）：登入與後台照 B，作答與報告是客戶的單頁 HTML
+ *                           （`src/adhd/`，設計 `docs/specs/adhd-product-design.md`）
  *
  * 【維護原則】新增分歧時請加在這裡，不要在元件裡散落 `if (mode === ...)`。
  * 分歧只有一個入口，才不會半年後沒人知道總共有幾處。
@@ -15,7 +17,7 @@
 import type { AdminCenterShape } from './admin/companyScope';
 import { WORDING_1022 } from './wording1022';
 
-export type ProductMode = 'full' | 't1only';
+export type ProductMode = 'full' | 't1only' | 'adhd';
 
 /** 篩查報告中，一個維度被標記為需關注時，「下一步」該引導使用者去哪裡 */
 export type NextStepAction = 'goto_tier2' | 'contact_expert';
@@ -43,7 +45,7 @@ export interface ProductProfile {
      * 頁首寫「儿童综合发展评估」（少了「系统」）、頁尾寫「儿童神经网络分层评估
      * 系统」。同一個畫面上三個名字，使用者當然會問哪一個才是真的。
      *
-     * 現在統一成 **儿童综合发展评估系统**（A 前面加「森心康」）。
+     * 現在統一成 **儿少综合发展评估系统**（A 前面加「森心康」）。
      * `test/productNaming.structure.test.ts` 擋住它再次分岔。
      *
      * 不在這個約定裡的兩個：`reportTitle`（那是**報告產生器**的名字，不是系統名）
@@ -269,19 +271,30 @@ export interface ProductProfile {
      * 家長端的字從 `src/wording1022.ts` 取。B 的建置不讀它（永遠 false）。後台不吃這個開關。
      */
     ui1022: boolean;
+    /**
+     * 電腦版側欄工作台（使用者 2026-11-10 選原型 desktop-v2 的版型 A）：**建置期**開關 `VITE_DESKTOP_LAYOUT`，
+     * 只在專案 A、預設關、只有明講 `1` 才開。開著時視窗 ≥ 1024px 改畫側欄外框（`src/desktop/`）；
+     * 1024px 以下一行不動。只換版面，內容與手機同一份。B 的建置不讀它（永遠 false）。後台不吃這個開關。
+     */
+    desktopLayout: boolean;
   };
 }
 
-/** 1022 開著時專案 A 的品牌（只在 A 用；B 的 profile 不讀這個開關）。 */
+/** 1022 開著時專案 A 的品牌（A 的 profile 用）。 */
 const UI_1022_A = import.meta.env.VITE_UI_1022 === '1';
+/**
+ * 專案 B 也吃 1022 的版面（使用者 2026-11-19：給合作公司的 T1 一起更新）。同一個建置期開關 `VITE_UI_1022`；
+ * 名字**不換**，照舊「儿少综合发展评估系统」（同日使用者：名字改回去，其他維持）。A 的文案（T2、训练、價錢）由各處的 `tier2And3` 擋。
+ */
+const UI_1022_B = import.meta.env.VITE_UI_1022 === '1';
 
 const PROFILES: Record<ProductMode, ProductProfile> = {
   full: {
     mode: 'full',
     brand: {
       // 系統名三處（documentTitle、headerTitle、copyright）在 1022 開著時一起換成平台名稱。
-      documentTitle: UI_1022_A ? WORDING_1022.documentTitle : '森心康 - 儿童综合发展评估系统',
-      headerTitle: UI_1022_A ? WORDING_1022.platformName : '森心康儿童综合发展评估系统',
+      documentTitle: UI_1022_A ? WORDING_1022.documentTitle : '森心康 - 儿少综合发展评估系统',
+      headerTitle: UI_1022_A ? WORDING_1022.platformName : '森心康儿少综合发展评估系统',
       welcomeName: UI_1022_A ? WORDING_1022.platformName : '森心康',
       reportTitle: '森心康 AI 神经网络分层评估报告生成器',
       systemName: '森心康（SenXinKang）儿童数字测听与康复分层评估系统',
@@ -289,7 +302,7 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
       // 兩句都照抄客戶 2026-09-04 修訂版的原文。
       operatorClause: '由森心康品牌运营（以下简称“运营方”），',
       ipHolder: '森跃诺动健康科技有限公司',
-      copyright: UI_1022_A ? WORDING_1022.copyright : '© 2026 森心康儿童综合发展评估系统',
+      copyright: UI_1022_A ? WORDING_1022.copyright : '© 2026 森心康儿少综合发展评估系统',
       // A 一家合作公司都沒有，沒有人可以問。
       logoSource: 'builtin',
       logoMark: '森',
@@ -345,6 +358,7 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
       home: true,
       ledo: import.meta.env.VITE_UI_LEDO !== '0',
       ui1022: UI_1022_A,
+      desktopLayout: import.meta.env.VITE_DESKTOP_LAYOUT === '1',
     },
   },
 
@@ -354,8 +368,9 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
     // 也刻意不寫成對方公司的名字：那樣每換一個合作對象就要改一次程式碼，
     // 而且備案與資料掌管方仍是森心康，掛對方的名字反而與事實不符。
     brand: {
-      documentTitle: '儿童综合发展评估系统',
-      headerTitle: '儿童综合发展评估系统',
+      // 1022 開著也不換成 A 的平台名稱（2026-11-19 使用者：名字改回去）。
+      documentTitle: '儿少综合发展评估系统',
+      headerTitle: '儿少综合发展评估系统',
       welcomeName: null,
       reportTitle: 'AI 神经网络分层评估报告生成器',
       systemName: '本儿童数字测听与康复分层评估系统',
@@ -364,7 +379,7 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
       // 畫面上。改成不指名的講法 —— 條款後面整份都在說「运营方」，得先把它定義出來。
       operatorClause: '及其运营方（以下简称“运营方”）',
       ipHolder: '本系统运营方',
-      copyright: '© 2026 儿童综合发展评估系统',
+      copyright: '© 2026 儿少综合发展评估系统',
       // 各合作公司可在「本機構設定」掛自己的 LOGO；沒設定就用下面那個字標。
       logoSource: 'company',
       logoMark: '评',
@@ -421,7 +436,75 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
       handoff: 'send',
       home: false,
       ledo: import.meta.env.VITE_UI_LEDO === '1',
+      // 2026-11-19 起 B 也照建置期開關（原本寫死 false）：版面、預約改二維碼、電腦版外框。
+      ui1022: UI_1022_B,
+      desktopLayout: import.meta.env.VITE_DESKTOP_LAYOUT === '1',
+    },
+  },
+
+  /**
+   * 成人 ADHD（2026-11-23，`docs/specs/adhd-product-design.md`）。家長端只有登入外殼（`src/adhd/AdhdShell.tsx`），
+   * 作答與報告是客戶的 HTML（`/assess/`），所以 `nextStep`／`dashboard` 這兩組用不到，照 B 的填（型別要）。
+   * 品牌：客戶頁面自己寫「禾新」，外殼暫採中性名稱（設計第 8 節 Q1），營運主體照 B 的不指名講法。
+   */
+  adhd: {
+    mode: 'adhd',
+    brand: {
+      documentTitle: '成人 ADHD 筛查',
+      headerTitle: '成人 ADHD 筛查',
+      welcomeName: null,
+      reportTitle: '成人 ADHD 筛查结果',
+      systemName: '本成人 ADHD 筛查系统',
+      legalEntity: '本系统运营方',
+      operatorClause: '及其运营方（以下简称“运营方”）',
+      ipHolder: '本系统运营方',
+      copyright: '© 2026 成人 ADHD 筛查',
+      logoSource: 'company',
+      logoMark: '筛',
+      bioClause: null,
+      promptName: '本系统',
+    },
+    buildBadge: {
+      label: 'ADHD 版',
+      title: '当前为成人 ADHD 版：手机登录、作答与报告（客户页面）、后台受评者列表。',
+      className: 'bg-sky-400 text-brand-forest border-sky-500',
+    },
+    nextStep: {
+      actionLabelHigh: '建议优先安排专业咨询',
+      actionLabelMedium: '建议进一步了解',
+      alertText: '建议近期联系专家进行一对一说明。',
+      legendAttentionHint: '建议进一步了解',
+      legendConcernHint: '建议优先安排专业咨询',
+      finishButtonLabel: '查看结果',
+      screeningResultWithFindings: '',
+      screeningResultAllClear: '',
+      action: 'contact_expert',
+    },
+    dashboard: {
+      stepTwoHint: '',
+      stepTwoIsPaid: false,
+      screeningIntro: '',
+      gridHintCompleted: '',
+      dimensionCardSubLabel: null,
+      dimensionCardHint: '',
+      dimensionCardCta: '',
+    },
+    expertBooking: {
+      wechatId: null,
+      wechatQrSrc: null,
+      specialistSource: 'company',
+    },
+    // 合作單位 `?c=` 照 B（ADR-0001）；分頁只留受評者列表與合作單位那一套。
+    adminCenter: { multiCompany: true, adhd: true },
+    features: {
+      tier2And3: false,
+      paywall: false,
+      mall: false,
+      handoff: 'send',
+      home: false,
+      ledo: false,
       ui1022: false,
+      desktopLayout: false,
     },
   },
 };
@@ -435,9 +518,9 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
  */
 function resolveMode(raw: string | undefined): ProductMode {
   if (raw === undefined || raw === '') return 'full';
-  if (raw === 'full' || raw === 't1only') return raw;
+  if (raw === 'full' || raw === 't1only' || raw === 'adhd') return raw;
   throw new Error(
-    `VITE_APP_MODE 的值無法辨識: ${JSON.stringify(raw)}。只接受 'full'（專案 A）或 't1only'（專案 B）。`
+    `VITE_APP_MODE 的值無法辨識: ${JSON.stringify(raw)}。只接受 'full'（專案 A）、't1only'（專案 B）或 'adhd'（成人 ADHD）。`
   );
 }
 
@@ -457,7 +540,11 @@ const MODE: ProductMode = resolveMode(import.meta.env.VITE_APP_MODE);
  * `test/brandIsolation.test.ts` 會擋住這一點被改回去。
  */
 export const PRODUCT: ProductProfile =
-  import.meta.env.VITE_APP_MODE === 't1only' ? PROFILES.t1only : PROFILES.full;
+  import.meta.env.VITE_APP_MODE === 't1only'
+    ? PROFILES.t1only
+    : import.meta.env.VITE_APP_MODE === 'adhd'
+      ? PROFILES.adhd
+      : PROFILES.full;
 
 /**
  * 建置期常數與執行期解析出來的模式必須一致 —— 上面那行若被改錯

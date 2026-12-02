@@ -21,29 +21,46 @@ afterEach(() => {
 });
 
 describe('1022 開著', () => {
-  it('兩張卡：T1 在前、居家訓練在後，標題與副標是新字', async () => {
+  // 客戶 2026-11-13：訓練寬卡（¥199、选方案）下架、首頁的 T2 卡拿掉，訓練卡移到 T2 的位置，不標價。
+  it('T1、訓練兩張卡並排（T1 在前），沒有 T2 卡、沒有價錢與「选方案」，標題與副標是新字', async () => {
     const html = await renderHome('1');
     const t1 = html.indexOf('id="home-card-t1"');
     const training = html.indexOf('id="home-card-training"');
     expect(t1).toBeGreaterThan(-1);
     expect(training).toBeGreaterThan(t1);
+    expect(html).not.toContain('id="home-card-t2"');
+    expect(html).not.toContain('T2 深度评估');
     expect(html).toContain('T1 儿少综合发展评估');
     expect(html).toContain('读懂成长信号，定制适合孩子的成长支持方案');
     expect(html).toContain('线上家庭个性化训练');
     expect(html).toContain('跟着练！科学助力孩子能力提升');
+    expect(html).not.toContain('id="home-training-price"');
+    expect(html).not.toContain('¥');
+    expect(html).not.toContain('选方案');
   });
 
-  it('沒有線下服務點；兩張一樣大的照片卡並排、有底框，T1 在前', async () => {
+  it('T2 報告那張訓練寬卡的價錢照伺服器的實收價；原價比較高才畫刪除線', async () => {
+    vi.stubEnv('VITE_UI_1022', '1');
+    const { TrainingCardPrice } = await import('../src/home/TrainingPromoCard');
+    const sale = renderToStaticMarkup(createElement(TrainingCardPrice, { priceFen: 1990 }));
+    expect(sale).toContain('¥19.9');
+    expect(sale).toMatch(/line-through[^"]*">原价 ¥199</);
+    const full = renderToStaticMarkup(createElement(TrainingCardPrice, { priceFen: 19900 }));
+    expect(full).toContain('¥199');
+    expect(full).not.toContain('原价');
+    expect(renderToStaticMarkup(createElement(TrainingCardPrice, { priceFen: null }))).toBe('');
+  });
+
+  it('沒有線下服務點；T1、訓練兩張一樣大的插畫卡並排、有底框', async () => {
     const html = await renderHome('1');
     expect(html).not.toContain('home-card-offline');
     expect(html).not.toContain('线下服务点');
-    // 使用者 2026-10-27：照片卡（舊版首頁的樣式）、兩張同大小
-    expect(html).toMatch(/<div class="grid grid-cols-2 gap-3"><button type="button" id="home-card-t1" class="[^"]*border-\[1\.5px\] border-ledo-line[^"]*">/);
-    expect(html.indexOf('home-card-t1')).toBeLessThan(html.indexOf('home-card-training'));
+    expect(html).toMatch(/<div class="grid grid-cols-2 gap-3 border-t border-ledo-line pt-4"><button type="button" id="home-card-t1" class="[^"]*border-\[1\.5px\] border-ledo-line[^"]*">/);
     expect(html.match(/aspect-\[4\/3\]/g)).toHaveLength(2);
     // 插畫（使用者 2026-10-27），不是照片
     expect(html).toContain('/ledo/t1-a.jpg');
     expect(html).toContain('/ledo/training.jpg');
+    expect(html).not.toContain('/ledo/t1-c.jpg');
     expect(html).not.toContain('/home/home-t1.jpg');
   });
 
@@ -67,7 +84,8 @@ describe('關著照舊', () => {
 describe('頁首登入', () => {
   const app = readFileSync('src/App.tsx', 'utf8');
   it('1022 一顆「登录／注册」，關著照舊兩顆', () => {
-    expect(app).toMatch(/PRODUCT\.features\.ui1022 \? \(\s*<button[^>]*\s*type="button"\s*id="header-login-btn"[\s\S]*?\{WORDING_1022\.home\.login\}/);
+    // 已經在登入頁上就不畫（2026-11-10 清單第 21 條）
+    expect(app).toMatch(/PRODUCT\.features\.ui1022 \? \(homeLoginOpen \? null : \(\s*<button[^>]*\s*type="button"\s*id="header-login-btn"[\s\S]*?\{WORDING_1022\.home\.login\}/);
     expect(app).toContain('id="header-register-btn"');
   });
 

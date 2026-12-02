@@ -1,6 +1,16 @@
 import { createRedeemLimiter } from './src/redeem/rateLimit';
-import { normalizeCode } from './src/redeem/codes';
-import { redeemCodeForUser } from './src/db/redeemCodes';
+import { formatCode, generateCode, normalizeCode } from './src/redeem/codes';
+import { grantTestPassForUser, redeemCodeForUser } from './src/db/redeemCodes';
+import { claimCouponForUser, claimTestCouponForUser, couponOfUser, type StoredCoupon } from './src/db/coupons';
+import { assertDistinctTestCodes, resolveTestCode, TEST_COUPON_BATCH_NOTE, TEST_COUPON_DISCOUNT, TEST_VIP_MONTHS } from './src/redeem/testCodes';
+import { loadSplitAttribution, loadSplitRates, saveSplitSnapshot } from './src/db/revenueSplit';
+import * as profitSharingDb from './src/db/profitSharing';
+import { isH5NotOpened } from './src/payments/h5NotOpened';
+import { readProfitSharingConfig, shouldFlagOrder } from './src/profitSharing/plan';
+import { createProfitSharingApi, type EncryptKey } from './src/profitSharing/wechatApi';
+import { runProfitSharingOnce, type RunResult } from './src/profitSharing/run';
+import { resolveFeeBp, resolveSplit, type SplitSnapshot } from './src/revenueSplit/split';
+import { applyCouponDiscount, couponDiscountLabel, COUPON_ALREADY_CLAIMED, COUPON_INVALID, COUPON_RATE_LIMITED, type ParentCoupon } from './src/t2/coupon';
 import { isPassMonths, PASS_MONTHS } from './src/t2/trainingPass';
 import { resolvePlanPrices } from './src/t2/trainingPlanPrices';
 import { PLAN_BLURBS } from './src/t2/trainingPlanCopy';
@@ -10,6 +20,10 @@ import { grantTrainingPass, trainingPassState, type TrainingPassDeps, type Train
 import { NON_SCALE_TOOLKITS, PROXY_TOOLKIT } from './src/t2/snapshotKinds';
 import { loadPublicHomeMedia } from './src/db/homeMedia';
 import { EMPTY_HOME_MEDIA } from './src/homeMedia/shape';
+import { findWecomQr } from './src/wecomQr/store';
+import { mergeStaleSave, revisionOf } from './src/utils/syncMerge';
+import { loadLegalDocs } from './src/db/legalDocs';
+import { EMPTY_LEGAL_DOCS } from './src/legal/shape';
 import express from 'express';
 import path from 'path';
 import crypto from 'crypto';
@@ -60,7 +74,8 @@ import * as t2WeeklyStore from './src/db/t2WeeklyPlans';
 import * as t2PeriodStore from './src/db/t2TrainingPeriods';
 import type { TrainingPeriodRecord } from './src/db/t2TrainingPeriods';
 import { listCheckins as listT2Checkins } from './src/db/t2Checkins';
-import { planPeriod } from './src/t2/trainingPush';
+import { assertPushChildTagsSwitch, assertPushManualAgeSwitch, assertPushTagsSwitch, planPeriod } from './src/t2/trainingPush';
+import { childTagsOf } from './src/t2/childTagsV3';
 import { periodForWeek, periodPosition, periodSheetOf, reportActivitiesOf, t1ScoresOf, weeklyActivitiesOf } from './src/t2/trainingPeriodService';
 import type { PeriodContext, PeriodDeps } from './src/t2/trainingPeriodService';
 import { listActivityLibrary } from './src/db/t2Activities';
@@ -79,6 +94,9 @@ import { DIMENSION_CODES } from './src/t2/types';
 import type { Activity, DimensionCode, T2Findings } from './src/t2/types';
 import qrcode from 'qrcode-generator';
 import * as wechatPay from './src/wechatPay';
+import { PlatformCertStore } from './src/wechatPlatformCerts';
+import { buildAuthorizeUrl, callbackOrigin, exchangeCodeForOpenid, loadOauthConfig, readOauthState, safeReturnPath, signOauthState } from './src/wechatOauth';
+import { findOpenid, saveOpenid } from './src/db/wechatOpenids';
 import { DIMENSIONS_DATA } from './src/data';
 import type { UnlockScope } from './src/types';
 import { PARENT_WORDING_CLAUSE } from './src/utils/parentWording';
@@ -94,13 +112,36 @@ import { createHandoffSourceRouter, createHandoffTargetRouter, type ParentData a
 import { createHandoffCode, recordHandoffImport, redeemHandoffCode } from './src/db/handoffs';
 import axios from 'axios';
 import rateLimit from 'express-rate-limit';
+import { CSP_REPORT_PATH, cspDirectives, readCspMode, summariseCspReport } from './src/security/csp';
+import { checkPaidOrder, type PaidOrderFacts } from './src/payments/paidOrderCheck';
+import { readReconcileMinutes, reconcilePendingOnce } from './src/payments/reconcile';
+import { Alerter, readAlertWebhook, wecomSender } from './src/alerts';
 import helmet from 'helmet';
 import { LLMClient, Config } from 'coze-coding-dev-sdk';
+import { adhdRouteVerdict } from './src/adhd/routeGate';
+import { buildAssessFiles, readBuiltAssessFiles } from './src/adhd/pageFiles';
+import { ASSESS_PATH, BRIDGE_PATH } from './src/adhd/page';
+import { createAdhdRouter } from './src/adhd/routes';
+import * as adhdAssessments from './src/db/adhdAssessments';
 
 dotenv.config();
 
 const app = express();
 const PORT = Number(process.env.DEPLOY_RUN_PORT || process.env.PORT) || 5000;
+
+/**
+ * 綁在哪個位址（2026-11-10 稽核）：不設＝`0.0.0.0`（照舊，Render 等平台要這個）。正式站 A、B 都在 nginx 後面，
+ * 設 `127.0.0.1` 就只收本機（nginx 與 A→B 的交接都走 127.0.0.1），外面直接打 5000／5001 連不到 ——
+ * 不必只靠雲端安全組那一層。只收這四個值，打錯字就起不來（安靜地退回 0.0.0.0 等於沒設）。
+ */
+const LISTEN_HOST = (() => {
+  const raw = process.env.LISTEN_HOST?.trim();
+  if (!raw) return '0.0.0.0';
+  if (!['0.0.0.0', '127.0.0.1', '::', '::1'].includes(raw)) {
+    throw new Error(`LISTEN_HOST="${raw}" 不认得：只收 0.0.0.0、127.0.0.1、::、::1`);
+  }
+  return raw;
+})();
 
 // ── Product mode (backend counterpart of src/productConfig.ts) ──
 // Both must be set on a deployment; they control different halves:
@@ -111,17 +152,32 @@ const PORT = Number(process.env.DEPLOY_RUN_PORT || process.env.PORT) || 5000;
 // unrecognised value kills the process instead of quietly falling back to
 // 'full'. A typo that fell back would leave the tier-2/3 endpoints serving on
 // the box handed to the partner company, with nothing to signal it.
-type AppMode = 'full' | 't1only';
+//
+// 'adhd' (2026-11-23, docs/specs/adhd-product-design.md) is a third product: adult ADHD screening on
+// arscreen.cn. Login, partner companies and the admin centre behave as in project B; the assessment and
+// report are the client's own HTML page at /assess/ (src/adhd/). Everything else is closed by the
+// allow-list in src/adhd/routeGate.ts.
+type AppMode = 'full' | 't1only' | 'adhd';
 
 function resolveAppMode(raw: string | undefined): AppMode {
   if (raw === undefined || raw === '') return 'full';
-  if (raw === 'full' || raw === 't1only') return raw;
+  if (raw === 'full' || raw === 't1only' || raw === 'adhd') return raw;
   throw new Error(
-    `APP_MODE is not recognised: ${JSON.stringify(raw)}. Only 'full' (project A) or 't1only' (project B) are accepted.`
+    `APP_MODE is not recognised: ${JSON.stringify(raw)}. Only 'full' (project A), 't1only' (project B) or 'adhd' (adult ADHD) are accepted.`
   );
 }
 
 const APP_MODE = resolveAppMode(process.env.APP_MODE);
+
+// Adult ADHD: only the allow-listed paths exist (src/adhd/routeGate.ts). Registered before every other
+// route so nothing below can answer first.
+if (APP_MODE === 'adhd') {
+  app.use((req, res, next) => {
+    if (adhdRouteVerdict(req.path) === 'pass') return next();
+    if (req.path.startsWith('/api')) return res.status(404).json({ error: 'Not found' });
+    res.status(404).end();
+  });
+}
 
 /**
  * ICP 備案號 —— 給**伺服器自己吐出的那幾頁 HTML** 用的（家長掃碼帶走的報告頁、
@@ -195,18 +251,35 @@ const T2_SCALE_DETAIL = resolvePaywallSwitch('T2_SCALE_DETAIL', process.env.T2_S
 // 完整版的報告快照只有維度判定、沒有舊配對要的標籤：每週活動只能走 v3 推送規則。開一個沒開另一個 → 起不來。
 // 量表详解只在完整版快照裡：開了詳解沒開完整版 → 起不來。
 assertV3Switches(T2_RECOMMEND_V3, TRAINING_PUSH_V3, T2_SCALE_DETAIL);
+// 推送看標籤（客戶 11/03 簡報第 26 頁，ADR-0015）：開著時新開的一期只推有示範片的活動，貼過標籤的看 `targets` 歸哪個維度、
+// 月齡看 `targetMonth`；還沒貼的照舊看模組群＋手冊適齡（`src/t2/trainingPush.ts` 的 `candidatesFor`）。開著時
+// `TRAINING_SAMPLE_ONLY` 對 v3 推送不再有作用。已經開了的一期照它存的規則走完。要同時開 `TRAINING_PUSH_V3`，否則起不來。
+const TRAINING_PUSH_TAGS = resolvePaywallSwitch('TRAINING_PUSH_TAGS', process.env.TRAINING_PUSH_TAGS);
+assertPushTagsSwitch(TRAINING_PUSH_TAGS, TRAINING_PUSH_V3);
+if (TRAINING_PUSH_TAGS && TRAINING_SAMPLE_ONLY) {
+  console.log('[T2] TRAINING_PUSH_TAGS=1：TRAINING_SAMPLE_ONLY 對 v3 推送不生效（標籤模式本來就只推有示範片的），可以拿掉。');
+}
+// 孩子的細項（ADR-0018，使用者 2026-11-19）：開著時新開的一期先從報告快照算出孩子的細項（完整版看作答、代填看治療師勾的，
+// `src/t2/childTagsV3.ts`），同一個方面裡活動標籤對得上的先推，每週活動的理由句寫對上的那一個。已經開了的一期照它存的規則走完。
+// 要同時開 `TRAINING_PUSH_TAGS`，否則起不來。
+const TRAINING_PUSH_CHILD_TAGS = resolvePaywallSwitch('TRAINING_PUSH_CHILD_TAGS', process.env.TRAINING_PUSH_CHILD_TAGS);
+assertPushChildTagsSwitch(TRAINING_PUSH_CHILD_TAGS, TRAINING_PUSH_TAGS);
+// 推送用手冊適齡區間對月齡窗（ADR-0019，使用者 2026-11-21）：貼過標籤的片也看手冊寫的適齡（例如「3–8 岁」），不再只看
+// `targetMonth` 那一個點；`targetMonth` 只在同一窗口內排先後。已經開了的一期照它存的規則走完。要同時開 `TRAINING_PUSH_TAGS`。
+const TRAINING_PUSH_MANUAL_AGE = resolvePaywallSwitch('TRAINING_PUSH_MANUAL_AGE', process.env.TRAINING_PUSH_MANUAL_AGE);
+assertPushManualAgeSwitch(TRAINING_PUSH_MANUAL_AGE, TRAINING_PUSH_TAGS);
 
 // T1 報告改用真實資料（使用者 2026-10-08）：開著時 `/api/report` 改走 `src/t1report/`——給模型逐題作答、
 // 回來先過驗證器、不過退模板；模板也照這個孩子的作答組；不再產四個儀表數字（`criticalMetrics`）。
 // 報告快照帶 `version: 't1-real-1'`，畫面看快照換版（`src/t1report/shape.ts`），前端不必知道開關。
-// **只在專案 A**：B 設了也不生效（啟動時印一行），B 的報告一個字都不變。同一套 fail-closed 解析。
+// A、B 都適用（2026-11-19 使用者把新版報告開給 B；B 的結論第三句指約專家、不提 T2，`nextStep: 'expert'`）。同一套 fail-closed 解析。
 const T1_REPORT_REAL_REQUESTED = resolvePaywallSwitch('T1_REPORT_REAL', process.env.T1_REPORT_REAL);
-const T1_REPORT_REAL = APP_MODE === 'full' && T1_REPORT_REAL_REQUESTED;
+const T1_REPORT_REAL = T1_REPORT_REAL_REQUESTED;
 
 // T1 報告客戶 10/22 的新寫法（#81，規格 docs/specs/client-changes-2026-10-22-1-ui.md「伺服器那一半的開關」）：開著時
 // 新版報告的模板與提示改寫首席專家結論（三句、不寫題數）與「接下来可以多练的」每段（「这次看到的是：」開頭接練法、
 // 沒有統計句），驗證器擋統計句、不過退模板。快照形狀不變，畫面不必知道。關著＝一字不差（`test/t1Report1022.test.ts` 的基準）。
-// **只在專案 A**、要同時開 `T1_REPORT_REAL`（否則起不來）；B 設了不生效（啟動印一行）。同一套 fail-closed 解析。
+// 要同時開 `T1_REPORT_REAL`（否則起不來）；A、B 都適用（2026-11-19 起）。同一套 fail-closed 解析。
 const T1_REPORT_1022_REQUESTED = resolvePaywallSwitch('T1_REPORT_1022', process.env.T1_REPORT_1022);
 assertT1ReportSwitches(T1_REPORT_REAL_REQUESTED, T1_REPORT_1022_REQUESTED);
 const T1_REPORT_1022 = T1_REPORT_REAL && T1_REPORT_1022_REQUESTED;
@@ -244,6 +317,13 @@ const HOME_V2_REQUESTED = resolvePaywallSwitch('HOME_V2', process.env.HOME_V2);
 const HOME_MEDIA_REQUESTED = resolvePaywallSwitch('HOME_MEDIA', process.env.HOME_MEDIA);
 const HOME_MEDIA = HOME_MEDIA_REQUESTED && APP_MODE === 'full';
 
+// 後台可編輯的條款（客戶 11/03 第 14 頁，規格 docs/specs/client-changes-2026-11-03.md）：開著時後台「条款」分頁（全域管理員）
+// 編輯服務及免責條款、隱私保護條款（Markdown，`legal_documents` 表），家長端條款彈窗讀公開端點 `GET /api/legal`；
+// 沒存過的那一份照舊畫內建條款。關著＝後台那兩支不註冊、公開端點回兩份都沒存過。**只在專案 A**（B 設了不生效，啟動印一行）。
+// ⚠️ 要先跑 `deploy/migrations/2026-11-07-legal-documents.sql`。
+const LEGAL_DOCS_REQUESTED = resolvePaywallSwitch('LEGAL_DOCS', process.env.LEGAL_DOCS);
+const LEGAL_DOCS = LEGAL_DOCS_REQUESTED && APP_MODE === 'full';
+
 // A 的合作公司（客戶 10/22，issue #89／#90，規格 docs/specs/client-changes-2026-10-22-2-media.md）：開著時專案 B 的公司機制
 // 在 A 也註冊 —— 進站代號（`?c=`）在建帳號那一刻定歸屬、後台公司分頁與視野切換、公司成員只看自家、公司 Logo 端點。
 // 關著＝A 照舊沒有合作公司（登入時的進站代號被忽略，家長全部未歸屬＝森心康直屬）。B→A 交接照舊建未歸屬帳號。
@@ -262,6 +342,67 @@ if (TRAINING_PLAN_REQUESTED && APP_MODE === 'full' && !TRAINING_PUSH_V3) {
   throw new Error('TRAINING_PLAN=1 需要同時設 TRAINING_PUSH_V3=1（使用權的長度對齊 v3 推送規則的一期 12 週）');
 }
 const TRAINING_PLAN = TRAINING_PLAN_REQUESTED && APP_MODE === 'full';
+// T1 → T2 優惠券（客戶 11/03 簡報第 21、29 頁，規格 docs/specs/client-changes-2026-11-03.md〈優惠券〉，`src/t2/coupon.ts`）：
+// 開著時後台「优惠券」分頁（全域管理員）批量產碼、改折法、看使用狀況，家長在 T2 卡價錢下兌一張（`/api/coupon`），
+// 之後 T2 的訂單照折後價開（`/api/payment/create`）。每位家長只能用一張、不綁渠道。關著＝那幾支不註冊（404）、價錢照舊。
+// **只在專案 A**（B 沒有 T2，設了不生效，啟動印一行）。同一套 fail-closed 解析。⚠️ 要先跑 `2026-11-07-t2-coupons.sql`。
+const T2_COUPON_REQUESTED = resolvePaywallSwitch('T2_COUPON', process.env.T2_COUPON);
+const T2_COUPON = T2_COUPON_REQUESTED && APP_MODE === 'full';
+// 清分（客戶 11/03〈清分〉，ADR-0016，`src/revenueSplit/split.ts`）：開著時每一筆訂單開單那一刻記下對方（合作公司／推薦人）與比例
+// （`payments.split_snapshot`），後台「清分」分頁（全域管理員）改比例、看每筆各方金額、匯出對帳。還不打微信分賬的介面（商戶號沒開通）。
+// 關著＝那幾支不註冊（404）、訂單不記快照。**只在專案 A**（B 設了不生效，啟動印一行）。⚠️ 要先跑 `2026-11-07-revenue-split.sql`。
+const REVENUE_SPLIT_REQUESTED = resolvePaywallSwitch('REVENUE_SPLIT', process.env.REVENUE_SPLIT);
+const REVENUE_SPLIT = REVENUE_SPLIT_REQUESTED && APP_MODE === 'full';
+// 測試用的可重複使用碼（使用者 2026-11-10，`src/redeem/testCodes.ts`）：沒設＝沒有；形狀不對起不來。傳出去等於免費。
+const TEST_VIP_CODE = resolveTestCode('TEST_VIP_CODE', process.env.TEST_VIP_CODE);
+const TEST_COUPON_CODE = resolveTestCode('TEST_COUPON_CODE', process.env.TEST_COUPON_CODE);
+assertDistinctTestCodes(TEST_VIP_CODE, TEST_COUPON_CODE);
+// 微信支付手續費（萬分比，暫採 60＝0.6%）：清分分的是扣掉手續費之後的金額；開單時記在快照上。認不得起不來。
+const WECHAT_FEE_BP = resolveFeeBp(process.env.WECHAT_FEE_BP);
+
+/**
+ * 清分：這一筆訂單的對方與比例（ADR-0016）。**開單之前**讀好 —— 讀不到就丟錯、不留一列沒記比例的待付款單；
+ * 關著回 null。
+ */
+async function resolvePaymentSplit(userId: number): Promise<SplitSnapshot | null> {
+  if (!REVENUE_SPLIT) return null;
+  const [rates, who] = await Promise.all([loadSplitRates(), loadSplitAttribution(userId)]);
+  return resolveSplit(rates, who, WECHAT_FEE_BP);
+}
+
+/** 開單之後把讀好的快照寫上那一筆。寫不進去就丟錯 —— 不往微信下單（ADR-0016）。 */
+async function recordPaymentSplit(paymentId: number | null, split: SplitSnapshot | null): Promise<void> {
+  if (!split || paymentId === null) return;
+  await saveSplitSnapshot(paymentId, split);
+}
+
+// ── 微信分账（ADR-0017，`src/profitSharing/`）──
+// `PROFIT_SHARING=1`：對方登記了分账接收方的訂單，開單時帶分账標記（款項先冻结）；付款成功、過了退款期
+// （`PROFIT_SHARING_DELAY_DAYS`，預設 7 天）由後台按鈕或定時器（`PROFIT_SHARING_AUTO_MINUTES`，預設關）向微信請求分账，
+// 一筆只分一次、剩下的同時解凍。超過最高分账比例（`PROFIT_SHARING_MAX_BP`，預設 3000＝30%，要等於商戶平台設的）
+// 或對方沒登記接收方的部分記成「線下結」。**只在專案 A**，而且要同時開 `REVENUE_SPLIT`（金額照清分快照算），否則起不來。
+// ⚠️ 要先跑 `2026-11-17-profit-sharing.sql`，商戶平台也要先開通分账。
+const PROFIT_SHARING_REQUESTED = resolvePaywallSwitch('PROFIT_SHARING', process.env.PROFIT_SHARING);
+if (PROFIT_SHARING_REQUESTED && APP_MODE === 'full' && !REVENUE_SPLIT) {
+  throw new Error('PROFIT_SHARING=1 needs REVENUE_SPLIT=1: the amounts to share come from the split snapshot of each order.');
+}
+const PROFIT_SHARING = PROFIT_SHARING_REQUESTED && APP_MODE === 'full';
+const PROFIT_SHARING_CONFIG = readProfitSharingConfig(process.env);
+
+/**
+ * 這一筆要不要帶分账標記：對方有登記好的接收方、而且分得出錢才帶（不然白白冻结 30 天）。
+ * **開單之前**讀好 —— 讀不到就丟錯、不開單（同清分快照）。
+ */
+async function resolveProfitSharingFlag(amountFen: number, split: SplitSnapshot | null): Promise<boolean> {
+  if (!PROFIT_SHARING || !split || split.party.kind === 'none') return false;
+  return shouldFlagOrder(amountFen, split, await profitSharingDb.loadReceiverMap(), PROFIT_SHARING_CONFIG.maxBp);
+}
+
+/** 開單之後記一列「這一筆帶了分账標記」。寫不進去就丟錯 —— 不往微信下單（否則款項冻结了卻沒有人去分或解凍）。 */
+async function recordProfitSharingFlag(paymentId: number | null, flagged: boolean): Promise<void> {
+  if (!flagged || paymentId === null) return;
+  await profitSharingDb.flagPayment(paymentId);
+}
 // 訓練計劃的價錢（#111，`src/t2/trainingPlanPrices.ts`）：`1:…,3:…,6:…`（分），三個都要；認不得起不來。沒設＝價格待定、只能兌換。
 const TRAINING_PLAN_PRICES = resolvePlanPrices(process.env.TRAINING_PLAN_PRICES_FEN);
 
@@ -290,7 +431,7 @@ const paidOnly = APP_MODE === 'full' ? app : express.Router();
 //
 // It lives here rather than being read from src/productConfig.ts because that
 // module reads `import.meta.env`, which only exists in the browser build.
-const COMPANIES_ENABLED = APP_MODE === 't1only' || A_COMPANIES;
+const COMPANIES_ENABLED = APP_MODE === 't1only' || APP_MODE === 'adhd' || A_COMPANIES;
 const ADMIN_MULTI_COMPANY = COMPANIES_ENABLED;
 
 // Per-company branding is a project-B-only idea, so the endpoint that serves it
@@ -332,23 +473,106 @@ const UNLOCK_PRICE_FEN = Number(process.env.UNLOCK_PRICE_FEN) || 1990;
 // every payment path must behave sanely without them — see /api/payment/create,
 // which reports `wechatReady: false` rather than pretending.
 const wechatPayStatus = wechatPay.loadConfig();
+/**
+ * 平台證書模式（使用者 2026-11-10，`src/wechatPlatformCerts.ts`）：回調依 `Wechatpay-Serial` 找平台證書驗簽，
+ * 證書向微信下載、存在記憶體、12 小時更新。公鑰模式（設了 `WECHATPAY_PUBLIC_KEY(_PATH)`＋`_ID`）不用它。
+ */
+const platformCerts = wechatPayStatus.config?.verifyMode === 'platform_cert' ? new PlatformCertStore(wechatPayStatus.config) : null;
 
 /**
  * H5 or JSAPI. They are mutually exclusive environments, not a hierarchy:
  * JSAPI only works inside WeChat's browser (needs an openid from the OAuth
  * flow), H5 only works outside it. Covering both means shipping both.
  *
- * H5 is what's implemented. The JSAPI seam is real — same signing, callback,
- * query and idempotency code, different path and body — but the openid step
- * is missing, so asking for it fails loudly instead of silently ordering
- * something WeChat will reject.
+ * Default is H5. JSAPI (2026-11-08) shares the signing, callback, query and
+ * idempotency code; the client asks for it per order (`channel: 'jsapi'`) when it
+ * runs inside WeChat, and the openid comes from the 服務號 web authorization
+ * (`WECHAT_OAUTH` below). `PAY_TRADE_TYPE=jsapi` forces JSAPI for every order.
  */
 const PAY_TRADE_TYPE = (process.env.PAY_TRADE_TYPE || 'h5') as wechatPay.TradeType;
 
+/**
+ * JSAPI（在微信裡付款，2026-11-08）：服務號網頁授權拿家長的 openid（`src/wechatOauth.ts`）。
+ * 設了 `WECHATPAY_APPID`＋`WECHAT_MP_APPSECRET`＋`PUBLIC_BASE_URL` 才開；只在專案 A。
+ * 開了以後，前端在微信裡下單帶 `channel: 'jsapi'`，微信外照舊走 H5。
+ */
+const WECHAT_OAUTH = APP_MODE === 'full' ? loadOauthConfig() : null;
+
+/**
+ * 這一張單用哪一種付：JSAPI 要先有 openid —— 在**開單之前**決定，沒有 openid 就不留一列沒人付得了的訂單。
+ */
+type PayChannel = { kind: 'h5' } | { kind: 'jsapi'; openid: string } | { kind: 'need_openid' } | { kind: 'jsapi_off' } | { kind: 'wechat_only' };
+async function resolvePayChannel(req: express.Request, userId: number): Promise<PayChannel> {
+  const wantJsapi = PAY_TRADE_TYPE === 'jsapi' || req.body?.channel === 'jsapi';
+  if (!wantJsapi) return { kind: 'h5' };
+  // `PAY_TRADE_TYPE=jsapi` 強制 JSAPI：微信外的瀏覽器付不了，也走不了服務號授權 —— 直接說要用微信打開，不叫前端去授權頁
+  const ua = String(req.headers['user-agent'] ?? '');
+  if (req.body?.channel !== 'jsapi' && !/MicroMessenger/i.test(ua)) return { kind: 'wechat_only' };
+  if (!WECHAT_OAUTH) return { kind: 'jsapi_off' };
+  const openid = await findOpenid(userId, WECHAT_OAUTH.appid);
+  return openid ? { kind: 'jsapi', openid } : { kind: 'need_openid' };
+}
+
+/** 沒辦法用 JSAPI 開單時回什麼（回了就 true，呼叫端直接 return）。 */
+function refusePayChannel(res: express.Response, channel: PayChannel): boolean {
+  if (channel.kind === 'need_openid') {
+    res.status(409).json({ error: '需要先完成微信授权才能付款。', code: 'OPENID_REQUIRED' });
+    return true;
+  }
+  if (channel.kind === 'wechat_only') {
+    res.status(409).json({ error: '请用微信打开本页再付款。', code: 'WECHAT_ONLY' });
+    return true;
+  }
+  if (channel.kind === 'jsapi_off') {
+    res.status(503).json({ error: '微信内付款暂未开放，请稍后再试。', code: 'JSAPI_UNAVAILABLE' });
+    return true;
+  }
+  return false;
+}
+
+/** 依付款方式下單，回給前端的那一段（H5 的跳轉連結，或 JSAPI 調起支付的參數）。 */
+async function placeChannelOrder(
+  req: express.Request,
+  channel: PayChannel,
+  order: { description: string; outTradeNo: string; amountFen: number; profitSharing?: boolean },
+): Promise<{ tradeType: 'h5'; h5Url?: string } | { tradeType: 'jsapi'; jsapi: wechatPay.JsapiPayParams }> {
+  const config = wechatPayStatus.config!;
+  if (channel.kind === 'jsapi') {
+    const placed = await wechatPay.placeOrder(config, 'jsapi', { ...order, payerClientIp: '', openid: channel.openid });
+    if (!placed.prepayId) throw new Error('WeChat Pay jsapi order returned no prepay_id');
+    return { tradeType: 'jsapi', jsapi: wechatPay.buildJsapiPayParams(config, placed.prepayId) };
+  }
+  // H5 requires the payer's real IP. Behind nginx this is the X-Forwarded-For
+  // hop we already trust (app.set('trust proxy', 1)).
+  const payerClientIp = (req.ip || req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  const placed = await wechatPay.placeOrder(config, 'h5', { ...order, payerClientIp });
+  return { tradeType: 'h5', h5Url: placed.h5Url };
+}
+
 // Security headers (X-Content-Type-Options, frameguard, HSTS, etc.).
-// CSP is disabled so the Vite-built SPA's inline styles/scripts still load;
 // TLS is terminated by nginx (see deploy/nginx.conf).
-app.use(helmet({ contentSecurityPolicy: false }));
+// CSP 照 `CSP_MODE`（src/security/csp.ts）：不設＝不送（照舊）；`report` 只回報不擋；`enforce` 才擋。
+const CSP_MODE = readCspMode(process.env.CSP_MODE);
+
+// 出事通知（`ALERT_WEBHOOK_URL`，src/alerts.ts）：沒設＝不送。標籤寫是哪一站，群裡同時收 A、B 時分得出來。
+const ALERT_WEBHOOK = readAlertWebhook(process.env.ALERT_WEBHOOK_URL);
+const alerter = new Alerter(
+  ALERT_WEBHOOK ? wecomSender(ALERT_WEBHOOK) : null,
+  `${APP_MODE === 'full' ? 'A' : APP_MODE === 'adhd' ? 'ADHD' : 'B'} ${(process.env.PUBLIC_BASE_URL || '').replace(/^https?:\/\//, '') || 'server'}`,
+);
+if (alerter.enabled) {
+  app.use((req, res, next) => {
+    res.on('finish', () => {
+      if (res.statusCode >= 500) alerter.recordServerError(req.method, req.originalUrl, res.statusCode);
+    });
+    next();
+  });
+}
+app.use(helmet({
+  contentSecurityPolicy: CSP_MODE === 'off'
+    ? false
+    : { useDefaults: false, directives: cspDirectives(), reportOnly: CSP_MODE === 'report' },
+}));
 
 // Raised limit so base64-encoded audio clips (<=10MB) can reach the ASR endpoint.
 //
@@ -428,6 +652,28 @@ const bookingLimiter = rateLimit({
 });
 
 app.use('/api', apiLimiter);
+
+// CSP 違規回報（`CSP_MODE` 是 report／enforce 才註冊）：瀏覽器送 `application/csp-report`（舊）或
+// `application/reports+json`（新），一般的 express.json 不吃這兩種。同一種違規只記一次（最多 500 種），
+// 一支迴圈灌不爆日誌；回 204、不給任何內容。
+if (CSP_MODE !== 'off') {
+  const seenCsp = new Set<string>();
+  app.post(
+    CSP_REPORT_PATH,
+    express.json({ type: ['application/csp-report', 'application/reports+json', 'application/json'], limit: '16kb' }),
+    (req, res) => {
+      const items = Array.isArray(req.body) ? req.body.map((r: any) => r?.body ?? r) : [req.body];
+      for (const item of items.slice(0, 10)) {
+        const line = summariseCspReport(item);
+        if (line && !seenCsp.has(line) && seenCsp.size < 500) {
+          seenCsp.add(line);
+          console.warn(`[CSP ${CSP_MODE}] ${line}`);
+        }
+      }
+      res.status(204).end();
+    },
+  );
+}
 // 掃碼報告是 /api 之外唯一的公開路徑（issue #22）。token 猜不到，所以這不是
 // 防暴力破解 —— 是防一支迴圈把一條打得到資料庫的公開路徑當成免費的壓力測試。
 app.use('/r', apiLimiter);
@@ -777,7 +1023,8 @@ async function callQwenVision(frames: string[], prompt: string): Promise<any> {
 // 舊版 T1 報告的本地模板（開關 `T1_REPORT_REAL` 關著、或專案 B 時用）搬到 `src/t1report/legacy.ts`，
 // 輸出一字不變；比對腳本 `scripts/t1-report-compare.ts` 也呼叫同一支。
 function generateFallbackReport(child: any, scores: any[]) {
-  return generateLegacyFallbackReport(child, scores, APP_MODE);
+  // adhd 走不到這裡（/api/report 在白名單外），型別上當成 B。
+  return generateLegacyFallbackReport(child, scores, APP_MODE === 'adhd' ? 't1only' : APP_MODE);
 }
 
 /**
@@ -809,7 +1056,10 @@ app.post('/api/report', async (req: express.Request, res: express.Response) => {
     }
 
     if (T1_REPORT_REAL) {
-      const outcome = await generateT1Report(t1ReportInputOf(child, scores), t1ReportEngine, T1_REPORT_1022 ? { writing: '1022' } : {});
+      const outcome = await generateT1Report(t1ReportInputOf(child, scores), t1ReportEngine, {
+        ...(T1_REPORT_1022 ? { writing: '1022' as const } : {}),
+        nextStep: APP_MODE === 't1only' ? 'expert' : 't2',
+      });
       if (!outcome.isAiGenerated) {
         console.warn(`[T1 report] template (${outcome.aiEngine}):`, outcome.errors.slice(0, 8).join(' | '));
       }
@@ -1786,6 +2036,9 @@ tier2Only.post('/api/t2/findings', async (req, res) => {
         ageMonth: context.liveAgeMonth,
         library,
         sampleOnly: TRAINING_SAMPLE_ONLY,
+        tagged: TRAINING_PUSH_TAGS,
+        ...(TRAINING_PUSH_CHILD_TAGS ? { childTags: childTagsOf(findings) } : {}),
+        manualAge: TRAINING_PUSH_MANUAL_AGE,
       });
       activities = reportActivitiesOf(plan, 1, library);
     } else {
@@ -2104,6 +2357,12 @@ tier2Only.get('/api/t2/weekly-plan', async (req, res) => {
     const loaded = await readActivityLibrary();
     const library = loaded ?? [];
     let record = await loadWeeklyPlan(userId, weekStart);
+    // `peek=1`（簡報 11/03 第 25 頁「上周 3 个活动」）：只讀存過的那一週，沒有就 404、不配一份也不存。
+    // 線上家庭訓練頁看上一週時帶它 —— 家長沒打開過的那一週不該因為看一眼就被補上一列。
+    if (!record && req.query.peek === '1') {
+      res.status(404).json({ error: '这一周没有安排过活动。', code: 'WEEK_NOT_STORED' });
+      return;
+    }
     if (!record) {
       // 報告生成之前的週次不補一列（Keep 規格 §4.5）：計劃的第 1 週是這份快照「最早的 week_start」，
       // 家長往回翻到三個月前、替那一週存下一列，這一週就從第 1 週跳成第 15 週。那一列本身也不對 ——
@@ -2195,6 +2454,9 @@ function t2PeriodContext(snapshot: FindingsRecord, data: any, library: ReadonlyA
     t1Scores: t1ScoresOf(Array.isArray(data?.completedScores) ? data.completedScores : []),
     library,
     sampleOnly: TRAINING_SAMPLE_ONLY,
+    tagged: TRAINING_PUSH_TAGS,
+    ...(TRAINING_PUSH_CHILD_TAGS ? { childTags: childTagsOf(snapshot.findings) } : {}),
+    manualAge: TRAINING_PUSH_MANUAL_AGE,
     ageMonthAt: weekStart => ageMonthForWeek(data?.child, weekStart, snapshot.findings.child.assessedAgeMonth),
   };
 }
@@ -2285,6 +2547,17 @@ tier2Only.use(
     res.status(404).end();
   },
 );
+// 專案 B：只掛客服二維碼那一個子目錄（使用者 2026-11-19 把「预约专家改成二維碼、各合作公司自己上傳」開給 B）。
+// B 沒有活動與片子，其餘 `/media` 照舊不掛。
+if (APP_MODE === 't1only') {
+  app.use(
+    '/media/wecom',
+    express.static(path.join(MEDIA_DIR, 'wecom'), { index: false, redirect: false, maxAge: '1h' }),
+    (_req: express.Request, res: express.Response) => {
+      res.status(404).end();
+    },
+  );
+}
 
 /** Dimensions whose deep assessment is served by a fixed endpoint. */
 const LANGUAGE_DIMENSION_ID = 'language';
@@ -2825,7 +3098,7 @@ paidOnly.get('/api/unlocks', async (req, res) => {
  */
 /** 訓練計劃能不能付款（#111）：開關、價錢、微信支付設齊、H5。 */
 function trainingPlanPayAvailable(): boolean {
-  return TRAINING_PLAN && TRAINING_PLAN_PRICES !== null && Boolean(wechatPayStatus.config) && PAY_TRADE_TYPE === 'h5';
+  return TRAINING_PLAN && TRAINING_PLAN_PRICES !== null && Boolean(wechatPayStatus.config) && (PAY_TRADE_TYPE === 'h5' || WECHAT_OAUTH !== null);
 }
 
 /**
@@ -2835,7 +3108,7 @@ function trainingPlanPayAvailable(): boolean {
 async function createPlanPayment(req: express.Request, res: express.Response, userId: UserId): Promise<void> {
   const months = req.body?.months;
   if (!TRAINING_PLAN) return void res.status(400).json({ error: '购买范围不正确。' });
-  if (!isPassMonths(months)) return void res.status(400).json({ error: '方案只有 1、3、6 个月。' });
+  if (!isPassMonths(months)) return void res.status(400).json({ error: '方案只有 1、3、6、12 个月。' });
   if (!mysqlDb.isConfigured()) return void res.status(503).json({ error: '支付服务暂未开放，请稍后再试。' });
   if (!trainingPlanPayAvailable() || !TRAINING_PLAN_PRICES) {
     return void res.status(409).json({ error: '暂未开放付款，可以使用兑换码。', code: 'PAY_UNAVAILABLE' });
@@ -2843,18 +3116,76 @@ async function createPlanPayment(req: express.Request, res: express.Response, us
   const user = await findSessionUser(userId);
   if (!user) return void res.status(401).json({ error: '登录状态已失效，请重新登录。' });
   const amountFen = TRAINING_PLAN_PRICES[months];
+  if (amountFen === undefined) {
+    return void res.status(409).json({ error: '这个方案暂未开放付款，可以使用兑换码。', code: 'PAY_UNAVAILABLE' });
+  }
+  const channel = await resolvePayChannel(req, user.id);
+  if (refusePayChannel(res, channel)) return;
+  const split = await resolvePaymentSplit(user.id);
   const outTradeNo = generateOutTradeNo();
   if (!isValidOutTradeNo(outTradeNo)) throw new Error(`generated out_trade_no violates the official contract: ${outTradeNo}`);
   const paymentId = await mysqlDb.createPayment({ userId: user.id, outTradeNo, amountFen, scope: 'plan', dimensionId: null, months });
-  const payerClientIp = (req.ip || req.socket.remoteAddress || '').replace(/^::ffff:/, '');
-  const order = await wechatPay.placeOrder(wechatPayStatus.config!, 'h5', {
-    description: `居家训练 ${months} 个月`,
-    outTradeNo,
-    amountFen,
-    payerClientIp,
-  });
-  res.json({ outTradeNo, paymentId, amountFen, scope: 'plan', months, wechatReady: true, tradeType: 'h5', h5Url: order.h5Url });
+  const profitSharing = await resolveProfitSharingFlag(amountFen, split);
+  await recordPaymentSplit(paymentId, split);
+  await recordProfitSharingFlag(paymentId, profitSharing);
+  const placed = await placeChannelOrder(req, channel, { description: `居家训练 ${months} 个月`, outTradeNo, amountFen, profitSharing });
+  res.json({ outTradeNo, paymentId, amountFen, scope: 'plan', months, wechatReady: true, ...placed });
 }
+
+// ── 服務號網頁授權（JSAPI 支付的 openid，2026-11-08，src/wechatOauth.ts）──
+// 三支都只在專案 A（paidOnly）；`WECHAT_OAUTH` 沒設時 status 回 enabled:false、另兩支 404。
+
+/** 這位家長要不要先走一次授權（前端在微信裡、已登入時問一次）。 */
+paidOnly.get('/api/wechat/oauth/status', async (req, res) => {
+  try {
+    const userId = currentUserId(req);
+    if (!userId) return void res.status(401).json({ error: '请先登录。' });
+    if (!WECHAT_OAUTH || !wechatPayStatus.config || !mysqlDb.isConfigured()) return void res.json({ enabled: false, needed: false });
+    const user = await findSessionUser(userId);
+    if (!user) return void res.status(401).json({ error: '登录状态已失效，请重新登录。' });
+    const openid = await findOpenid(user.id, WECHAT_OAUTH.appid);
+    res.json({ enabled: true, needed: !openid });
+  } catch (err: any) {
+    console.error('[WechatOauth] status failed:', err.message);
+    res.json({ enabled: false, needed: false });
+  }
+});
+
+/** 換一條授權網址（帶簽過的 state，10 分鐘）。前端拿到用 location.href 過去。 */
+paidOnly.post('/api/wechat/oauth/link', async (req, res) => {
+  try {
+    const userId = currentUserId(req);
+    if (!userId) return void res.status(401).json({ error: '请先登录。' });
+    if (!WECHAT_OAUTH) return void res.status(404).json({ error: 'Not found' });
+    const user = await findSessionUser(userId);
+    if (!user) return void res.status(401).json({ error: '登录状态已失效，请重新登录。' });
+    const state = signOauthState(user.id, safeReturnPath(req.body?.returnPath), SESSION_SECRET);
+    // 回到家長原本的網域（www 或不帶 www）：通行證存在各自網域的 localStorage
+    const origin = callbackOrigin(WECHAT_OAUTH, typeof req.headers.origin === 'string' ? req.headers.origin : `https://${req.headers.host ?? ''}`);
+    res.set('Cache-Control', 'no-store').json({ url: buildAuthorizeUrl(WECHAT_OAUTH, state, origin) });
+  } catch (err: any) {
+    console.error('[WechatOauth] link failed:', err.message);
+    res.status(500).json({ error: '暂时无法完成微信授权，请稍后再试。' });
+  }
+});
+
+/** 微信帶 code 回來：驗 state、換 openid、存起來，導回原頁。任何失敗都導回原頁（不留在錯誤頁）。 */
+paidOnly.get('/api/wechat/oauth/callback', async (req, res) => {
+  if (!WECHAT_OAUTH) return void res.status(404).send('Not found');
+  const state = readOauthState(req.query.state, SESSION_SECRET);
+  if (!state) return void res.redirect(302, '/');
+  const back = state.returnPath;
+  try {
+    const code = typeof req.query.code === 'string' ? req.query.code : '';
+    if (!code) return void res.redirect(302, back);
+    const openid = await exchangeCodeForOpenid(WECHAT_OAUTH, code);
+    await saveOpenid(state.userId, WECHAT_OAUTH.appid, openid);
+    res.redirect(302, back);
+  } catch (err: any) {
+    console.error('[WechatOauth] callback failed:', err.message);
+    res.redirect(302, back);
+  }
+});
 
 paidOnly.post('/api/payment/create', async (req, res) => {
   try {
@@ -2909,6 +3240,7 @@ paidOnly.post('/api/payment/create', async (req, res) => {
 
     // T2 照這次要做幾項分檔（src/t2/pricing.ts，與卡上畫的同一份 plan）；T3 照舊單一價
     let amountFen = UNLOCK_PRICE_FEN;
+    let appliedCoupon: { codeId: number; listAmountFen: number } | undefined;
     if (scope === 't2') {
       const outcome = await t2PlanFor(userId);
       const pricing = outcome.ok ? t2PriceFor(outcome.items) : null;
@@ -2918,7 +3250,19 @@ paidOnly.post('/api/payment/create', async (req, res) => {
         return;
       }
       amountFen = pricing.priceFen;
+      // 用過優惠券的家長照那一批的折法收（`T2_COUPON`）；免費期（PAYWALL_FREE）走不到這裡
+      if (T2_COUPON && toDbUserId(userId) !== null) {
+        const coupon = await withTimeout(couponOfUser(toDbUserId(userId)!), 5000);
+        if (coupon) {
+          appliedCoupon = { codeId: coupon.id, listAmountFen: amountFen };
+          amountFen = applyCouponDiscount(amountFen, coupon.discount);
+        }
+      }
     }
+
+    const channel: PayChannel = wechatPayStatus.config ? await resolvePayChannel(req, user.id) : { kind: 'h5' };
+    if (refusePayChannel(res, channel)) return;
+    const split = await resolvePaymentSplit(user.id);
 
     const outTradeNo = generateOutTradeNo();
     if (!isValidOutTradeNo(outTradeNo)) {
@@ -2935,7 +3279,12 @@ paidOnly.post('/api/payment/create', async (req, res) => {
       amountFen,
       scope,
       dimensionId: paidDimensionId,
+      ...(appliedCoupon ? { coupon: appliedCoupon } : {}),
     });
+    await recordPaymentSplit(paymentId, split);
+    // 微信支付沒設好就開不了單，也就不必記分账標記
+    const profitSharing = wechatPayStatus.config ? await resolveProfitSharingFlag(amountFen, split) : false;
+    await recordProfitSharingFlag(paymentId, profitSharing);
 
     // Credentials missing → the order row exists but there is nothing to pay
     // with. Say so; the client must never read this as success.
@@ -2949,32 +3298,12 @@ paidOnly.post('/api/payment/create', async (req, res) => {
       return;
     }
 
-    if (PAY_TRADE_TYPE === 'jsapi') {
-      // The seam, held open honestly. Ordering works; obtaining the payer's
-      // openid (OAuth web authorization) does not exist yet, and inventing one
-      // would just move the failure to WeChat's door with the parent mid-payment.
-      res.status(501).json({
-        error: 'JSAPI 支付尚未实装（需先完成网页授权取得 openid）。',
-        code: 'JSAPI_NOT_IMPLEMENTED',
-      });
-      return;
-    }
-
     const dimensionName = DIMENSIONS_DATA.find(d => d.id === dimensionId)?.name || dimensionId;
     // What the parent will see on the WeChat payment sheet.
     const orderDescription = scope === 't2'
       ? '森心康 深度评估解锁'
       : `森心康 ${dimensionName} 深度评估解锁`;
-    // H5 requires the payer's real IP. Behind nginx this is the X-Forwarded-For
-    // hop we already trust (app.set('trust proxy', 1)).
-    const payerClientIp = (req.ip || req.socket.remoteAddress || '').replace(/^::ffff:/, '');
-
-    const order = await wechatPay.placeOrder(wechatPayStatus.config, 'h5', {
-      description: orderDescription,
-      outTradeNo,
-      amountFen,
-      payerClientIp,
-    });
+    const placed = await placeChannelOrder(req, channel, { description: orderDescription, outTradeNo, amountFen, profitSharing });
 
     res.json({
       alreadyUnlocked: false,
@@ -2984,12 +3313,17 @@ paidOnly.post('/api/payment/create', async (req, res) => {
       scope,
       dimensionId: paidDimensionId,
       wechatReady: true,
-      tradeType: 'h5',
-      // 有效期只有 5 分鐘 —— 前端拿到就該立刻跳轉，不可存起來重用。
-      h5Url: order.h5Url,
+      // H5：h5Url 有效期只有 5 分鐘 —— 前端拿到就該立刻跳轉，不可存起來重用。JSAPI：jsapi 是調起支付的參數。
+      ...placed,
     });
   } catch (err: any) {
     console.error('[Payment] Failed to create payment:', err.message);
+    // 商戶號還沒開通 H5 支付（微信回 NO_AUTH）：不是伺服器壞了，是微信外現在付不了 —— 說清楚要用微信打開，
+    // 也不算進 5xx 告警。JSAPI 的 NO_AUTH 是別的問題（授權目錄等），照舊 500。
+    if (isH5NotOpened(err, req.body?.channel, PAY_TRADE_TYPE)) {
+      res.status(409).json({ error: '请用微信打开本页再付款。', code: 'WECHAT_ONLY' });
+      return;
+    }
     res.status(500).json({ error: '创建订单失败，请稍后重试。' });
   }
 });
@@ -3005,11 +3339,24 @@ paidOnly.post('/api/payment/create', async (req, res) => {
  * settle the same order. Only the one that actually moved the row wins; everyone
  * else sees affectedRows = 0 and must not grant anything.
  */
-async function settlePayment(outTradeNo: string, transactionId: string | null): Promise<'granted' | 'already' | 'unknown'> {
+async function settlePayment(
+  outTradeNo: string,
+  transactionId: string | null,
+  paid: PaidOrderFacts,
+): Promise<'granted' | 'already' | 'unknown' | 'mismatch'> {
   const payment = await mysqlDb.findPaymentByOutTradeNo(outTradeNo);
   if (!payment) {
     console.error(`[Payment] Settlement for an unknown order: ${outTradeNo}`);
     return 'unknown';
+  }
+  // 微信說付了的那一張，要是我們開的那一張、那個金額（src/payments/paidOrderCheck.ts）。對不上不發、不標成功，留 pending 給人查。
+  const check = wechatPayStatus.config
+    ? checkPaidOrder(paid, { appid: wechatPayStatus.config.appid, mchid: wechatPayStatus.config.mchid, amountFen: Number(payment.amount_fen) })
+    : { ok: false as const, reason: 'WeChat Pay is not configured' };
+  if (!check.ok) {
+    console.error(`[Payment] ALERT settlement refused for ${outTradeNo}: ${check.reason}; nothing granted, order left pending`);
+    void alerter.alert('payment', `订单 ${outTradeNo} 微信说已付款，但与订单对不上（${check.reason}）。没有发放权益，订单留在 pending，请人工核对。`, `mismatch:${outTradeNo}`);
+    return 'mismatch';
   }
   const moved = await mysqlDb.markPaymentSuccess(outTradeNo, transactionId);
   if (!moved) return 'already';
@@ -3043,6 +3390,105 @@ async function settlePayment(outTradeNo: string, transactionId: string | null): 
 }
 
 /**
+ * 對帳補結（`PAY_RECONCILE_MINUTES`，src/payments/reconcile.ts）：回調丟了、家長又沒回到頁面的單，
+ * 定時去問微信，付了的走同一個 settlePayment（核對金額、擋重複）。只在專案 A、微信支付與資料庫都設好時跑；
+ * 只在 `startServer` 裡啟動，測試載入 server.ts 不會有計時器。
+ */
+const PAY_RECONCILE_MINUTES = readReconcileMinutes(process.env.PAY_RECONCILE_MINUTES);
+
+function startPaymentReconcile(): void {
+  if (PAY_RECONCILE_MINUTES === 0) return;
+  if (APP_MODE !== 'full' || !wechatPayStatus.config || !mysqlDb.isConfigured()) {
+    console.warn('[Reconcile] PAY_RECONCILE_MINUTES is set but WeChat Pay or the database is not configured; not running.');
+    return;
+  }
+  const config = wechatPayStatus.config;
+  let running = false;
+  // 開單失敗的單（例如 H5 還沒開通時開的）在微信那邊不存在，48 小時內每一輪都會問不到：同一句只記一次
+  const logged = new Set<string>();
+  const logOnce = (line: string) => {
+    if (logged.has(line)) return;
+    if (logged.size > 1000) logged.clear();
+    logged.add(line);
+    console.log(line);
+  };
+  const tick = async () => {
+    if (running) return; // 上一輪還沒問完（微信慢）就不疊上去
+    running = true;
+    try {
+      const r = await reconcilePendingOnce({
+        listPending: mysqlDb.listPendingPaymentsForReconcile,
+        query: no => wechatPay.queryOrderByOutTradeNo(config, no),
+        settle: (no, remote) => settlePayment(no, remote.transactionId, { appid: remote.appid, mchid: remote.mchid, totalFen: remote.amountFen }),
+        log: logOnce,
+      });
+      if (r.settled > 0) console.log(`[Reconcile] checked ${r.checked}, settled ${r.settled}, failed ${r.failed}`);
+    } catch (err: any) {
+      console.error('[Reconcile] run failed:', err?.message ?? err);
+    } finally {
+      running = false;
+    }
+  };
+  setInterval(tick, PAY_RECONCILE_MINUTES * 60_000).unref();
+  setTimeout(tick, 60_000).unref(); // 開機一分鐘後先跑一輪，補上重啟那段時間丟的回調
+  console.log(`[Reconcile] every ${PAY_RECONCILE_MINUTES} min: pending orders 5 min – 48 h old are checked with WeChat Pay.`);
+}
+
+/** 加密敏感欄位（分账接收方的商戶全稱）用的那一把：公鑰模式用微信支付公鑰，平台證書模式用一張現在有效的平台證書。 */
+async function wechatEncryptKey(): Promise<EncryptKey | null> {
+  const config = wechatPayStatus.config;
+  if (!config) return null;
+  if (config.verifyMode === 'public_key') return { serial: config.platformKeyId, publicKey: config.platformPublicKey };
+  const cert = await platformCerts?.current();
+  return cert ? { serial: cert.serialNo, publicKey: cert.publicKey } : null;
+}
+
+const profitSharingApi = wechatPayStatus.config ? createProfitSharingApi(wechatPayStatus.config, wechatEncryptKey) : null;
+
+/** 微信分账跑一輪（後台按鈕與定時器共用，`src/profitSharing/run.ts`）。 */
+async function runProfitSharing(): Promise<RunResult> {
+  if (!profitSharingApi) throw new Error('WeChat Pay is not configured');
+  return runProfitSharingOnce({
+    listDue: profitSharingDb.listDue,
+    listOpen: profitSharingDb.listOpen,
+    loadReceivers: profitSharingDb.loadReceiverMap,
+    startRecord: profitSharingDb.startRecord,
+    updateRecord: profitSharingDb.updateRecord,
+    api: profitSharingApi,
+    maxBp: PROFIT_SHARING_CONFIG.maxBp,
+    delayDays: PROFIT_SHARING_CONFIG.delayDays,
+    log: line => console.log(line),
+    alert: (text, key) => void alerter.alert('payment', text, key),
+  });
+}
+
+/** 定時分账（`PROFIT_SHARING_AUTO_MINUTES`，預設關＝只有後台按鈕）。只在 `startServer` 裡啟動。 */
+function startProfitSharingTimer(): void {
+  if (!PROFIT_SHARING || PROFIT_SHARING_CONFIG.autoMinutes === 0) return;
+  if (!profitSharingApi || !mysqlDb.isConfigured()) {
+    console.warn('[ProfitSharing] PROFIT_SHARING_AUTO_MINUTES is set but WeChat Pay or the database is not configured; not running.');
+    return;
+  }
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const r = await runProfitSharing();
+      if (r.started + r.requested + r.finished + r.failed > 0) {
+        console.log(`[ProfitSharing] started ${r.started}, requested ${r.requested}, finished ${r.finished}, failed ${r.failed}, retry later ${r.retryLater}`);
+      }
+    } catch (err: any) {
+      console.error('[ProfitSharing] run failed:', err?.message ?? err);
+    } finally {
+      running = false;
+    }
+  };
+  setInterval(tick, PROFIT_SHARING_CONFIG.autoMinutes * 60_000).unref();
+  console.log(`[ProfitSharing] every ${PROFIT_SHARING_CONFIG.autoMinutes} min: orders paid ${PROFIT_SHARING_CONFIG.delayDays}+ days ago are shared.`);
+}
+
+/**
  * WeChat Pay result callback.
  *
  * On `paidOnly` like the rest of payments: project B never submits a notify_url,
@@ -3073,17 +3519,23 @@ paidOnly.post('/api/pay/wechat/notify', async (req: any, res) => {
 
   if (!signature || !timestamp || !nonce || !rawBody) return fail(400, 'missing signature headers or body');
 
-  // Wechatpay-Serial identifies WeChat's key, not ours. A mismatch means their
-  // key rotated and ours is stale — rejecting makes them retry, which is the
-  // correct outcome, and it stops us from verifying against the wrong key.
-  if (serial && wechatPayStatus.config.platformKeyId && serial !== wechatPayStatus.config.platformKeyId) {
-    return fail(401, `Wechatpay-Serial ${serial} does not match the configured public key id`);
+  // Wechatpay-Serial identifies WeChat's key, not ours.
+  // - 公鑰模式：要等於設定的公鑰 ID。對不上表示對方換了鑰匙、我們的過期了 —— 拒收讓微信重試，也不拿錯的鑰匙驗。
+  // - 平台證書模式：依序列號找平台證書（不認得會先重新下載一次）；找不到就拒收，微信會重試。
+  let publicKey: string;
+  if (wechatPayStatus.config.verifyMode === 'public_key') {
+    if (serial && serial !== wechatPayStatus.config.platformKeyId) {
+      return fail(401, `Wechatpay-Serial ${serial} does not match the configured public key id`);
+    }
+    publicKey = wechatPayStatus.config.platformPublicKey;
+  } else {
+    if (!serial) return fail(401, 'missing Wechatpay-Serial');
+    const found = await platformCerts!.publicKeyFor(serial);
+    if (!found) return fail(401, `Wechatpay-Serial ${serial} is not a known, unexpired platform certificate`);
+    publicKey = found;
   }
 
-  const verified = wechatPay.verifyCallbackSignature({
-    timestamp, nonce, rawBody, signature,
-    publicKey: wechatPayStatus.config.platformPublicKey,
-  });
+  const verified = wechatPay.verifyCallbackSignature({ timestamp, nonce, rawBody, signature, publicKey });
   if (!verified.ok) return fail(401, verified.reason || 'signature verification failed');
 
   let decrypted: any;
@@ -3113,9 +3565,14 @@ paidOnly.post('/api/pay/wechat/notify', async (req: any, res) => {
     return;
   }
   try {
-    await settlePayment(outTradeNo, decrypted?.transaction_id ?? null);
+    await settlePayment(outTradeNo, decrypted?.transaction_id ?? null, {
+      appid: decrypted?.appid,
+      mchid: decrypted?.mchid,
+      totalFen: decrypted?.amount?.total,
+    });
   } catch (err: any) {
     console.error(`[Payment] Settlement failed for ${outTradeNo}: ${err.message}`);
+    void alerter.alert('payment', `订单 ${outTradeNo} 回调结算失败：${err.message}。对账补结（PAY_RECONCILE_MINUTES）或家长回到页面查单会再试。`, `settle:${outTradeNo}`);
   }
 });
 
@@ -3164,7 +3621,16 @@ paidOnly.get('/api/payment/status', async (req, res) => {
 
     const remote = await wechatPay.queryOrderByOutTradeNo(wechatPayStatus.config, outTradeNo);
     if (remote.tradeState === 'SUCCESS') {
-      await settlePayment(outTradeNo, remote.transactionId);
+      const settled = await settlePayment(outTradeNo, remote.transactionId, {
+        appid: remote.appid,
+        mchid: remote.mchid,
+        totalFen: remote.amountFen,
+      });
+      if (settled === 'mismatch') {
+        // 付了，但不是對得上的那一張：不說成功（前端會叫家長聯絡客服），也不發權益
+        res.json({ outTradeNo, status: payment.status, tradeState: remote.tradeState, review: true });
+        return;
+      }
       res.json({ outTradeNo, status: 'success', scope: payment.scope ?? 't3', dimensionId: payment.dimension_id });
       return;
     }
@@ -3818,7 +4284,8 @@ app.get('/api/db/load', async (req, res) => {
 
         if (row) {
           const parsed = mysqlDb.parseUserDataRow(row);
-          res.json({ source: 'mysql', ...parsed });
+          // `revision`：這一列的版本，前端存檔時帶回來（`src/utils/syncMerge.ts`）。
+          res.json({ source: 'mysql', ...parsed, revision: revisionOf(row) });
         } else {
           res.json({ source: 'mysql', child: null, completedScores: [], orders: [], reportHistory: [] });
         }
@@ -3845,8 +4312,8 @@ app.get('/api/db/load', async (req, res) => {
 // Endpoint to save child assessment records
 app.post('/api/db/save', async (req, res) => {
   try {
-    const { deviceId, completedScores, orders, reportHistory } = req.body;
-    let { child } = req.body;
+    const { deviceId, baseRevision, baseReportIds } = req.body;
+    let { child, completedScores, orders, reportHistory } = req.body;
     const identity = resolveSyncIdentity(req);
     if (identity === 'unauthorized') {
       res.status(401).json({ error: '未授权：请重新登录' });
@@ -3868,12 +4335,36 @@ app.post('/api/db/save', async (req, res) => {
 
     if (userId) child = await withT2Since(userId, child);
 
+    const dbUserId = toDbUserId(userId);
+
+    // 這個分頁讀的不是最新那一份（別的裝置或後台之後改過）→ 合併，不整份蓋掉（`src/utils/syncMerge.ts`）。
+    // 舊版前端不帶 `baseRevision`，照舊整份存。讀不到現有那一列也照舊（下面的存檔自己會報錯）。
+    let merged = false;
+    if (mysqlDb.isConfigured() && dbUserId !== null && typeof baseRevision === 'number') {
+      try {
+        const row = await withTimeout(mysqlDb.getUserDataByUserId(dbUserId), 2000);
+        const storedRevision = revisionOf(row);
+        if (row && storedRevision !== null && storedRevision !== baseRevision) {
+          const stored = mysqlDb.parseUserDataRow(row);
+          const out = mergeStaleSave(
+            { child: stored.child ?? null, completedScores: stored.completedScores || [], orders: stored.orders || [], reportHistory: stored.reportHistory || [] },
+            { child: child ?? null, completedScores: completedScores || [], orders: orders || [], reportHistory: reportHistory || [] },
+            Array.isArray(baseReportIds) ? baseReportIds.filter((x: unknown): x is string => typeof x === 'string') : [],
+          );
+          ({ child, completedScores, orders, reportHistory } = out as any);
+          merged = true;
+          console.log(`[MySQL] Stale save for user ${dbUserId} merged (base ${baseRevision}, stored ${storedRevision})`);
+        }
+      } catch (err: any) {
+        console.warn('[MySQL] Revision check failed, saving as sent:', err.message);
+      }
+    }
+
     // Always save to memory as hot-backup
     if (userId) {
       offlineUserData.set(userId, { child, completedScores, orders, reportHistory });
     }
 
-    const dbUserId = toDbUserId(userId);
     if (mysqlDb.isConfigured() && dbUserId !== null) {
       try {
         // 通行證保證這個 id 來自一次成功的登入，帳號因此已經存在 ——
@@ -3883,7 +4374,9 @@ app.post('/api/db/save', async (req, res) => {
           2000
         );
         console.log(`[MySQL] Saved data for user ${dbUserId}`);
-        res.json({ success: true });
+        // 新的版本給前端記著；合併過就把合好的那一份一起回，前端照它換掉畫面上的。
+        const revision = revisionOf(await withTimeout(mysqlDb.getUserDataByUserId(dbUserId), 2000).catch(() => null));
+        res.json({ success: true, revision, ...(merged ? { merged: { child, completedScores, orders, reportHistory } } : {}) });
         return;
       } catch (err: any) {
         console.warn('[MySQL] Save failed, data in memory backup:', err.message);
@@ -4028,6 +4521,40 @@ tier2Only.get('/api/home/config', (_req, res) => {
 });
 
 /**
+ * 企業微信客服二維碼（使用者 2026-11-10，`src/wecomQr/store.ts`）：回 `{url}`，家長端「1 对 1 专家咨询」那張圖。**公開**（只回一個圖片網址）。
+ * 先看家長歸屬那家公司自己的（`A_COMPANIES` 開著才看；登入看帳號、沒登入看 `?c=`），沒有退預設那張，都沒有回 `null`
+ * （前端照舊用內建的 `/kefu-qr.jpg`）。A、B 都有（B 2026-11-19 起；B 本來就分合作公司，不看 `A_COMPANIES`，檔案在 `/media/wecom`）。
+ */
+app.get('/api/wecom-qr', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    if ((A_COMPANIES || APP_MODE === 't1only') && mysqlDb.isConfigured()) {
+      const userId = toDbUserId(currentUserId(req));
+      let companyId: number | null = null;
+      if (userId !== null) {
+        companyId = await withTimeout(mysqlDb.findActiveCompanyIdByUserId(userId), 2000);
+      } else {
+        const raw = req.query.c;
+        const slug = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+        if (slug && isValidCompanySlug(slug)) companyId = await withTimeout(mysqlDb.findActiveCompanyIdBySlug(slug), 2000);
+      }
+      if (companyId !== null) {
+        const own = await findWecomQr(MEDIA_DIR, { companyId });
+        if (own) return res.json({ url: own });
+      }
+    }
+    return res.json({ url: await findWecomQr(MEDIA_DIR, 'default') });
+  } catch (err: any) {
+    console.error('[WecomQr] Lookup failed:', err.message);
+    try {
+      return res.json({ url: await findWecomQr(MEDIA_DIR, 'default') });
+    } catch {
+      return res.json({ url: null });
+    }
+  }
+});
+
+/**
  * 訓練計劃的方案（`TRAINING_PLAN`，#110）：一個月、三個月、六個月，價錢（#111 由 `TRAINING_PLAN_PRICES_FEN` 給，
  * 沒設是 null＝價格待定）與一句說明（暫採字，`src/t2/trainingPlanCopy.ts`）。`payAvailable`：微信支付設齊才 true。
  * **公開**（未登入也看得到方案頁）。開關關著、或 B，不註冊（404）。
@@ -4061,6 +4588,14 @@ const redeemLimiter = createRedeemLimiter();
       return;
     }
     const code = normalizeCode(req.body?.code);
+    if (code && TEST_VIP_CODE && code === TEST_VIP_CODE) {
+      // 測試 VIP 碼：不會用掉，每兌一次接一個月（`TEST_VIP_CODE`）
+      const range = await withTimeout(grantTestPassForUser(dbUserId, calendarDateOf(new Date()), TEST_VIP_MONTHS), 5000);
+      console.log(`[Redeem] test VIP code used by user ${dbUserId} (until ${range.endsOn})`);
+      const state = await trainingPassOf(dbUserId);
+      res.json({ months: TEST_VIP_MONTHS, endsOn: state.endsOn ?? range.endsOn });
+      return;
+    }
     const outcome = code ? await withTimeout(redeemCodeForUser(dbUserId, code, calendarDateOf(new Date())), 5000) : { ok: false as const };
     if (!outcome.ok) {
       res.status(400).json({ error: '兑换码不正确或已使用', code: 'REDEEM_INVALID' });
@@ -4071,6 +4606,85 @@ const redeemLimiter = createRedeemLimiter();
   } catch (err: any) {
     console.error('[Redeem] failed:', err.message);
     res.status(500).json({ error: '暂时无法兑换，请稍后再试。' });
+  }
+});
+
+/** 優惠券的限流（同兌換碼的暫採：每位家長每小時 10 次、每個來源每小時 30 次）；與兌換碼各算各的。 */
+const couponLimiter = createRedeemLimiter();
+
+/** 已登入、資料庫裡有這位家長 → 資料庫的使用者編號；否則 null（呼叫端回 401）。 */
+async function couponUserOf(req: express.Request): Promise<number | null> {
+  const userId = currentUserId(req);
+  const dbUserId = toDbUserId(userId);
+  if (!userId || dbUserId === null || !mysqlDb.isConfigured() || (await sessionAccountMissing(userId))) return null;
+  return dbUserId;
+}
+
+/** 家長端看到的那一張。測試優惠碼那一批顯示家長輸入的測試碼（系統替每位家長另產的那一張碼家長沒見過，2026-11-10）。 */
+const parentCouponOf = (c: StoredCoupon): ParentCoupon => ({
+  code: formatCode(TEST_COUPON_CODE && c.batchNote === TEST_COUPON_BATCH_NOTE ? TEST_COUPON_CODE : c.code),
+  discount: c.discount,
+  label: couponDiscountLabel(c.discount),
+});
+
+/**
+ * T2 優惠券（`T2_COUPON`，客戶 11/03）：`GET` 這位家長用了哪一張（`{coupon: null}`＝還沒用）；`POST {code}` 兌一張，兌到就算用掉、
+ * 綁在這位家長身上（`src/db/coupons.ts`）。已用／作廢／不存在／過期／形狀不對同一句 400 `COUPON_INVALID`；已經用過一張 409
+ * `COUPON_ALREADY_CLAIMED`。路徑不在 `/api/t2` 底下：付費閘門擋的是 T2 本身，還沒買的家長要先兌得到券。
+ */
+(T2_COUPON ? app : express.Router()).get('/api/coupon', async (req, res) => {
+  try {
+    const dbUserId = await couponUserOf(req);
+    if (dbUserId === null) return void res.status(401).json({ error: '请先登录。', code: 'UNAUTHENTICATED' });
+    const coupon = await withTimeout(couponOfUser(dbUserId), 5000);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ coupon: coupon ? parentCouponOf(coupon) : null });
+  } catch (err: any) {
+    console.error('[Coupon] read failed:', err.message);
+    res.status(500).json({ error: '暂时读不到优惠码，请稍后再试。' });
+  }
+});
+
+(T2_COUPON ? app : express.Router()).post('/api/coupon', async (req, res) => {
+  try {
+    const dbUserId = await couponUserOf(req);
+    if (dbUserId === null) return void res.status(401).json({ error: '请先登录，再输入优惠码。', code: 'UNAUTHENTICATED' });
+    if (!couponLimiter.take(String(dbUserId), normalizeRequestIp(req.ip) || 'unknown')) {
+      return void res.status(429).json({ error: COUPON_RATE_LIMITED, code: 'RATE_LIMITED' });
+    }
+    const code = normalizeCode(req.body?.code);
+    const outcome = !code
+      ? { ok: false as const, reason: 'invalid' as const }
+      : TEST_COUPON_CODE && code === TEST_COUPON_CODE
+        // 測試優惠碼：碼不會用掉，每位家長綁一張半價券（`TEST_COUPON_CODE`）
+        ? await withTimeout(claimTestCouponForUser(dbUserId, { note: TEST_COUPON_BATCH_NOTE, discount: TEST_COUPON_DISCOUNT, generate: () => generateCode(max => crypto.randomInt(max)) }), 5000)
+        : await withTimeout(claimCouponForUser(dbUserId, code, calendarDateOf(new Date())), 5000);
+    if (!outcome.ok) {
+      if (outcome.reason === 'already_claimed') return void res.status(409).json({ error: COUPON_ALREADY_CLAIMED, code: 'COUPON_ALREADY_CLAIMED' });
+      return void res.status(400).json({ error: COUPON_INVALID, code: 'COUPON_INVALID' });
+    }
+    res.json({ coupon: parentCouponOf(outcome.coupon) });
+  } catch (err: any) {
+    console.error('[Coupon] claim failed:', err.message);
+    res.status(500).json({ error: '暂时无法兑换，请稍后再试。' });
+  }
+});
+
+/**
+ * 條款（開關 `LEGAL_DOCS`，11/03 第 14 頁）：後台存過的兩份 Markdown 與存檔時間；沒存過是 null（家長端畫內建條款）。
+ * **公開，不需要登入**（登入頁勾同意之前就要看得到）。關著、沒有資料庫、讀失敗一律回兩份都沒存過。只在專案 A。
+ */
+tier2Only.get('/api/legal', async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  if (!LEGAL_DOCS) {
+    res.json(EMPTY_LEGAL_DOCS);
+    return;
+  }
+  try {
+    res.json(await loadLegalDocs());
+  } catch (err: any) {
+    console.error('[Legal] load failed:', err.message);
+    res.json(EMPTY_LEGAL_DOCS);
   }
 });
 
@@ -4256,6 +4870,56 @@ ${BRAND_FONT_LINK_TAG}
 </html>`;
 }
 
+// ── 成人 ADHD 的作答與報告頁（客戶的 HTML ＋ bridge，src/adhd/page.ts）──
+// 只在 `APP_MODE=adhd`。正式站讀建置時寫好的 `dist/assess/`；開發與測試從 `ADHD/` 原檔現組。啟動時就讀，
+// 讀不到或客戶換版少了探針就讓程序起不來（不要起一個 /assess/ 是 404 的站）。
+// 頁面與 bridge 都不放長快取：換版本後下一次開頁就是新的（bridge 網址另帶內容雜湊）。
+if (APP_MODE === 'adhd') {
+  const assess =
+    process.env.NODE_ENV === 'production'
+      ? readBuiltAssessFiles(path.join(process.cwd(), 'dist'))
+      : buildAssessFiles(process.cwd());
+  // Express 預設不分結尾斜線，`/assess` 與 `/assess/` 會進同一支：沒有斜線的轉一次（頁面裡的相對路徑才對）。
+  app.get([ASSESS_PATH, `${ASSESS_PATH}index.html`], (req, res) => {
+    const [pathname, query] = req.originalUrl.split(/\?(.*)/s, 2);
+    if (pathname === ASSESS_PATH.slice(0, -1)) {
+      return res.redirect(302, ASSESS_PATH + (query ? `?${query}` : ''));
+    }
+    res.setHeader('Cache-Control', 'no-cache');
+    res.type('html').send(assess.html);
+  });
+  app.get(BRIDGE_PATH, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.type('application/javascript').send(assess.bridge);
+  });
+}
+
+// 成人 ADHD 受評者端的三支（src/adhd/routes.ts）。只在 `APP_MODE=adhd`。
+if (APP_MODE === 'adhd') {
+  app.use(
+    createAdhdRouter({
+      requireUser: async (req, res) => {
+        const userId = currentUserId(req);
+        if (!userId) {
+          res.status(401).json({ error: '请先登录。', code: 'UNAUTHENTICATED' });
+          return null;
+        }
+        if (await sessionAccountMissing(userId)) {
+          res.status(401).json({ error: '登录状态已失效，请重新登录。', code: 'UNAUTHENTICATED' });
+          return null;
+        }
+        return userId;
+      },
+      dbUserIdOf: userId => (mysqlDb.isConfigured() ? toDbUserId(userId) : null),
+      store: {
+        upsert: (userId, input) => withTimeout(adhdAssessments.upsertAdhdAssessment(userId, input), 5000),
+        list: userId => withTimeout(adhdAssessments.listAdhdAssessments(userId), 5000),
+        findPayload: (userId, id) => withTimeout(adhdAssessments.findAdhdAssessmentPayload(userId, id), 5000),
+      },
+    }),
+  );
+}
+
 // ── 管理中心 ──
 // 掛在這裡（所有家長端路由之後、404 兜底之前）。路由本身在 src/admin/routes.ts，
 // 那個檔案不得直接碰資料庫 —— 後台的每一句家長查詢都必須經過帶公司條件的
@@ -4285,12 +4949,43 @@ app.use(
       activityMediaDir: APP_MODE === 'full' ? MEDIA_DIR : undefined,
       // 首頁素材（#87）：只在專案 A、`HOME_MEDIA` 開著。
       homeMediaDir: HOME_MEDIA ? MEDIA_DIR : undefined,
+      // 企業微信客服二維碼（使用者 2026-11-10）：只在專案 A（`/media` 只在 A 掛）。
+      wecomQrDir: MEDIA_DIR,
       // 兌換碼（#110）：只在專案 A、`TRAINING_PLAN` 開著。
       redeemCodes: TRAINING_PLAN,
+      // 條款（11/03 第 14 頁）：只在專案 A、`LEGAL_DOCS` 開著。
+      legalDocs: LEGAL_DOCS,
+      // T2 優惠券（客戶 11/03）：只在專案 A、`T2_COUPON` 開著。
+      coupons: T2_COUPON,
+      // 清分（ADR-0016）：只在專案 A、`REVENUE_SPLIT` 開著。
+      revenueSplit: REVENUE_SPLIT ? { feeBp: WECHAT_FEE_BP } : undefined,
+      // 微信分账（ADR-0017）：只在專案 A、`PROFIT_SHARING` 開著。
+      profitSharing: PROFIT_SHARING
+        ? {
+            config: PROFIT_SHARING_CONFIG,
+            ready: Boolean(profitSharingApi),
+            listReceivers: profitSharingDb.listReceivers,
+            loadReceiverMap: profitSharingDb.loadReceiverMap,
+            saveReceiver: profitSharingDb.saveReceiver,
+            addReceiverAtWechat: r => {
+              if (!profitSharingApi) throw new Error('WeChat Pay is not configured');
+              return profitSharingApi.addReceiver(r);
+            },
+            markReceiverRegistered: profitSharingDb.markReceiverRegistered,
+            setReceiverActive: profitSharingDb.setReceiverActive,
+            listRecords: profitSharingDb.listRecords,
+            findRecord: profitSharingDb.findRecord,
+            restartRecord: profitSharingDb.restartRecord,
+            findOpenidByPhone: phone => profitSharingDb.findOpenidByPhone(phone, wechatPayStatus.config?.appid ?? ''),
+            run: runProfitSharing,
+          }
+        : undefined,
       // 家長詳情與列印帶出最新的 T2 報告（#67）。只有專案 A（B 沒有 T2）。
       t2Reports: APP_MODE === 'full',
       // 發育指數的算法（`DEV_INDEX_BASIS`）。
       developmentIndexOf: developmentIndexFor(DEV_INDEX_BASIS),
+      // 成人 ADHD 的受評者評估（src/adhd/adminRoutes.ts）。
+      adhd: APP_MODE === 'adhd',
     }
   )
 );
@@ -4348,14 +5043,44 @@ export async function startServer() {
         maxAge: '365d',
       })
     );
+    // Vite 打包出來的檔名都帶內容雜湊（`index-CU_f4pr3.js`），內容一換檔名就換，所以可以快取一年。
+    // 以前寫在 nginx 的 `proxy_set_header Cache-Control` 是送給 Node 的請求標頭，瀏覽器根本收不到，
+    // 每次開頁都重新驗證 680 KB 的主程式。找不到的一律 404，不落到 SPA 兜底（把 index.html 當 JS 回去只會更難查）。
+    // index.html 本身仍由下面的 static／兜底回，沒有長快取 —— 部署後家長下一次開頁就拿到新的檔名。
+    app.use(
+      '/assets',
+      express.static(path.join(distPath, 'assets'), {
+        index: false,
+        redirect: false,
+        fallthrough: false,
+        immutable: true,
+        maxAge: '365d',
+      })
+    );
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[SenXinKang Server] Server is booted successfully on http://0.0.0.0:${PORT}`);
+  startPaymentReconcile();
+  startProfitSharingTimer();
+
+  // 程序要掛了：先通知（最多等 3 秒），再照 Node 的預設結束、讓 pm2 重開。只在真的起伺服器時裝，測試不受影響。
+  if (alerter.enabled) {
+    const dying = (what: string) => (err: unknown) => {
+      console.error(`[Process] ${what}:`, err);
+      const msg = err instanceof Error ? `${err.name}: ${err.message}\n${(err.stack || '').split('\n').slice(1, 4).join('\n')}` : String(err);
+      const done = () => process.exit(1);
+      setTimeout(done, 3000).unref();
+      alerter.alert('crash', `${what}，程序将重启。\n${msg}`).finally(done);
+    };
+    process.on('uncaughtException', dying('uncaughtException'));
+    process.on('unhandledRejection', dying('unhandledRejection'));
+  }
+
+  app.listen(PORT, LISTEN_HOST, () => {
+    console.log(`[SenXinKang Server] Server is booted successfully on http://${LISTEN_HOST}:${PORT}`);
     // Log the mode and where the port came from. Both have burned us before:
     // a wrong APP_MODE silently exposes the tier-2/3 endpoints, and
     // DEPLOY_RUN_PORT taking precedence over the platform-injected PORT makes a
@@ -4368,17 +5093,15 @@ export async function startServer() {
     console.log(
       `[SenXinKang Server] APP_MODE=${APP_MODE} (${APP_MODE === 'full'
         ? 'project A — tier-2/3 endpoints registered'
-        : 'project B — tier-2/3 endpoints NOT registered'}), port from ${portSource}`
+        : APP_MODE === 'adhd'
+          ? 'adult ADHD — only login, admin, company brand and /api/adhd/* are open; assessment page at /assess/'
+          : 'project B — tier-2/3 endpoints NOT registered'}), port from ${portSource}`
     );
     if (T1_REPORT_REAL) {
       console.log('[SenXinKang Server] T1_REPORT_REAL=1: T1 reports use per-item answers, validated AI text or the per-child template; no gauge numbers.');
-    } else if (T1_REPORT_REAL_REQUESTED) {
-      console.warn('[SenXinKang Server] T1_REPORT_REAL is set but ignored: project B keeps the old T1 report (A only).');
     }
     if (T1_REPORT_1022) {
       console.log('[SenXinKang Server] T1_REPORT_1022=1: T1 report summary in three sentences, per-dimension notes open with 这次看到的是 (no item tallies).');
-    } else if (T1_REPORT_1022_REQUESTED) {
-      console.warn('[SenXinKang Server] T1_REPORT_1022 is set but ignored: project B keeps the old T1 report (A only).');
     }
     if (HOME_V2_REQUESTED) {
       console.log(
@@ -4399,6 +5122,37 @@ export async function startServer() {
         A_COMPANIES
           ? '[SenXinKang Server] A_COMPANIES=1: project A has partner companies (entry slug sets the account owner, admin company scope).'
           : '[SenXinKang Server] A_COMPANIES is set but ignored: project B always has partner companies (A only).'
+      );
+    }
+    if (LEGAL_DOCS_REQUESTED) {
+      console.log(
+        LEGAL_DOCS
+          ? '[SenXinKang Server] LEGAL_DOCS=1: terms come from the admin editor (legal_documents) once saved.'
+          : '[SenXinKang Server] LEGAL_DOCS is set but ignored: project B keeps the built-in terms (A only).'
+      );
+    }
+    if (PROFIT_SHARING_REQUESTED) {
+      console.log(
+        PROFIT_SHARING
+          ? `[SenXinKang Server] PROFIT_SHARING=1: orders whose partner has a registered receiver are flagged for WeChat profit sharing (cap ${PROFIT_SHARING_CONFIG.maxBp} bp, ${PROFIT_SHARING_CONFIG.delayDays} days after payment, ${PROFIT_SHARING_CONFIG.autoMinutes ? `every ${PROFIT_SHARING_CONFIG.autoMinutes} min` : 'manual only'}).`
+          : '[SenXinKang Server] PROFIT_SHARING is set but ignored: project B has no paid orders to share (A only).'
+      );
+    }
+    if (REVENUE_SPLIT_REQUESTED) {
+      console.log(
+        REVENUE_SPLIT
+          ? `[SenXinKang Server] REVENUE_SPLIT=1: each order records its split (payments.split_snapshot); WeChat fee ${WECHAT_FEE_BP} bp.`
+          : '[SenXinKang Server] REVENUE_SPLIT is set but ignored: project B has no paid orders to split (A only).'
+      );
+    }
+    if (TEST_VIP_CODE || TEST_COUPON_CODE) {
+      console.log(`[SenXinKang Server] Reusable test codes set: ${[TEST_VIP_CODE && 'TEST_VIP_CODE', TEST_COUPON_CODE && 'TEST_COUPON_CODE'].filter(Boolean).join(', ')} (anyone with the code gets access; remove to disable).`);
+    }
+    if (T2_COUPON_REQUESTED) {
+      console.log(
+        T2_COUPON
+          ? '[SenXinKang Server] T2_COUPON=1: parents can claim one T2 coupon (coupon_codes); T2 orders use the discounted price.'
+          : '[SenXinKang Server] T2_COUPON is set but ignored: project B has no T2 (A only).'
       );
     }
     if (HOME_MEDIA_REQUESTED) {
@@ -4429,9 +5183,16 @@ export async function startServer() {
       );
       console.log(
         wechatPayStatus.config
-          ? `[SenXinKang Server] WeChat Pay configured (trade type: ${PAY_TRADE_TYPE}).`
+          ? `[SenXinKang Server] WeChat Pay configured (trade type: ${PAY_TRADE_TYPE}, callbacks verified by ${wechatPayStatus.config.verifyMode}).`
           : `[SenXinKang Server] WeChat Pay NOT configured — orders can be opened but not paid. Missing: ${wechatPayStatus.missing.join(', ')}`
       );
+      // 平台證書模式：開機先下載一次，設定錯（私鑰、序列號、APIv3 密鑰）在日誌裡馬上看得到，不等第一筆付款
+      if (platformCerts && !process.env.VITEST) {
+        platformCerts
+          .refresh()
+          .then(() => console.log(`[SenXinKang Server] WeChat Pay platform certificates loaded: ${platformCerts.serials().join(', ')}`))
+          .catch(err => console.error(`[SenXinKang Server] WeChat Pay platform certificates could not be downloaded: ${err.message}`));
+      }
     }
   });
 }

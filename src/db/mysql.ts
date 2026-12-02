@@ -405,6 +405,26 @@ export async function findCompanyBadgeByUserId(userId: number): Promise<CompanyB
   return row ? { name: row.name, logoUrl: row.logo_url ?? null } : null;
 }
 
+/** 企業微信客服二維碼（`/api/wecom-qr`）：家長歸屬、而且還啟用中的公司 id。只取 id。 */
+export async function findActiveCompanyIdByUserId(userId: number): Promise<number | null> {
+  const p = getPool();
+  if (!p) return null;
+  const [rows] = await p.execute(
+    'SELECT c.id FROM companies c JOIN users u ON u.company_id = c.id WHERE u.id = ? AND c.active = 1 LIMIT 1',
+    [userId]
+  );
+  const row = (rows as any[])[0];
+  return row ? Number(row.id) : null;
+}
+
+export async function findActiveCompanyIdBySlug(slug: string): Promise<number | null> {
+  const p = getPool();
+  if (!p) return null;
+  const [rows] = await p.execute('SELECT id FROM companies WHERE slug = ? AND active = 1 LIMIT 1', [slug]);
+  const row = (rows as any[])[0];
+  return row ? Number(row.id) : null;
+}
+
 export async function findCompanyBadgeBySlug(slug: string): Promise<CompanyBadgeRow | null> {
   const p = getPool();
   if (!p) return null;
@@ -501,11 +521,21 @@ export interface PaymentInput {
   months?: number | null;
   /** Null for `scope: 't2'` — the whole T2 is one purchase, it has no dimension. */
   dimensionId: string | null;
+  /** T2 用了優惠券（`T2_COUPON`，2026-11-07）：哪一張、折前多少。沒用券不帶，INSERT 也不碰那兩欄（遷移前照樣寫得進去）。 */
+  coupon?: { codeId: number; listAmountFen: number };
 }
 
 export async function createPayment(input: PaymentInput): Promise<number | null> {
   const p = getPool();
   if (!p) return null;
+  if (input.coupon) {
+    const [withCoupon] = await p.execute(
+      `INSERT INTO payments (user_id, out_trade_no, amount_fen, status, scope, dimension_id, coupon_code_id, list_amount_fen)
+       VALUES (?, ?, ?, 'pending', ?, ?, ?, ?)`,
+      [input.userId, input.outTradeNo, input.amountFen, input.scope, input.dimensionId, input.coupon.codeId, input.coupon.listAmountFen]
+    );
+    return (withCoupon as mysql.ResultSetHeader).insertId;
+  }
   const [result] = await p.execute(
     input.scope === 'plan'
       ? `INSERT INTO payments (user_id, out_trade_no, amount_fen, status, scope, dimension_id, months)
@@ -524,6 +554,29 @@ export async function findPaymentByOutTradeNo(outTradeNo: string): Promise<any |
   if (!p) return null;
   const [rows] = await p.execute('SELECT * FROM payments WHERE out_trade_no = ? LIMIT 1', [outTradeNo]);
   return (rows as any[])[0] || null;
+}
+
+/**
+ * 對帳補結要問微信的那幾張（src/payments/reconcile.ts）：還是 pending、開單超過 `olderThanMinutes` 分鐘、
+ * 不超過 `newerThanHours` 小時，舊的先問。時間用資料庫自己的 NOW()，不受 Node 的時區影響。
+ */
+export async function listPendingPaymentsForReconcile(
+  olderThanMinutes: number,
+  newerThanHours: number,
+  limit: number
+): Promise<Array<{ outTradeNo: string }>> {
+  const p = getPool();
+  if (!p) return [];
+  const [rows] = await p.query(
+    `SELECT out_trade_no FROM payments
+      WHERE status = 'pending'
+        AND created_at <= NOW() - INTERVAL ? MINUTE
+        AND created_at >= NOW() - INTERVAL ? HOUR
+      ORDER BY created_at ASC
+      LIMIT ?`,
+    [olderThanMinutes, newerThanHours, limit]
+  );
+  return (rows as any[]).map(r => ({ outTradeNo: String(r.out_trade_no) }));
 }
 
 /**

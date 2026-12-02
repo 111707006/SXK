@@ -13,6 +13,8 @@
  * 路由層（`src/admin/routes.ts`）**不得**匯入 `src/db/mysql` —— 同一支結構測試
  * 會擋住。它只能透過本模組取資料。
  */
+import type { CouponDiscount } from '../t2/coupon';
+import { SPLIT_ORDERS_MAX, SPLIT_TOO_MANY } from '../revenueSplit/ledger';
 import type { Pool, ResultSetHeader } from 'mysql2/promise';
 import { getPool, isConfigured } from '../db/mysql';
 import { companyWhereSql, type CompanyCondition } from './companyScope';
@@ -27,6 +29,7 @@ import type { Activity } from '../t2/types';
 import { nextPassRange } from '../t2/trainingPass';
 import { homeMediaFromRow, type HomeMediaItem, type HomeMediaKind, type HomeMediaSlot } from '../homeMedia/shape';
 import type { SummarySource } from './parentSummary';
+import { ADHD_PAGE_SIZE, type AdhdAdminListItem, type AdhdAdminPage } from '../adhd/adminRows';
 
 // ── 對外型別 ──
 
@@ -204,9 +207,13 @@ function toIso(value: unknown): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
+/**
+ * 被標記的維度：只看 **T1**（同 `screeningTotal`）。`completed_scores` 裡還躺著改版前的專項評估成績
+ * （語言 40/120、動作 20/50），混進來會讓一個維度出現兩三次、滿分也對不上（2026-11-11 後台測試）。
+ */
 function flaggedFrom(scores: DimensionScore[]): ParentListItem['flaggedDimensions'] {
   return scores
-    .filter(s => s.status === 'delay' || s.status === 'borderline')
+    .filter(s => s.tierId === 'T1' && (s.status === 'delay' || s.status === 'borderline'))
     .map(s => ({
       dimensionId: s.dimensionId,
       dimensionName: s.dimensionName,
@@ -233,6 +240,21 @@ function currentAgeMonth(child: any): number | null {
   return typeof child?.ageMonth === 'number' ? child.ageMonth : null;
 }
 
+/**
+ * 「最近筛查」：T1 成績裡最晚的 `completedAt`（2026-11-17 code review 第 2 項）。以前直接讀 `user_data.updated_at`，
+ * 家長只改孩子資料、下一張訂單、或手動改這張表，都會被當成剛篩查。舊成績沒有 `completedAt` 時回 null，
+ * 呼叫端退回 `updated_at`。
+ */
+function lastScreenedAt(scores: DimensionScore[]): string | null {
+  let latest = NaN;
+  for (const s of scores) {
+    if (s?.tierId !== 'T1') continue;
+    const t = Date.parse(String(s.completedAt ?? ''));
+    if (!Number.isNaN(t) && !(t <= latest)) latest = t;
+  }
+  return Number.isNaN(latest) ? null : new Date(latest).toISOString();
+}
+
 function rowToListItem(row: any): ParentListItem {
   const scores = parseJson<DimensionScore[]>(row.completed_scores, []);
   const child = parseJson<any>(row.child, null);
@@ -246,7 +268,7 @@ function rowToListItem(row: any): ParentListItem {
     childGender: child?.gender ?? null,
     flaggedDimensions: flaggedFrom(scores),
     screeningTotal: screeningTotal(scores),
-    screenedAt: toIso(row.screened_at),
+    screenedAt: lastScreenedAt(scores) ?? toIso(row.screened_at),
     registeredAt: toIso(row.created_at),
     hasBooking: Number(row.booking_count) > 0,
     lastInvitedAt: toIso(row.last_invited_at),
@@ -303,6 +325,81 @@ function rowToAdminUser(row: any): AdminUserRecord {
 // 家長資料 —— 每一句都必須帶公司條件
 // ══════════════════════════════════════════════════════════════
 
+// ── 成人 ADHD（`APP_MODE=adhd`，設計第 2.3 節）：一筆評估一行。`adhd_assessments` 沒有 company_id，
+// 一律 JOIN `users u` 帶公司條件。找不到與不在視野裡是同一個 null（同 `getParentDetail`）。
+
+const ADHD_LIST_COLUMNS = `a.id, a.user_id, a.subject_name, a.conclusion_status, a.conclusion_title, a.created_at, a.updated_at,
+            u.phone, c.name AS company_name`;
+
+function adhdRowOf(row: any): AdhdAdminListItem {
+  return {
+    id: Number(row.id),
+    userId: Number(row.user_id),
+    subjectName: String(row.subject_name),
+    phone: row.phone ?? null,
+    companyName: row.company_name ?? null,
+    conclusionStatus: String(row.conclusion_status),
+    conclusionTitle: String(row.conclusion_title),
+    createdAt: toIso(row.created_at),
+    updatedAt: toIso(row.updated_at),
+  };
+}
+
+export async function listAdhdAssessmentsPage(condition: CompanyCondition, page: number): Promise<AdhdAdminPage> {
+  const p = requirePool();
+  const scope = companyWhereSql(condition);
+  const [countRows] = await p.execute(
+    `SELECT COUNT(*) AS n FROM adhd_assessments a JOIN users u ON u.id = a.user_id WHERE ${scope.sql}`,
+    scope.params
+  );
+  const total = Number((countRows as any[])[0]?.n ?? 0);
+  const last = Math.max(1, Math.ceil(total / ADHD_PAGE_SIZE));
+  const at = Math.min(Math.max(1, Math.floor(page) || 1), last);
+  // LIMIT／OFFSET 是算出來的整數，不是請求裡的字。
+  const [rows] = await p.execute(
+    `SELECT ${ADHD_LIST_COLUMNS}
+       FROM adhd_assessments a
+       JOIN users u ON u.id = a.user_id
+       LEFT JOIN companies c ON c.id = u.company_id
+      WHERE ${scope.sql}
+      ORDER BY a.created_at DESC, a.id DESC
+      LIMIT ${ADHD_PAGE_SIZE} OFFSET ${(at - 1) * ADHD_PAGE_SIZE}`,
+    scope.params
+  );
+  return { rows: (rows as any[]).map(adhdRowOf), total, page: at, pageSize: ADHD_PAGE_SIZE };
+}
+
+/** 導出用：連 payload 一起，最多 `ADHD_EXPORT_MAX` 筆（新到舊）。 */
+export const ADHD_EXPORT_MAX = 5000;
+export async function listAdhdAssessmentsForExport(
+  condition: CompanyCondition
+): Promise<Array<AdhdAdminListItem & { payload: unknown }>> {
+  const p = requirePool();
+  const scope = companyWhereSql(condition);
+  const [rows] = await p.execute(
+    `SELECT ${ADHD_LIST_COLUMNS}, a.payload
+       FROM adhd_assessments a
+       JOIN users u ON u.id = a.user_id
+       LEFT JOIN companies c ON c.id = u.company_id
+      WHERE ${scope.sql}
+      ORDER BY a.created_at DESC, a.id DESC
+      LIMIT ${ADHD_EXPORT_MAX}`,
+    scope.params
+  );
+  return (rows as any[]).map(r => ({ ...adhdRowOf(r), payload: parseJson<unknown>(r.payload, null) }));
+}
+
+export async function getAdhdAssessmentPayload(condition: CompanyCondition, id: number): Promise<unknown | null> {
+  const p = requirePool();
+  const scope = companyWhereSql(condition);
+  const [rows] = await p.execute(
+    `SELECT a.payload FROM adhd_assessments a JOIN users u ON u.id = a.user_id WHERE a.id = ? AND ${scope.sql}`,
+    [id, ...scope.params]
+  );
+  const row = (rows as any[])[0];
+  return row ? parseJson<unknown>(row.payload, null) : null;
+}
+
 export async function listParents(
   condition: CompanyCondition,
   options: ParentListOptions
@@ -335,7 +432,10 @@ export async function listParents(
       LIMIT 500`,
     scope.params
   );
-  return (rows as any[]).map(rowToListItem);
+  // SQL 照 `updated_at` 先排（取前 500 位）；畫面上的「最近筛查」是成績的時間，照它再排一次，兩邊才一致。
+  const key = (x: ParentListItem) => x.screenedAt ?? x.registeredAt ?? '';
+  const sign = options.sort === 'oldest' ? 1 : -1;
+  return (rows as any[]).map(rowToListItem).sort((a, b) => (key(a) < key(b) ? -sign : key(a) > key(b) ? sign : 0));
 }
 
 /**
@@ -522,7 +622,7 @@ export interface AdminExportEntry {
   /** `all`：兌換碼對帳匯出（#113），跨所有推薦人、只有全域管理員。 */
   condition: CompanyCondition | { kind: 'all' };
   /** `parent_summary` 是導出 .xlsx；`parent_summary_view` 是看了畫面上的彙總（一樣是整批電話）；`redeem_codes` 是兌換碼對帳（#113）。 */
-  kind: 'parent_summary' | 'parent_summary_view' | 'redeem_codes';
+  kind: 'parent_summary' | 'parent_summary_view' | 'redeem_codes' | 'revenue_split' | 'adhd_assessments';
   rowCount: number;
   filters: string;
   requestIp: string | null;
@@ -1362,6 +1462,150 @@ export async function voidRedeemCode(id: number): Promise<number> {
   return (result as ResultSetHeader).affectedRows;
 }
 
+// ── T2 優惠券（客戶 11/03，開關 `T2_COUPON`，`src/t2/coupon.ts`）──
+// `coupon_batches`、`coupon_codes` 是森心康發的折扣碼，不是家長資料：只有全域管理員（requireGlobal）。
+// 同兌換碼，**不 JOIN users**：用過的碼只帶家長編號與時間。列在 `test/adminScope.structure.test.ts` 的 `GLOBAL_TABLES`。
+
+export interface CouponBatchRecord {
+  id: number;
+  note: string | null;
+  discount: CouponDiscount;
+  quantity: number;
+  expiresOn: string | null;
+  createdAt: string | null;
+  unused: number;
+  used: number;
+  void: number;
+}
+
+export interface CouponCodeRecord {
+  id: number;
+  batchId: number;
+  code: string;
+  status: 'unused' | 'used' | 'void';
+  usedBy: number | null;
+  usedAt: string | null;
+}
+
+const couponStatusOf = (raw: unknown): CouponCodeRecord['status'] => (raw === 'used' ? 'used' : raw === 'void' ? 'void' : 'unused');
+
+/** 全部批次（新的在前），附各狀態張數。 */
+export async function listCouponBatches(): Promise<CouponBatchRecord[]> {
+  const p = requirePool();
+  const [rows] = await p.execute(
+    `SELECT b.id, b.note, b.discount_kind, b.discount_value, b.quantity,
+            DATE_FORMAT(b.expires_on, '%Y-%m-%d') AS expires_on, b.created_at,
+            SUM(c.status = 'unused') AS n_unused, SUM(c.status = 'used') AS n_used, SUM(c.status = 'void') AS n_void
+       FROM coupon_batches b LEFT JOIN coupon_codes c ON c.batch_id = b.id
+      GROUP BY b.id
+      ORDER BY b.id DESC`
+  );
+  return (rows as any[]).map(r => ({
+    id: Number(r.id),
+    note: r.note ?? null,
+    discount: { kind: r.discount_kind === 'amount' ? 'amount' : 'percent', value: Number(r.discount_value) },
+    quantity: Number(r.quantity),
+    expiresOn: r.expires_on ?? null,
+    createdAt: toIso(r.created_at),
+    unused: Number(r.n_unused ?? 0),
+    used: Number(r.n_used ?? 0),
+    void: Number(r.n_void ?? 0),
+  }));
+}
+
+/** 一批的每一張（依產生順序）。 */
+export async function listCouponCodes(batchId: number): Promise<CouponCodeRecord[]> {
+  const p = requirePool();
+  const [rows] = await p.execute(
+    `SELECT c.id, c.batch_id, c.code, c.status, c.used_by, c.used_at
+       FROM coupon_codes c
+      WHERE c.batch_id = ?
+      ORDER BY c.id ASC`,
+    [batchId]
+  );
+  return (rows as any[]).map(r => ({
+    id: Number(r.id),
+    batchId: Number(r.batch_id),
+    code: r.code,
+    status: couponStatusOf(r.status),
+    usedBy: r.used_by === null || r.used_by === undefined ? null : Number(r.used_by),
+    usedAt: toIso(r.used_at),
+  }));
+}
+
+/** 產一批。同兌換碼：整批在同一個交易裡，撞到既有的碼換一組再試（最多 5 次）。回新批次的編號。 */
+export async function createCouponBatch(input: {
+  note: string | null;
+  discount: CouponDiscount;
+  quantity: number;
+  expiresOn: string | null;
+  createdBy: number;
+  generate: () => string;
+}): Promise<number> {
+  const p = requirePool();
+  const conn = await p.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [batch] = await conn.execute(
+      'INSERT INTO coupon_batches (note, discount_kind, discount_value, quantity, expires_on, created_by) VALUES (?, ?, ?, ?, ?, ?)',
+      [input.note, input.discount.kind, input.discount.value, input.quantity, input.expiresOn, input.createdBy]
+    );
+    const batchId = (batch as ResultSetHeader).insertId;
+    for (let i = 0; i < input.quantity; i++) {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await conn.execute('INSERT INTO coupon_codes (batch_id, code) VALUES (?, ?)', [batchId, input.generate()]);
+          break;
+        } catch (err: any) {
+          if (err?.code !== 'ER_DUP_ENTRY' || attempt >= 5) throw err;
+        }
+      }
+    }
+    await conn.commit();
+    return batchId;
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+/** 改一批的折法、到期日、備註（帶了才改）。之後開的訂單照新的收；已經開好的訂單金額不變。回影響的列數。 */
+export async function updateCouponBatch(
+  id: number,
+  patch: { discount?: CouponDiscount; expiresOn?: string | null; note?: string | null }
+): Promise<number> {
+  const sets: string[] = [];
+  const args: (string | number | null)[] = [];
+  if (patch.discount) {
+    sets.push('discount_kind = ?', 'discount_value = ?');
+    args.push(patch.discount.kind, patch.discount.value);
+  }
+  if (patch.expiresOn !== undefined) {
+    sets.push('expires_on = ?');
+    args.push(patch.expiresOn);
+  }
+  if (patch.note !== undefined) {
+    sets.push('note = ?');
+    args.push(patch.note);
+  }
+  if (sets.length === 0) return 0;
+  const p = requirePool();
+  const [result] = await p.execute(`UPDATE coupon_batches SET ${sets.join(', ')} WHERE id = ?`, [...args, id]);
+  return (result as ResultSetHeader).affectedRows;
+}
+
+/** 作廢一張**還沒用**的。回影響的列數。 */
+export async function voidCouponCode(id: number): Promise<number> {
+  const p = requirePool();
+  const [result] = await p.execute(
+    "UPDATE coupon_codes SET status = 'void', voided_at = NOW() WHERE id = ? AND status = 'unused'",
+    [id]
+  );
+  return (result as ResultSetHeader).affectedRows;
+}
+
 // ── 推薦人代填（客戶 10/22，#112）──
 //
 // 這兩支**刻意不帶** `${scope.sql}`，列在 `test/adminScope.structure.test.ts` 的 `CROSS_SCOPE_ALLOWLIST`：
@@ -1378,14 +1622,18 @@ export type ProxyLookup =
 /** 代填之前用手機號找家長（推薦人的合作公司、沒有就未歸屬）。 */
 export async function proxyLookup(referrer: { id: number; companyId: number | null }, phone: string): Promise<ProxyLookup> {
   const p = requirePool();
+  // 先找「已經綁在這位推薦人名下」的那一個帳號（不看公司）：家長可能是從某家合作公司的連結註冊、再用掉這位推薦人的兌換碼，
+  // 帳號的公司與推薦人的不同；同一支手機號在別處另有一個帳號時，只照（推薦人的公司，手機號）找會找到另一位家長（2026-11-20 正式站）。
+  // 找不到才照登入的鍵（推薦人的公司，手機號）。
   const [rows] = await p.execute(
     `SELECT u.id, rb.referrer_id, ud.child
        FROM users u
        LEFT JOIN referrer_bindings rb ON rb.user_id = u.id
        LEFT JOIN user_data ud ON ud.user_id = u.id
-      WHERE u.phone = ? AND u.company_id <=> ?
+      WHERE u.phone = ? AND (rb.referrer_id <=> ? OR u.company_id <=> ?)
+      ORDER BY (rb.referrer_id <=> ?) DESC, u.id ASC
       LIMIT 1`,
-    [phone, referrer.companyId]
+    [phone, referrer.id, referrer.companyId, referrer.id]
   );
   const row = (rows as any[])[0];
   if (!row) return { status: 'new' };
@@ -1423,8 +1671,13 @@ export async function proxyFill(
   const conn = await p.getConnection();
   try {
     await conn.beginTransaction();
-    // 1. 找或建家長（與登入同一個鍵）
-    const [found] = await conn.execute('SELECT id FROM users u WHERE u.phone = ? AND u.company_id <=> ? LIMIT 1 FOR UPDATE', [input.phone, referrer.companyId]);
+    // 1. 找或建家長：已經綁在這位推薦人名下的那一個帳號優先（同 `proxyLookup`），否則照登入的鍵（推薦人的公司，手機號），都沒有才建
+    const [found] = await conn.execute(
+      `SELECT u.id FROM users u LEFT JOIN referrer_bindings rb ON rb.user_id = u.id
+        WHERE u.phone = ? AND (rb.referrer_id <=> ? OR u.company_id <=> ?)
+        ORDER BY (rb.referrer_id <=> ?) DESC, u.id ASC LIMIT 1 FOR UPDATE`,
+      [input.phone, referrer.id, referrer.companyId, referrer.id]
+    );
     let userId: number;
     if ((found as any[])[0]) {
       userId = Number((found as any[])[0].id);
@@ -1485,7 +1738,7 @@ export async function proxyFill(
         [userId]
       );
       const passes = (passRows as any[]).map(r => ({ startsOn: String(r.starts_on), endsOn: String(r.ends_on), months: 1 as const, source: 'proxy' as const }));
-      const range = nextPassRange(passes, input.today, input.months as 1 | 3 | 6);
+      const range = nextPassRange(passes, input.today, input.months as 1 | 3 | 6 | 12);
       await conn.execute(
         "INSERT INTO training_passes (user_id, starts_on, ends_on, months, source, ref_id, unique_key) VALUES (?, ?, ?, ?, 'proxy', ?, ?)",
         [userId, range.startsOn, range.endsOn, input.months, consumedCodeId, `proxy:${consumedCodeId}`]
@@ -1544,5 +1797,87 @@ export async function listRedeemLedger(): Promise<RedeemLedgerRow[]> {
     usedByPhone: row.used_by_phone ?? null,
     usedAt: toIso(row.used_at),
     passEndsOn: row.pass_ends_on ?? null,
+  }));
+}
+
+// ── 清分（客戶 11/03，開關 `REVENUE_SPLIT`，ADR-0016，`src/revenueSplit/split.ts`）──
+// `revenue_split_rates` 是森心康的比例設定，不是家長資料；對帳讀 `payments`（跨所有家長、只帶家長編號，不 JOIN users），
+// 路由限全域管理員（requireGlobal），每次匯出記一筆 admin_exports。列在 `test/adminScope.structure.test.ts`。
+
+export interface SplitRateRecord {
+  scope: 'default' | 'company' | 'referrer';
+  refId: number;
+  platformBp: number | null;
+  companyBp: number | null;
+}
+
+export async function listSplitRates(): Promise<SplitRateRecord[]> {
+  const p = requirePool();
+  const [rows] = await p.execute('SELECT scope, ref_id, platform_bp, company_bp FROM revenue_split_rates ORDER BY scope, ref_id', []);
+  return (rows as any[]).map(r => ({
+    scope: r.scope === 'company' ? 'company' : r.scope === 'referrer' ? 'referrer' : 'default',
+    refId: Number(r.ref_id),
+    platformBp: r.platform_bp === null ? null : Number(r.platform_bp),
+    companyBp: r.company_bp === null ? null : Number(r.company_bp),
+  }));
+}
+
+/** 寫一組比例；兩個都是 `null` 就刪掉那一列（沿用上一層）。不留修改紀錄（規格）。 */
+export async function setSplitRate(input: SplitRateRecord): Promise<void> {
+  const p = requirePool();
+  if (input.platformBp === null && input.companyBp === null) {
+    await p.execute('DELETE FROM revenue_split_rates WHERE scope = ? AND ref_id = ?', [input.scope, input.refId]);
+    return;
+  }
+  await p.execute(
+    // 一組（scope, ref_id）一列，整列換掉：兩個比例都是這一次送來的（沒送的那一個就是 NULL＝沿用上一層）。
+    'REPLACE INTO revenue_split_rates (scope, ref_id, platform_bp, company_bp) VALUES (?, ?, ?, ?)',
+    [input.scope, input.refId, input.platformBp, input.companyBp]
+  );
+}
+
+export interface SplitOrderRow {
+  id: number;
+  userId: number;
+  outTradeNo: string;
+  transactionId: string | null;
+  scope: 't2' | 't3' | 'plan';
+  months: number | null;
+  amountFen: number;
+  status: 'success' | 'refunded';
+  paidAt: string | null;
+  /** 原樣（`parseSnapshot` 讀）；開關打開之前的訂單是 null。 */
+  snapshot: unknown;
+}
+
+/**
+ * 一段日期（頭尾都含，`YYYY-MM-DD`，資料庫時區）付款成功或已退款的訂單，依付款時間。
+ * 超過 `SPLIT_ORDERS_MAX` 筆丟 `code = SPLIT_TOO_MANY` 的錯誤 —— 不回截掉一半的清單（合計會少算）。
+ */
+export async function listSplitOrders(from: string, to: string): Promise<SplitOrderRow[]> {
+  const p = requirePool();
+  const [rows] = await p.execute(
+    `SELECT pay.id, pay.user_id, pay.out_trade_no, pay.transaction_id, pay.scope, pay.months, pay.amount_fen, pay.status,
+            pay.paid_at, pay.split_snapshot
+       FROM payments pay
+      WHERE pay.status IN ('success', 'refunded') AND pay.paid_at >= ? AND pay.paid_at < DATE_ADD(?, INTERVAL 1 DAY)
+      ORDER BY pay.paid_at ASC, pay.id ASC
+      LIMIT ${SPLIT_ORDERS_MAX + 1}`,
+    [from, to]
+  );
+  if ((rows as any[]).length > SPLIT_ORDERS_MAX) {
+    throw Object.assign(new Error(`more than ${SPLIT_ORDERS_MAX} orders in ${from}..${to}`), { code: SPLIT_TOO_MANY });
+  }
+  return (rows as any[]).map(r => ({
+    id: Number(r.id),
+    userId: Number(r.user_id),
+    outTradeNo: String(r.out_trade_no),
+    transactionId: r.transaction_id ?? null,
+    scope: r.scope === 't2' ? 't2' : r.scope === 'plan' ? 'plan' : 't3',
+    months: r.months === null || r.months === undefined ? null : Number(r.months),
+    amountFen: Number(r.amount_fen),
+    status: r.status === 'refunded' ? 'refunded' : 'success',
+    paidAt: toIso(r.paid_at),
+    snapshot: r.split_snapshot ?? null,
   }));
 }

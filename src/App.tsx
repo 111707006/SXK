@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useMemo, useRef, lazy } from 'react';
-import { Child, DimensionScore, MallOrder, AssessmentRecord } from './types';
+import { Child, DimensionScore, MallOrder, AssessmentRecord, AssessmentStatus } from './types';
 import { DIMENSIONS_DATA } from './data';
 import { PRODUCT } from './productConfig';
 import { STATUS_WORDING } from './utils/statusWording';
@@ -49,6 +49,7 @@ import SplashScreen from './home/SplashScreen';
 import CompanyBadge from './components/CompanyBadge';
 import TrainingPlanPage from './components/training/TrainingPlanPage';
 import RedeemCodeForm from './components/training/RedeemCodeForm';
+import { maybeSilentWechatOauth, startPayment } from './utils/wechatPayClient';
 import { TRAINING_PLAN_PAGE } from './t2/trainingPlanCopy';
 import { isInT1Range } from './t1Data';
 import LedoReportLibrary from './components/ledo/LedoReportLibrary';
@@ -65,6 +66,8 @@ import { DEFAULT_UNLOCK_PRICE_FEN } from './utils/price';
 import { BeianFooter } from './components/BeianFooter';
 import { BrandMark } from './components/BrandMark';
 import LedoTabBar, { type NavItem } from './components/ledo/LedoTabBar';
+import { DESKTOP_CHILD_BUTTON, DESKTOP_CHILD_MENU, DESKTOP_FRAME, DesktopContext, DesktopTopBar, type DesktopNextStep } from './desktop/DesktopShell';
+import { DesktopLayoutScope, useDesktopWide } from './desktop/useDesktopLayout';
 import { WORDING_1022 } from './wording1022';
 import { HOME_COPY, openHomeCard, viewAfterLogin, readHomeV2Hint, writeHomeV2Hint, type HomeTarget } from './home/homeNav';
 // 條款內文的唯一來源。登入頁（AuthScreen）渲染的是同一份 —— 見該檔說明。
@@ -80,6 +83,8 @@ import { TRAINING_NAME, TRAINING_PAGE } from './t2/trainingCopy';
 import { latestT1ReportFor } from './utils/reportResume';
 import { readHandoffLink } from './handoff/fragment';
 import { HANDOFF_INVITE, HANDOFF_LANDING } from './handoff/handoffCopy';
+import { clearT1Draft } from './utils/t1Draft';
+import { applyT2Verdicts, t2VerdictsFrom } from './t2/t2Verdicts';
 
 /** App 的主畫面（`currentView`）。返回鍵的歷史記的就是這幾個名字（`useViewHistory`）。 */
 const APP_VIEWS = ['home', 'offline_service', 'dashboard', 't1_screening', 'assessment', 'report', 'mall', 'language_special', 'specialized_report', 'paywall', 't2_assessment', 't2_report', 'training', 'training_plan'] as const;
@@ -105,6 +110,8 @@ export default function App() {
    * 是那一次篩查的事實記錄，永不重算。
    */
   const child = useMemo(() => refreshChildAge(childProfile, today), [childProfile, today]);
+  // 電腦版側欄（`VITE_DESKTOP_LAYOUT`，≥ 1024px）：只在有孩子檔案（登入後的工作台）時換外框；登入前照舊。
+  const desktopWide = useDesktopWide();
 
   // Navigation: 'dashboard' | 't1_screening' | 'assessment' | 'report' | 'mall' | 'language_special' | 'specialized_report' | 'paywall' | 't2_assessment' | 't2_report'
   /**
@@ -125,6 +132,16 @@ export default function App() {
   const [currentView, setCurrentView] = useState<AppView>(() => (homeV2 ? 'home' : 'dashboard'));
   // 1022（issue #86）：換主畫面推一格歷史，返回鍵（含微信左上角）回上一個主畫面。
   useViewHistory(currentView, setCurrentView, isAppView, PRODUCT.features.ui1022);
+  /**
+   * 換頁回到頂端：以前沿用上一頁的捲動位置，建完檔到首頁時「早上好」被固定頁首蓋住、T1 題卡的返回鈕被蓋掉一半
+   * （2026-11-10 實際走一遍清單第 13 條）。layout effect 跑在子元件的 effect／計時器之前，
+   * 報告頁「捲到 T2 卡」（`focusT2`，setTimeout）之類的捲動照樣在它之後生效。
+   */
+  const firstViewRef = useRef(true);
+  React.useLayoutEffect(() => {
+    if (firstViewRef.current) { firstViewRef.current = false; return; }
+    window.scrollTo(0, 0);
+  }, [currentView]);
   // T2 報告頁（票 #61）是從作答清單的「生成报告」還是「查看上次的报告」進來的：前者一進去就打 POST。
   const [t2ReportGenerate, setT2ReportGenerate] = useState(false);
   
@@ -174,6 +191,8 @@ export default function App() {
    * 家長在下次開啟時被登出，而它只是一個鍵名。
    */
   const [userIdentity, setUserIdentity] = useState<string | null>(() => localStorage.getItem('senxinkang_user_email'));
+  // 電腦版外框只給登入後、有孩子檔案的家長：通行證過期（`sessionNotice`）時孩子檔案可能還在，那時畫的是登入頁，不該套外框。
+  const desktopLayout = desktopWide && Boolean(child) && Boolean(userIdentity);
   const [authToken, setAuthToken] = useState<string | null>(() => localStorage.getItem('senxinkang_token'));
 
   // ── 付費解鎖狀態 ──
@@ -266,6 +285,7 @@ export default function App() {
     setCompletedScores([]);
     setOrders([]);
     setReportHistory([]);
+    syncBase.current = { revision: null, reportIds: [] };
     setUserIdentity(null);
     setAuthToken(null);
 
@@ -276,6 +296,7 @@ export default function App() {
     localStorage.removeItem('senxinkang_user_email');
     localStorage.removeItem('senxinkang_token');
     localStorage.removeItem('senxinkang_device_id');
+    clearT1Draft();
   };
 
   /**
@@ -306,6 +327,15 @@ export default function App() {
     return () => setUnauthorizedHandler(null);
   }, []);
 
+  /**
+   * 上次從伺服器讀到（或存成功）的版本，與那時有的報告 id（`src/utils/syncMerge.ts`）：存檔時帶回去，
+   * 伺服器發現這個分頁不是最新的就合併、不整份蓋掉，並把合好的那一份回來。
+   */
+  const syncBase = useRef<{ revision: number | null; reportIds: string[] }>({ revision: null, reportIds: [] });
+  const rememberSyncBase = (revision: unknown, history: AssessmentRecord[]) => {
+    syncBase.current = { revision: typeof revision === 'number' ? revision : null, reportIds: history.map(r => r.id) };
+  };
+
   // Helper to sync state to cloud
   const syncToCloud = async (
     currentChild: Child | null,
@@ -325,7 +355,8 @@ export default function App() {
           child: currentChild,
           completedScores: currentScores,
           orders: currentOrders,
-          reportHistory: currentHistory
+          reportHistory: currentHistory,
+          ...(syncBase.current.revision !== null ? { baseRevision: syncBase.current.revision, baseReportIds: syncBase.current.reportIds } : {}),
         })
       });
       // 401 的處置已經在 `authFetch` 裡發生（登出並回登入頁）。這裡只是不要
@@ -341,6 +372,20 @@ export default function App() {
       const data = await resp.json();
       if (data.success) {
         setSyncError(null);
+        // 伺服器合併過（這個分頁不是最新的）：照合好的那一份換掉畫面與本機的。
+        const m = data.merged;
+        const history: AssessmentRecord[] = m && Array.isArray(m.reportHistory) ? m.reportHistory : currentHistory;
+        if (m) {
+          setChildProfile(m.child ?? null);
+          setCompletedScores(m.completedScores || []);
+          setOrders(m.orders || []);
+          setReportHistory(history);
+          if (m.child) localStorage.setItem('senxinkang_child', JSON.stringify(m.child));
+          localStorage.setItem('senxinkang_scores', JSON.stringify(m.completedScores || []));
+          localStorage.setItem('senxinkang_orders', JSON.stringify(m.orders || []));
+          localStorage.setItem('senxinkang_history', JSON.stringify(history));
+        }
+        if (typeof data.revision === 'number') rememberSyncBase(data.revision, history);
       }
     } catch (err: any) {
       console.warn('Sync Error:', err.message);
@@ -396,13 +441,16 @@ export default function App() {
       setHomeLoginOpen(true);
       return;
     }
-    // 1022（簡報 11/03 第 8 頁「点进去还是 T1 重新评估，没有 T2 了」）：做完 T1 的家長點 T1 卡，
-    // 帶到即時報告上的「T2 深度评估」那張卡；還沒做的照舊到評估面板開始 T1。
-    if (PRODUCT.features.ui1022 && step.view === 'dashboard' && completedScores.some(s => s.tierId === 'T1')) {
-      goToT2Entrance();
+    // 1022 首頁的 T2 卡（簡報 11/03 第 13 頁，使用者 2026-11-06）：做過 T1 → 即時報告上的 T2 購買區；
+    // 還沒做 → 先到評估面板做 T1。T1 卡照舊到評估面板（做過的在那裡重新評估）。
+    if (step.view === 't2') {
+      if (completedScores.some(s => s.tierId === 'T1')) goToT2Entrance();
+      else { setCurrentView('dashboard'); setSelectedDimensionId(null); }
       return;
     }
     // 訓練計劃（`TRAINING_PLAN`，#110）：沒有有效使用權的家長點「线上家庭个性化训练」先到方案頁。
+    // 1022（簡報 11/03 第 13 頁，使用者 2026-11-06）：首頁那張卡一律先到方案頁（一／三／六個月＋VIP 兌換）；已開通的在方案頁上直接進去。
+    // 已開通的直接進訓練頁（2026-11-17：卡上已經寫「已开通，开始线上家庭训练」，不再繞方案頁）；沒開通的照舊先到方案頁。
     setCurrentView(step.view === 'training' && trainingPass !== null && !trainingPass.active ? 'training_plan' : step.view);
     setSelectedDimensionId(null);
   };
@@ -493,6 +541,7 @@ export default function App() {
             setCompletedScores(loadData.completedScores || []);
             setOrders(loadData.orders || []);
             setReportHistory(loadData.reportHistory || []);
+            rememberSyncBase(loadData.revision, loadData.reportHistory || []);
 
             if (loadData.child) {
               localStorage.setItem('senxinkang_child', JSON.stringify(loadData.child));
@@ -586,6 +635,39 @@ export default function App() {
   }, [userIdentity, authToken, unlocksNonce]);
 
   /**
+   * 做過 T2 的方面，評估面板與首頁概況改照 T2 的判定（`src/t2/t2Verdicts.ts`，2026-11-10 實際走一遍清單第 5 條）。
+   * 回到首頁或面板時重讀一次：剛生成完 T2 報告回來就是新的。讀不到（沒報告 404、沒解鎖 403、斷線）就照 T1。
+   */
+  const [t2Verdicts, setT2Verdicts] = useState<Record<string, AssessmentStatus>>({});
+  const onPanelOrHome = currentView === 'home' || currentView === 'dashboard';
+  useEffect(() => {
+    if (!authToken) { setT2Verdicts({}); return; }
+    if (!PRODUCT.features.ui1022 || !PRODUCT.features.tier2And3 || !onPanelOrHome) return;
+    let cancelled = false;
+    authFetch('/api/t2/findings/latest')
+      .then(async resp => {
+        const data = resp.ok ? await resp.json() : null;
+        if (!cancelled) setT2Verdicts(t2VerdictsFrom(data?.findings));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [authToken, onPanelOrHome]);
+  const panelScores = useMemo(() => applyT2Verdicts(completedScores, t2Verdicts), [completedScores, t2Verdicts]);
+
+  /**
+   * 在微信裡付款（JSAPI，2026-11-08）要家長的 openid：權益讀到了、不是免費期、在微信裡、伺服器開了 JSAPI、
+   * 還沒授權過 → 先靜默走一次服務號授權（snsapi_base，看不到同意畫面），之後按付款不必再跳一次。
+   * 一個分頁只試一次；伺服器沒開 JSAPI 時 status 回 enabled:false，什麼都不做。
+   * 只在首頁／總覽這兩個落地畫面走：整頁導去微信再回來，記憶體裡的畫面狀態（作答到一半、預約表）會不見；
+   * 家長已經在別的畫面就不打斷，等按付款時伺服器要了再走（OPENID_REQUIRED）。
+   */
+  const onLandingView = currentView === 'home' || currentView === 'dashboard';
+  useEffect(() => {
+    if (!PRODUCT.features.paywall || !userIdentity || t2Unlocked === null || t2FreePeriod || !onLandingView) return;
+    void maybeSilentWechatOauth();
+  }, [userIdentity, t2Unlocked, t2FreePeriod, onLandingView]);
+
+  /**
    * 進入某維度的深度評估，未解鎖則先過付費牆。
    *
    * 檢查的是**整份 T2 的權益**，不是這一個維度 —— 家長買的是一份，
@@ -665,6 +747,8 @@ export default function App() {
     setCompletedScores(cloudScores);
     setOrders(cloudOrders);
     setReportHistory(cloudHistory);
+    // 登入回來的資料沒帶版本：第一次存檔照舊整份存，存完伺服器回版本，之後才比。
+    rememberSyncBase(null, cloudHistory);
 
     // Save locally
     if (cloudChild) {
@@ -704,7 +788,12 @@ export default function App() {
   };
 
   const handleClearProfile = () => {
-    if (confirm(`确认清除当前受评少儿档案并重启评测？已保存的成绩和物流状态将会复位，深度评估与${TRAINING_NAME}也会从头开始！`)) {
+    // 專案 B 沒有 T2 與訓練（2026-11-19 B 開 1022 時補上）：只說評估結果會清空。
+    if (confirm(!PRODUCT.features.tier2And3
+      ? '确定要清除孩子的档案并重新开始吗？已保存的评估结果会清空。'
+      : PRODUCT.features.ui1022
+      ? `确定要清除孩子的档案并重新开始吗？已保存的评估结果会清空，T2 深度评估与${TRAINING_NAME}也会从头开始。`
+      : `确认清除当前受评少儿档案并重启评测？已保存的成绩和物流状态将会复位，深度评估与${TRAINING_NAME}也会从头开始！`)) {
       setChildProfile(null);
       setCompletedScores([]);
       setOrders([]);
@@ -719,7 +808,7 @@ export default function App() {
   };
 
   const handleLogout = () => {
-    if (confirm('确认登出当前账户并返回登录首页吗？您的数据安全保存在云端。')) {
+    if (confirm(PRODUCT.features.ui1022 ? '确定要退出登录吗？您的资料已保存在云端，下次登录就能看到。' : '确认登出当前账户并返回登录首页吗？您的数据安全保存在云端。')) {
       clearLocalSession();
       setSyncError(null);
       // 自己按的登出不需要那條橫幅 —— 他知道剛剛發生了什麼。
@@ -1040,7 +1129,9 @@ export default function App() {
     ...(PRODUCT.features.tier2And3
       ? [{
           key: 'training', id: 'nav-training-btn', label: TRAINING_PAGE.navLabel, short: TRAINING_PAGE.navLabel, icon: CalendarCheck,
-          active: currentView === 'training', disabled: completedScores.length === 0,
+          // 沒做 T1 也可能有居家訓練：治療師代填過（#112，家長不必作答）或已有使用權（兌換碼／方案）。
+          // 只看 T1 會讓代填的家長導覽列這一格永遠是灰的，只剩首頁那顆按鈕進得去（2026-11-20 正式站）。
+          active: currentView === 'training', disabled: completedScores.length === 0 && !proxyFilled && trainingPass?.active !== true,
           onClick: () => { setCurrentView('training'); setSelectedDimensionId(null); },
         }]
       : []),
@@ -1118,13 +1209,222 @@ export default function App() {
                       </div>
   ) : null;
 
+  /**
+   * 電腦版情境欄的「下一步」（版型 C）：只看這位家長現有的資料、字用家長端已經在用的那幾句。
+   * 還沒做 T1 → 做 T1；T1 有需要支持的方面（而且有 T2）→ 深度評估；全部穩定 → 不畫。
+   */
+  const desktopT1 = panelScores.filter(s => s.tierId === 'T1');
+  const desktopFlagged = desktopT1.filter(s => s.status !== 'normal').map(s => s.dimensionName);
+  const desktopNextStep: DesktopNextStep | null = !PRODUCT.features.ui1022
+    ? null
+    : desktopT1.length === 0
+      ? { title: WORDING_1022.t1Name, action: WORDING_1022.buttons.startAssess, onClick: startT1Screening }
+      : desktopFlagged.length > 0 && PRODUCT.features.tier2And3
+        ? { title: PRODUCT.nextStep.actionLabelHigh, detail: desktopFlagged.join('、'), action: WORDING_1022.buttons.deepAssess, onClick: goToT2Entrance }
+        : null;
+
+  /**
+   * 孩子按鈕與它打開的個人中心面板。手機與平板掛在頁首；電腦版（`VITE_DESKTOP_LAYOUT`）掛在電腦版頂欄的右邊。
+   * 內容同一份，只有按鈕與面板的位置不同（`inSidebar` 為 false 時 class 一字不差）。
+   */
+  const customerMenu = (inSidebar: boolean, child: Child) => (
+  <div className="relative">
+    <button
+      id="customer-dropdown-btn"
+      onClick={() => setIsCustomerDropdownOpen(!isCustomerDropdownOpen)}
+      className={inSidebar ? DESKTOP_CHILD_BUTTON : "flex items-center gap-1.5 px-3.5 py-2 bg-brand-sage/20 hover:bg-brand-sage/35 border border-brand-stone/60 rounded-xl text-xs font-extrabold text-brand-forest transition shadow-sm cursor-pointer select-none"}
+    >
+      <User size={12} className="shrink-0 text-brand-moss" />
+      <span className={inSidebar ? "min-w-0 flex-1 truncate text-left" : "truncate max-w-[90px]"}>{child.name} ({formatAge(child.ageMonth)})</span>
+      <ChevronDown size={11} className={`text-brand-moss transition-transform duration-200 ${isCustomerDropdownOpen ? 'rotate-180' : ''}`} />
+    </button>
+
+    {isCustomerDropdownOpen && (
+      <>
+        {/* Dark/Translucent background overlay to detect clicks outside */}
+        <div className="fixed inset-0 z-40 bg-black/10 backdrop-blur-[1px]" onClick={() => setIsCustomerDropdownOpen(false)} />
+        {/* 1022（簡報 11/03 第 7 頁）：手機上頁首分頁在上、孩子按鈕靠左，面板改對齊左邊、寬度不超過螢幕（原本對齊右邊會跑出畫面左側）。 */}
+        <div className={`${inSidebar ? DESKTOP_CHILD_MENU : `${PRODUCT.features.ui1022 ? 'absolute left-0 lg:left-auto lg:right-0 w-[min(22rem,calc(100vw-2rem))]' : 'absolute right-0 w-88'} mt-3`} bg-white rounded-2xl shadow-xl border border-brand-stone/50 z-50 p-4.5 space-y-4 text-xs divide-y divide-brand-stone/40 animate-fade-in text-left max-h-[85vh] overflow-y-auto`}>
+          
+          {/* 1. Customer Basic Profile */}
+          <div className="pb-3.5 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-brand-forest flex items-center gap-1.5">
+                <UserCheck size={14} className="text-brand-moss" />
+                {PRODUCT.features.ui1022 ? '孩子档案' : '客户服务中心'}
+              </h3>
+              <span className="text-xs px-2 py-0.5 bg-brand-sage/20 rounded-md text-brand-forest font-bold">
+                {PRODUCT.features.ui1022 ? '成长档案' : '儿童健康档案'}
+              </span>
+            </div>
+            
+            <div className="bg-brand-beige/25 rounded-xl p-3 border border-brand-stone/40 flex items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="font-bold text-brand-forest text-sm flex items-center gap-1.5">
+                  <span>{child.name}</span>
+                  <span className="text-xs px-1.5 py-0.5 rounded-full font-black tracking-wider bg-white text-brand-clay border border-brand-stone/30">
+                    {child.gender === 'boy' ? '男童 👦' : '女童 👧'}
+                  </span>
+                </div>
+                <div className="text-xs text-brand-charcoal/80 space-x-2">
+                  <span>年龄: {formatAge(child.ageMonth)}</span>
+                  <span>•</span>
+                  <span>月龄: {child.ageMonth} 个月</span>
+                </div>
+              </div>
+              
+              <button
+                onClick={() => {
+                  setIsEditingProfile(true);
+                  setIsCustomerDropdownOpen(false);
+                }}
+                className="px-2.5 py-1 bg-white hover:bg-brand-sage/20 border border-brand-stone/40 text-brand-forest rounded-lg text-xs font-bold flex items-center gap-1 transition shadow-sm cursor-pointer"
+                title="修改受评少儿成长档案"
+              >
+                <User size={10} className="text-brand-moss" />
+                修改档案
+              </button>
+            </div>
+
+            {/* Screening progress */}
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs text-brand-charcoal/80 font-semibold">
+                <span>{PRODUCT.features.ui1022 ? `T1 评估进度（${completedScores.length}/9 个方面）` : `脑功能评估进度 (${completedScores.length}/9 维度)`}</span>
+                <span>{Math.round((completedScores.length / 9) * 100)}%</span>
+              </div>
+              <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                <div 
+                  className="bg-brand-moss h-full rounded-full transition-all duration-300" 
+                  style={{ width: `${(completedScores.length / 9) * 100}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {!PRODUCT.features.ui1022 && mallOrdersSection}
+
+          {/*
+            兌換碼（使用者 2026-11-03：「加入口」）：免費期間家長登入就進得了居家訓練、不會被帶到訓練計劃頁，
+            那裡角落的兌換碼就找不到了。伺服器開著訓練計劃（`trainingPass` 不是 null）才出現；兌換成功照樣綁推薦人、記一段使用權。
+          */}
+          {trainingPass !== null && (
+            <div id="profile-redeem-section" className="pt-3.5 space-y-2.5">
+              <h4 className="font-extrabold text-brand-forest flex items-center gap-1.5">
+                <Gift size={13} className="text-brand-moss" />
+                {TRAINING_PLAN_PAGE.redeemEntry}
+              </h4>
+              {profileRedeemedTo ? (
+                <p id="profile-redeem-done" className="text-xs font-bold text-brand-forest">{TRAINING_PLAN_PAGE.activated(profileRedeemedTo)}</p>
+              ) : profileRedeemOpen ? (
+                <RedeemCodeForm
+                  idPrefix="profile-redeem"
+                  loggedIn={Boolean(userIdentity)}
+                  onActivated={endsOn => {
+                    setProfileRedeemedTo(endsOn);
+                    setUnlocksNonce(n => n + 1);
+                  }}
+                />
+              ) : (
+                <button
+                  type="button"
+                  id="profile-redeem-open"
+                  onClick={() => setProfileRedeemOpen(true)}
+                  className="w-full px-3 py-2 bg-white hover:bg-brand-sage/20 border border-brand-stone/40 text-brand-forest rounded-lg text-xs font-bold transition cursor-pointer text-left"
+                >
+                  {TRAINING_PLAN_PAGE.profileRedeemHint}
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* 3. Completed Screening Scores */}
+          <div className="pt-3.5 space-y-2.5">
+            <h4 className="font-extrabold text-brand-forest flex items-center gap-1.5">
+              <FileText size={13} className="text-brand-moss" />
+              {PRODUCT.features.ui1022 ? '已完成的评估' : '已完成的评估成绩'}
+            </h4>
+            
+            {completedScores.length === 0 ? (
+              <div className="text-center py-4 text-xs text-brand-charcoal/80">
+                {PRODUCT.features.ui1022 ? '还没有完成评估' : '尚未完成任何康复测评'}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-1.5 max-h-[140px] overflow-y-auto pr-1">
+                {(PRODUCT.features.ui1022 ? panelScores : completedScores).map((score) => (
+                  <div key={`${score.dimensionId}-${score.tierId}`} className="p-1.5 bg-brand-sage/10 rounded-lg border border-brand-stone/20 flex flex-col justify-between">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-bold text-brand-forest truncate text-xs">{score.dimensionName}</span>
+                      {/* 1022：不出「T1层」與分數 —— 報告的「关注分」是越高越需要支持，這裡的得分是越高越好，
+                          同一個方面兩頁的數字方向相反（2026-11-10 實際走一遍清單第 4 條）。家長端只留判定。 */}
+                      {!PRODUCT.features.ui1022 && (
+                        <span className="px-1 py-0.2 bg-white border border-brand-stone/30 rounded text-xs font-bold text-brand-moss shrink-0">{score.tierId}层</span>
+                      )}
+                    </div>
+                    <div className={`flex items-center mt-1 ${PRODUCT.features.ui1022 ? 'justify-end' : 'justify-between'}`}>
+                      {!PRODUCT.features.ui1022 && <span className="text-xs font-bold text-brand-forest/70">{score.score}分</span>}
+                      <span className={`text-xs font-extrabold ${
+                        score.status === 'delay' ? 'text-rose-600' :
+                        score.status === 'borderline' ? 'text-amber-600' : 'text-emerald-600'
+                      }`}>
+                        {STATUS_WORDING[score.status].label}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {PRODUCT.features.ui1022 && mallOrdersSection}
+
+          {/* 5. Logout Profile Button */}
+          <div className="pt-3.5 pb-0.5">
+            <button
+              type="button"
+              id="logout-profile-btn"
+              onClick={handleLogout}
+              className="w-full py-2.5 px-4 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 hover:text-rose-800 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition duration-200 active:scale-[0.98] shadow-sm cursor-pointer"
+            >
+              <LogOut size={13} className="shrink-0 text-rose-600" />
+              <span>{PRODUCT.features.ui1022 ? '退出登录' : '登出账户'}</span>
+            </button>
+          </div>
+
+        </div>
+      </>
+    )}
+  </div>
+  );
+
   return (
+    <DesktopLayoutScope.Provider value={desktopLayout}>
     <div className="min-h-screen bg-brand-cream text-brand-charcoal font-sans flex flex-col justify-between">
       {/* 開屏（#88，`HOME_MEDIA`）：有啟用中的開屏素材才出現，同一分頁一次；掃碼頁與後台不經過 App。 */}
       {PRODUCT.features.home && <SplashScreen />}
+
+      {/* 電腦版分屏導覽（版型 C）：導覽、孩子按鈕與個人中心都是頁首那一份，換成電腦版的頂欄；這時不畫手機頁首。 */}
+      {desktopLayout && child && (
+        <DesktopTopBar
+          title={homeV2 && !PRODUCT.features.ui1022 ? HOME_COPY.siteTitle : PRODUCT.brand.headerTitle}
+          badge={PRODUCT.mode === 'full' ? <CompanyBadge enabled={companiesOn} identity={userIdentity} /> : (
+            // 專案 B：合作公司的 LOGO（2026-11-19 B 開電腦版時補上）
+            <span className="inline-flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg bg-brand-moss text-sm font-extrabold text-white">
+              <BrandMark />
+            </span>
+          )}
+          status={(syncing || syncError) ? (
+            <div className="text-xs text-brand-charcoal/80 font-medium flex items-center gap-1.5">
+              {syncing && <span className="text-brand-moss animate-spin text-xs" title="正在云端保存中...">⏳</span>}
+              {syncError && <span className="text-red-500 text-xs font-bold" title={syncError}>⚠️ 同步失败</span>}
+            </div>
+          ) : undefined}
+          items={navItems}
+          right={customerMenu(true, child)}
+        />
+      )}
       
       {/* Top Professional Master Header Navbar */}
-      <header className="sticky top-0 z-40 w-full bg-white border-b border-brand-stone/60 shadow-sm backdrop-blur-md">
+      {!desktopLayout && <header className="sticky top-0 z-40 w-full bg-white border-b border-brand-stone/60 shadow-sm">
         {/*
           平板（640–1023px）也上下兩列：標題一列、導覽＋孩子一列。原本 sm 就並排，820px 寬時標題擠成兩行、
           孩子的選單掉到導覽底下（2026-09-29 三種寬度截圖時看到的）。
@@ -1132,8 +1432,8 @@ export default function App() {
         {/* 新版首頁、未登入：標題與「登录、注册」手機上也同一列（客戶示意圖）；Ledo 版手機的導覽在底欄，頁首只剩標題與孩子，也一列。其他情況照舊。 */}
         <div className={(homeV2 && !userIdentity) || LEDO_TAB_BAR ? 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-row items-center justify-between gap-3' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col lg:flex-row items-center justify-between gap-4'}>
           <div className="flex items-center gap-2.5">
-            {/* 1022：頁首不畫「森」字方塊，只留平台名稱（規格「品牌」）。 */}
-            {!PRODUCT.features.ui1022 && (
+            {/* 1022：頁首不畫「森」字方塊，只留平台名稱（規格「品牌」）。專案 B 那一塊是合作公司的 LOGO，照畫（2026-11-19）。 */}
+            {(!PRODUCT.features.ui1022 || PRODUCT.brand.logoSource === 'company') && (
             <div className="w-10 h-10 bg-brand-moss rounded-xl flex items-center justify-center text-white font-extrabold shadow-md shadow-brand-moss/10 scale-105">
               <BrandMark />
             </div>
@@ -1180,7 +1480,8 @@ export default function App() {
                 新版首頁開著時多一顆「首页」（五顆）：375px 一行放不下就橫捲（`overflow-x-auto`），不換行、不縮字。
                 關著照舊（class 一字不差）。
               */}
-              <nav className={`${homeV2 ? 'flex max-w-full overflow-x-auto bg-brand-beige/50 p-1 rounded-xl border border-brand-stone/40' : 'flex bg-brand-beige/50 p-1 rounded-xl border border-brand-stone/40'}${LEDO_TAB_BAR ? ' max-lg:hidden' : ''}`}>
+              {/* 1022：導覽列底色加深（簡報 11/03 第 10 頁「底色深一点」）。 */}
+              <nav className={`${homeV2 ? 'flex max-w-full overflow-x-auto p-1 rounded-xl border' : 'flex p-1 rounded-xl border'} ${PRODUCT.features.ui1022 ? 'bg-ledo-accent-soft border-ledo-accent-soft' : 'bg-brand-beige/50 border-brand-stone/40'}${LEDO_TAB_BAR ? ' max-lg:hidden' : ''}`}>
                 {navItems.map(item => (
                   <button
                     key={item.key}
@@ -1201,173 +1502,13 @@ export default function App() {
               </nav>
 
               {/* Interactive Customer Dropdown Service Center */}
-              <div className="relative">
-                <button
-                  id="customer-dropdown-btn"
-                  onClick={() => setIsCustomerDropdownOpen(!isCustomerDropdownOpen)}
-                  className="flex items-center gap-1.5 px-3.5 py-2 bg-brand-sage/20 hover:bg-brand-sage/35 border border-brand-stone/60 rounded-xl text-xs font-extrabold text-brand-forest transition shadow-sm cursor-pointer select-none"
-                >
-                  <User size={12} className="shrink-0 text-brand-moss" />
-                  <span className="truncate max-w-[90px]">{child.name} ({formatAge(child.ageMonth)})</span>
-                  <ChevronDown size={11} className={`text-brand-moss transition-transform duration-200 ${isCustomerDropdownOpen ? 'rotate-180' : ''}`} />
-                </button>
-
-                {isCustomerDropdownOpen && (
-                  <>
-                    {/* Dark/Translucent background overlay to detect clicks outside */}
-                    <div className="fixed inset-0 z-40 bg-black/10 backdrop-blur-[1px]" onClick={() => setIsCustomerDropdownOpen(false)} />
-                    {/* 1022（簡報 11/03 第 7 頁）：手機上頁首分頁在上、孩子按鈕靠左，面板改對齊左邊、寬度不超過螢幕（原本對齊右邊會跑出畫面左側）。 */}
-                    <div className={`${PRODUCT.features.ui1022 ? 'absolute left-0 lg:left-auto lg:right-0 w-[min(22rem,calc(100vw-2rem))]' : 'absolute right-0 w-88'} mt-3 bg-white rounded-2xl shadow-xl border border-brand-stone/50 z-50 p-4.5 space-y-4 text-xs divide-y divide-brand-stone/40 animate-fade-in text-left max-h-[85vh] overflow-y-auto`}>
-                      
-                      {/* 1. Customer Basic Profile */}
-                      <div className="pb-3.5 space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <h3 className="text-sm font-extrabold text-brand-forest flex items-center gap-1.5">
-                            <UserCheck size={14} className="text-brand-moss" />
-                            客户服务中心
-                          </h3>
-                          <span className="text-xs px-2 py-0.5 bg-brand-sage/20 rounded-md text-brand-forest font-bold">
-                            儿童健康档案
-                          </span>
-                        </div>
-                        
-                        <div className="bg-brand-beige/25 rounded-xl p-3 border border-brand-stone/40 flex items-center justify-between gap-3">
-                          <div className="space-y-1">
-                            <div className="font-bold text-brand-forest text-sm flex items-center gap-1.5">
-                              <span>{child.name}</span>
-                              <span className="text-xs px-1.5 py-0.5 rounded-full font-black tracking-wider bg-white text-brand-clay border border-brand-stone/30">
-                                {child.gender === 'boy' ? '男童 👦' : '女童 👧'}
-                              </span>
-                            </div>
-                            <div className="text-xs text-brand-charcoal/80 space-x-2">
-                              <span>年龄: {formatAge(child.ageMonth)}</span>
-                              <span>•</span>
-                              <span>月龄: {child.ageMonth} 个月</span>
-                            </div>
-                          </div>
-                          
-                          <button
-                            onClick={() => {
-                              setIsEditingProfile(true);
-                              setIsCustomerDropdownOpen(false);
-                            }}
-                            className="px-2.5 py-1 bg-white hover:bg-brand-sage/20 border border-brand-stone/40 text-brand-forest rounded-lg text-xs font-bold flex items-center gap-1 transition shadow-sm cursor-pointer"
-                            title="修改受评少儿成长档案"
-                          >
-                            <User size={10} className="text-brand-moss" />
-                            修改档案
-                          </button>
-                        </div>
-
-                        {/* Screening progress */}
-                        <div className="space-y-1.5">
-                          <div className="flex justify-between text-xs text-brand-charcoal/80 font-semibold">
-                            <span>{PRODUCT.features.ui1022 ? 'T1 评估进度' : '脑功能评估进度'} ({completedScores.length}/9 维度)</span>
-                            <span>{Math.round((completedScores.length / 9) * 100)}%</span>
-                          </div>
-                          <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                            <div 
-                              className="bg-brand-moss h-full rounded-full transition-all duration-300" 
-                              style={{ width: `${(completedScores.length / 9) * 100}%` }}
-                            />
-                          </div>
-                        </div>
-                      </div>
-
-                      {!PRODUCT.features.ui1022 && mallOrdersSection}
-
-                      {/*
-                        兌換碼（使用者 2026-11-03：「加入口」）：免費期間家長登入就進得了居家訓練、不會被帶到訓練計劃頁，
-                        那裡角落的兌換碼就找不到了。伺服器開著訓練計劃（`trainingPass` 不是 null）才出現；兌換成功照樣綁推薦人、記一段使用權。
-                      */}
-                      {trainingPass !== null && (
-                        <div id="profile-redeem-section" className="pt-3.5 space-y-2.5">
-                          <h4 className="font-extrabold text-brand-forest flex items-center gap-1.5">
-                            <Gift size={13} className="text-brand-moss" />
-                            {TRAINING_PLAN_PAGE.redeemEntry}
-                          </h4>
-                          {profileRedeemedTo ? (
-                            <p id="profile-redeem-done" className="text-xs font-bold text-brand-forest">{TRAINING_PLAN_PAGE.activated(profileRedeemedTo)}</p>
-                          ) : profileRedeemOpen ? (
-                            <RedeemCodeForm
-                              idPrefix="profile-redeem"
-                              loggedIn={Boolean(userIdentity)}
-                              onActivated={endsOn => {
-                                setProfileRedeemedTo(endsOn);
-                                setUnlocksNonce(n => n + 1);
-                              }}
-                            />
-                          ) : (
-                            <button
-                              type="button"
-                              id="profile-redeem-open"
-                              onClick={() => setProfileRedeemOpen(true)}
-                              className="w-full px-3 py-2 bg-white hover:bg-brand-sage/20 border border-brand-stone/40 text-brand-forest rounded-lg text-xs font-bold transition cursor-pointer text-left"
-                            >
-                              {TRAINING_PLAN_PAGE.profileRedeemHint}
-                            </button>
-                          )}
-                        </div>
-                      )}
-
-                      {/* 3. Completed Screening Scores */}
-                      <div className="pt-3.5 space-y-2.5">
-                        <h4 className="font-extrabold text-brand-forest flex items-center gap-1.5">
-                          <FileText size={13} className="text-brand-moss" />
-                          已完成的评估成绩
-                        </h4>
-                        
-                        {completedScores.length === 0 ? (
-                          <div className="text-center py-4 text-xs text-brand-charcoal/80">
-                            尚未完成任何康复测评
-                          </div>
-                        ) : (
-                          <div className="grid grid-cols-2 gap-1.5 max-h-[140px] overflow-y-auto pr-1">
-                            {completedScores.map((score) => (
-                              <div key={`${score.dimensionId}-${score.tierId}`} className="p-1.5 bg-brand-sage/10 rounded-lg border border-brand-stone/20 flex flex-col justify-between">
-                                <div className="flex items-center justify-between gap-1">
-                                  <span className="font-bold text-brand-forest truncate text-xs">{score.dimensionName}</span>
-                                  <span className="px-1 py-0.2 bg-white border border-brand-stone/30 rounded text-xs font-bold text-brand-moss shrink-0">{score.tierId}层</span>
-                                </div>
-                                <div className="flex justify-between items-center mt-1">
-                                  <span className="text-xs font-bold text-brand-forest/70">{score.score}分</span>
-                                  <span className={`text-xs font-extrabold ${
-                                    score.status === 'delay' ? 'text-rose-600' :
-                                    score.status === 'borderline' ? 'text-amber-600' : 'text-emerald-600'
-                                  }`}>
-                                    {STATUS_WORDING[score.status].label}
-                                  </span>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      {PRODUCT.features.ui1022 && mallOrdersSection}
-
-                      {/* 5. Logout Profile Button */}
-                      <div className="pt-3.5 pb-0.5">
-                        <button
-                          type="button"
-                          id="logout-profile-btn"
-                          onClick={handleLogout}
-                          className="w-full py-2.5 px-4 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 hover:text-rose-800 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition duration-200 active:scale-[0.98] shadow-sm cursor-pointer"
-                        >
-                          <LogOut size={13} className="shrink-0 text-rose-600" />
-                          <span>登出账户</span>
-                        </button>
-                      </div>
-
-                    </div>
-                  </>
-                )}
-              </div>
+              {customerMenu(false, child)}
             </div>
           ) : homeV2 && !userIdentity ? (
             /* 新版首頁、未登入：右上「登录、注册」（規格 §5.1）。純驗證碼登入沒有另外的註冊，兩顆到同一個登入頁。
                1022（issue #84）合成一顆「登录／注册」；從頁首登入完回首頁（viewAfterLogin）。 */
-            PRODUCT.features.ui1022 ? (
+            // 已經在登入頁上就不再畫這顆（2026-11-10 清單第 21 條）
+            PRODUCT.features.ui1022 ? (homeLoginOpen ? null : (
               <button
                 type="button"
                 id="header-login-btn"
@@ -1376,7 +1517,7 @@ export default function App() {
               >
                 {WORDING_1022.home.login}
               </button>
-            ) : (
+            )) : (
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
@@ -1411,10 +1552,22 @@ export default function App() {
             </div>
           ) : null}
         </div>
-      </header>
+      </header>}
 
       {/* Main Container Workspace */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex items-center justify-center">
+      {/* 電腦版分屏導覽：左邊情境欄（≥1280 寬 300px；1024–1279 收成 248px，內容才不擠）、右邊頁面內容（內容靠上，不上下置中）。 */}
+      <main className={desktopLayout ? `flex-1 ${DESKTOP_FRAME} py-8 grid grid-cols-[248px_minmax(0,1fr)] items-start gap-6 xl:grid-cols-[300px_minmax(0,1fr)] xl:gap-8` : "flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex items-center justify-center"}>
+        {desktopLayout && child && (
+          <DesktopContext
+            childName={child.name}
+            childAge={formatAge(child.ageMonth)}
+            childGender={child.gender}
+            scores={panelScores}
+            showStatus={currentView !== 'home' && currentView !== 'dashboard'}
+            next={desktopNextStep}
+            onOpenStatus={PRODUCT.features.ui1022 && PRODUCT.features.tier2And3 ? goToT2Entrance : undefined}
+          />
+        )}
         {handoffStage === 'redeeming' ? (
           <div id="handoff-landing" role="status" className="py-24 flex flex-col items-center gap-3 text-center">
             <Loader2 size={28} className="animate-spin text-brand-moss" />
@@ -1461,11 +1614,11 @@ export default function App() {
             )}
             {homeV2 && !homeLoginOpen ? (
               <LazyBoundary>
-                {PRODUCT.features.ledo ? <LedoHomePage onOpen={openHomeTarget} /> : <HomePage onOpen={openHomeTarget} />}
+                {PRODUCT.features.ledo ? <LedoHomePage onOpen={openHomeTarget} wide={desktopWide} /> : <HomePage onOpen={openHomeTarget} />}
               </LazyBoundary>
             ) : (
               <>
-                <AuthScreen onAuthSuccess={handleAuthSuccess} dbConfigured={dbConfigured} />
+                <AuthScreen onAuthSuccess={handleAuthSuccess} dbConfigured={dbConfigured} wide={desktopWide} />
                 {homeV2 && (
                   <button
                     type="button"
@@ -1488,12 +1641,13 @@ export default function App() {
               {/* 專案 B 的 welcomeName 是 null —— 整個強調 span 不渲染，不是留一個空的。1022 只寫平台名稱。 */}
               {PRODUCT.features.ui1022
                 ? WORDING_1022.profile.title
-                : <>欢迎使用{PRODUCT.brand.welcomeName && <> <span className="text-brand-moss">{PRODUCT.brand.welcomeName}</span> </>}儿童综合发展评估</>}
+                : <>欢迎使用{PRODUCT.brand.welcomeName && <> <span className="text-brand-moss">{PRODUCT.brand.welcomeName}</span> </>}儿少综合发展评估</>}
             </h2>
             {/* 1022：建檔頁標題是「T1 儿少综合发展评估」、說明一句（issue #83）；歡迎語放在標題上面一行。 */}
             {PRODUCT.features.ui1022 ? (
               <p className="text-xs text-brand-charcoal/80 max-w-md mx-auto mb-10 leading-relaxed">
-                {WORDING_1022.welcome}。{WORDING_1022.profile.intro}
+                {/* 系統名照各產品自己的（A 1022＝平台名稱；B＝儿少综合发展评估系统，2026-11-19） */}
+                欢迎使用{PRODUCT.brand.headerTitle}。{WORDING_1022.profile.intro}
               </p>
             ) : (
             <p className="text-xs text-brand-charcoal/80 max-w-md mx-auto mb-10 leading-relaxed">
@@ -1532,7 +1686,7 @@ export default function App() {
                   <LedoHomePage
                     onOpen={openHomeTarget}
                     childName={child?.name}
-                    scores={completedScores}
+                    scores={panelScores}
                     onOpenReport={completedScores.length > 0 ? navItems.find(i => i.key === 'report')?.onClick : undefined}
                   />
                 ) : (
@@ -1549,10 +1703,12 @@ export default function App() {
                 <LedoDashboard
                   t1Blocked={outOfRangeCard}
                   childName={child.name}
-                  completedScores={completedScores}
+                  completedScores={panelScores}
+                  t2Dimensions={t2Verdicts}
                   onSelectDimension={selectDashboardDimension}
                   onViewReport={viewDashboardReport}
                   onStartT1Screening={startT1Screening}
+                  onOpenT2={PRODUCT.features.ui1022 && PRODUCT.features.tier2And3 ? goToT2Entrance : undefined}
                 />
               </div>
             ) : currentView === 'dashboard' ? (
@@ -1745,7 +1901,7 @@ export default function App() {
                             <Layers size={16} />
                           </div>
                           <div>
-                            <h3 className="text-sm font-black text-brand-charcoal">{PRODUCT.features.ui1022 ? WORDING_1022.report.listItemTitle : '儿童综合发展评估报告'}</h3>
+                            <h3 className="text-sm font-black text-brand-charcoal">{PRODUCT.features.ui1022 ? WORDING_1022.report.listItemTitle : '儿少综合发展评估报告'}</h3>
                             <p className="text-xs text-brand-charcoal/80">9维度多感官神经网络基础评估</p>
                           </div>
                         </div>
@@ -1804,7 +1960,7 @@ export default function App() {
                                         查看报告 <ChevronRight size={10} />
                                       </span>
                                     </div>
-                                    <h5 className="text-xs font-bold text-brand-charcoal mt-1">{PRODUCT.features.ui1022 ? WORDING_1022.report.listItemTitle : '儿童综合发展评估报告'}</h5>
+                                    <h5 className="text-xs font-bold text-brand-charcoal mt-1">{PRODUCT.features.ui1022 ? WORDING_1022.report.listItemTitle : '儿少综合发展评估报告'}</h5>
                                     <div className="flex items-center gap-2 mt-2">
                                       <span className="text-xs bg-red-50 text-red-600 border border-red-100 rounded px-1.5 font-medium">
                                         {STATUS_WORDING.delay.label}: {delayCount}
@@ -1912,7 +2068,9 @@ export default function App() {
                     generateOnOpen={t2ReportGenerate}
                     onBack={() => setCurrentView('t2_assessment')}
                     onBookService={type => goToExpertBooking(type)}
-                    onOpenTraining={() => setCurrentView('training')}
+                    // 1022：報告裡那張「线上家庭个性化训练」卡與首頁同一個去處（方案頁；已開通的在那裡直接進去，2026-11-11）
+                    onOpenTraining={PRODUCT.features.ui1022 ? () => openHomeTarget('training') : () => setCurrentView('training')}
+                    trainingActive={trainingPass?.active ? { endsOn: trainingPass.endsOn } : null}
                   />
                 </LazyBoundary>
               </div>
@@ -1920,17 +2078,33 @@ export default function App() {
               <LazyBoundary>
                 <TrainingPlanPage
                   loggedIn={Boolean(userIdentity)}
+                  active={trainingPass.active ? { endsOn: trainingPass.endsOn } : undefined}
                   onActivated={() => setUnlocksNonce(n => n + 1)}
                   onGoTraining={() => setCurrentView('training')}
                   onPay={async months => {
-                    // 訓練計劃付款（#111）：伺服器照設定的價錢開單，拿到 H5 網址就跳過去；回來時 `/api/unlocks` 會重讀。
+                    // 訓練計劃付款（#111）：伺服器照設定的價錢開單。微信裡調起 JSAPI、付完問伺服器查單再重讀使用權；
+                    // 微信外拿到 H5 網址就跳過去，回來時 `/api/unlocks` 會重讀（`startPayment`）。
                     try {
-                      const resp = await authFetch('/api/payment/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope: 'plan', months }) });
-                      const body = await resp.json().catch(() => ({}));
-                      if (resp.ok && typeof body.h5Url === 'string') window.location.href = body.h5Url;
-                      else alert(body.error || '暂时无法付款，请稍后再试。');
-                    } catch {
-                      alert('网络连接异常，请稍后再试。');
+                      const outcome = await startPayment({ scope: 'plan', months });
+                      if (outcome.kind === 'jsapi') {
+                        if (outcome.result === 'cancel') return;
+                        // 付完直接帶去線上家庭訓練（2026-11-10 使用者：付完還停在方案頁、看不出成功，又按了兩次開通）。
+                        // 回呼可能比畫面慢一點：查單最多 5 次、每次隔 1.5 秒；查到成功才跳，查不到就說確認中。
+                        let paid = false;
+                        for (let i = 0; i < 5 && !paid; i++) {
+                          if (i > 0) await new Promise(r => setTimeout(r, 1500));
+                          const resp = await authFetch(`/api/payment/status?outTradeNo=${encodeURIComponent(outcome.outTradeNo)}`).catch(() => null);
+                          const body = resp && resp.ok ? await resp.json().catch(() => null) : null;
+                          paid = body?.status === 'success';
+                        }
+                        setUnlocksNonce(n => n + 1);
+                        if (paid) setCurrentView('training');
+                        else if (outcome.result === 'ok') alert('付款结果确认中，稍后在「线上家庭训练」查看是否已开通，请不要重复付款。');
+                      } else if (outcome.kind === 'not_ready') {
+                        alert(outcome.reason || '暂时无法付款，请稍后再试。');
+                      }
+                    } catch (err: any) {
+                      alert(err?.message || '网络连接异常，请稍后再试。');
                     }
                   }}
                 />
@@ -2043,7 +2217,7 @@ export default function App() {
             {/* 内容区 */}
             <div className="overflow-y-auto px-6 py-5 space-y-5 text-xs text-brand-charcoal/80 leading-relaxed">
               <PrivacyTerms />
-              <LegalFooterLine />
+              <LegalFooterLine docs={['privacy']} />
             </div>
           </div>
         </div>
@@ -2076,11 +2250,12 @@ export default function App() {
             {/* 内容区 */}
             <div className="overflow-y-auto px-6 py-5 space-y-5 text-xs text-brand-charcoal/80 leading-relaxed">
               <ServiceTerms />
-              <LegalFooterLine />
+              <LegalFooterLine docs={['service']} />
             </div>
           </div>
         </div>
       )}
     </div>
+    </DesktopLayoutScope.Provider>
   );
 }

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { shareCardHtml1022 } from '../vite.config';
+import { B_SYSTEM_NAME, shareCardHtml1022 } from '../vite.config';
 import { WORDING_1022 } from '../src/wording1022';
 
 /**
@@ -27,9 +27,9 @@ describe('VITE_UI_1022', () => {
     const product = await loadProduct(undefined);
     expect(product.mode).toBe('full');
     expect(product.features.ui1022).toBe(false);
-    expect(product.brand.headerTitle).toBe('森心康儿童综合发展评估系统');
-    expect(product.brand.documentTitle).toBe('森心康 - 儿童综合发展评估系统');
-    expect(product.brand.copyright).toBe('© 2026 森心康儿童综合发展评估系统');
+    expect(product.brand.headerTitle).toBe('森心康儿少综合发展评估系统');
+    expect(product.brand.documentTitle).toBe('森心康 - 儿少综合发展评估系统');
+    expect(product.brand.copyright).toBe('© 2026 森心康儿少综合发展评估系统');
   });
 
   it('0 也是關', async () => {
@@ -58,10 +58,11 @@ describe('VITE_UI_1022', () => {
     }
   });
 
-  it('B 的 profile 寫死 false，不讀這個開關', () => {
+  // 2026-11-19 起 B 也照開關，但用自己的那一份（UI_1022_B），不拿 A 的品牌文案。
+  it('B 的 profile 讀同一個開關、只用 UI_1022_B', () => {
     const src = readFileSync('src/productConfig.ts', 'utf8');
     const t1 = src.slice(src.indexOf('t1only: {'));
-    expect(t1).toContain('ui1022: false,');
+    expect(t1).toContain('ui1022: UI_1022_B,');
     expect(t1).not.toContain('UI_1022_A');
   });
 
@@ -88,9 +89,22 @@ describe('靜態頁的分享卡', () => {
     expect(body.indexOf('欢迎体验家庭评估与训练平台')).toBeLessThan(body.indexOf('<div id="root">'));
   });
 
-  it('只在 A、開著時才換', () => {
+  it('開著時才換（A、B 都換，2026-11-19 起）', () => {
     const src = readFileSync('vite.config.ts', 'utf8');
-    expect(src).toContain("process.env.VITE_UI_1022 === '1' && process.env.VITE_APP_MODE !== 't1only'");
+    expect(src).toContain("const on = process.env.VITE_UI_1022 === '1';");
+  });
+
+  // 2026-11-19 使用者：B 的名字改回「儿少综合发展评估系统」，分享卡也寫這個（原本靜態頁還是舊的「儿童发育评估系统」）
+  it('B 寫自己的系統名，與 productConfig 的 t1only brand 一致', () => {
+    const b = shareCardHtml1022(html, B_SYSTEM_NAME);
+    expect(b).toContain('<title>儿少综合发展评估系统</title>');
+    expect(b).toContain('content="欢迎体验儿少综合发展评估系统"');
+    expect(b).not.toContain('家庭评估与训练平台');
+    const profile = readFileSync('src/productConfig.ts', 'utf8');
+    const t1 = profile.slice(profile.indexOf('t1only: {'));
+    expect(t1).toContain(`headerTitle: '${B_SYSTEM_NAME}'`);
+    expect(t1).toContain(`documentTitle: '${B_SYSTEM_NAME}'`);
+    expect(readFileSync('vite.config.ts', 'utf8')).toContain("process.env.VITE_APP_MODE === 't1only' ? B_SYSTEM_NAME : WORDING_1022.platformName");
   });
 });
 
@@ -99,7 +113,8 @@ describe('頁首與頁尾', () => {
 
   it('頁首的「森」字方塊在 1022 不畫', () => {
     const header = app.slice(app.indexOf('<header'), app.indexOf('</header>'));
-    expect(header).toMatch(/\{!PRODUCT\.features\.ui1022 && \(\s*<div className="w-10 h-10[^"]*">\s*<BrandMark \/>/);
+    // 專案 B 那一塊是合作公司的 LOGO（logoSource 'company'），1022 照畫（2026-11-19）；A 是「森」字，不畫。
+    expect(header).toMatch(/\{\(!PRODUCT\.features\.ui1022 \|\| PRODUCT\.brand\.logoSource === 'company'\) && \(\s*<div className="w-10 h-10[^"]*">\s*<BrandMark \/>/);
   });
 
   it('頁尾在 1022 只留版權、兩個條款、備案號', () => {
@@ -111,7 +126,8 @@ describe('頁首與頁尾', () => {
     expect(footer).toContain('<BeianFooter />');
   });
 
-  it('歡迎語在 1022 只寫平台名稱（建檔頁標題下那一行，#83）', () => {
-    expect(app).toContain('{WORDING_1022.welcome}。{WORDING_1022.profile.intro}');
+  // 系統名照各產品自己的 headerTitle：A 1022 是平台名稱，B 是儿少综合发展评估系统（2026-11-19）
+  it('歡迎語在 1022 只寫系統名（建檔頁標題下那一行，#83）', () => {
+    expect(app).toContain('欢迎使用{PRODUCT.brand.headerTitle}。{WORDING_1022.profile.intro}');
   });
 });

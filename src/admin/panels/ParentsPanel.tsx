@@ -246,7 +246,7 @@ export default function ParentsPanel({
               </tbody>
             </table>
             <p className="mt-3 text-[10px] text-brand-charcoal/40">
-              共 {parents.length} 位家长。后端一次最多回 500 笔。
+              共 {parents.length} 位家长{parents.length >= 500 ? '（一次最多列 500 位）' : ''}。
             </p>
           </div>
         )}
@@ -487,6 +487,17 @@ function ParentDetailModal({
   const load = useCallback(() => adminApi.parent(id), [id]);
   const { data, loading, failure, reload } = useAsyncData(load, [id], onError);
   const [confirming, setConfirming] = useState(false);
+
+  // Esc 關掉抽屜（2026-11-11：原本只能點右上角的 ✕，它緊貼著「删除家长」）。確認框開著時 Esc 先只關確認框。
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (confirming) setConfirming(false);
+      else onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [confirming, onClose]);
 
   return (
     /*
@@ -733,7 +744,8 @@ function ParentDetailBody({ parent }: { parent: AdminParentDetail }) {
 
       <Section icon={<Phone size={12} />} title="联络方式">
         <dl className="grid gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2">
-          <Row label="帐号信箱" value={parent.email || '—'} />
+          {/* 邮箱登入拿掉之後（#27）新家長都沒有信箱：沒有就不列這一行（2026-11-10 清單第 32 條） */}
+          {parent.email && <Row label="帐号信箱" value={parent.email} />}
           <Row label="注册手机" value={parent.phone || '—'} />
           {parent.bookings[0] && (
             <>

@@ -47,6 +47,19 @@ export {
  */
 export interface T1ReportOptions {
   writing?: '1022';
+  /**
+   * 1022 寫法結論第三句的下一步：不帶／`'t2'` ＝ 做「T2 深度评估」（專案 A）；`'expert'` ＝ 约专家一对一说明
+   * （專案 B 沒有 T2，使用者 2026-11-19 把新版報告開給 B）。
+   */
+  nextStep?: 't2' | 'expert';
+}
+
+/** 1022 結論第三句（有被標記的方面時）：A 指 T2，B 指約專家。模板與提示共用同一個講法。 */
+export function nextStepSentence(nextStep: T1ReportOptions['nextStep'], flagged: number): string {
+  const which = flagged === 1 ? '这个' : '这几个';
+  return nextStep === 'expert'
+    ? `下一步建议约专家一对一说明，把${which}方面看得更细，再决定在家怎么练。`
+    : `下一步建议做「T2 深度评估」，把${which}方面看得更细，再决定在家怎么练。`;
 }
 
 /** 新寫法只在新版報告裡：開了 `T1_REPORT_1022` 沒開 `T1_REPORT_REAL` → 起不來（看「設了沒」，不看專案；B 兩個都不生效）。 */
@@ -172,13 +185,15 @@ const NOTE_QUOTES_1022 = 2;
  * 不寫題數、不寫合計分數；沒有逐題作答（舊成績）就只講這一方面的中性描述。
  */
 function templateNote1022(d: T1DimensionAnswers, group: AgeGroup): string {
-  const quote = (xs: ReadonlyArray<{ text: string }>) => xs.map(x => `「${x.text}」`).join('、');
+  const quote = (xs: ReadonlyArray<{ text: string }>) => xs.map(x => `「${x.text}」`).join('');
   const seen = (quotes: number): string => {
     const notYet = itemsAnswered(d, 0).slice(0, quotes);
     const partly = itemsAnswered(d, 1).slice(0, quotes - notYet.length);
-    if (notYet.length && partly.length) return `${quote(notYet)}还做不到，${quote(partly)}有时做得到。`;
-    if (notYet.length) return `${quote(notYet)}还做不到。`;
-    if (partly.length) return `${quote(partly)}有时做得到，还不太稳定。`;
+    // 使用者 2026-11-16：題目是一句觀察，接在「还做不到」後面讀不通（「还做不到『不容易失控』」）；改成把題目當「一项」來講。
+    const these = (xs: ReadonlyArray<unknown>) => (xs.length === 1 ? '这一项' : `这${xs.length === 2 ? '两' : xs.length}项`);
+    if (notYet.length && partly.length) return `${quote(notYet)}${these(notYet)}，孩子目前还做不到；${quote(partly)}有时做得到。`;
+    if (notYet.length) return `${quote(notYet)}${these(notYet)}，孩子目前还做不到。`;
+    if (partly.length) return `${quote(partly)}${these(partly)}，孩子有时做得到，还不太稳定。`;
     return `这一方面${STATUS_WORDING[d.status].describe}。`;
   };
   const noteOf = (quotes: number) => `${NOTE_OPENING_1022}${seen(quotes)}可以这样练：${practiceOf(group, d.dimensionId)}`;
@@ -189,8 +204,11 @@ function templateNote1022(d: T1DimensionAnswers, group: AgeGroup): string {
   return noteOf(1);
 }
 
+/** 結論裡黃燈逐一點名的上限；超過就只寫幾個方面。 */
+const YELLOW_NAMED_MAX = 4;
+
 /** 新寫法的首席專家結論（#81）：整體一句、先關注哪幾方面一句（紅燈在前、點名）、下一步一句。不寫題數。 */
-function templateSummary1022(input: T1ReportInput): string {
+function templateSummary1022(input: T1ReportInput, nextStep: T1ReportOptions['nextStep'] = 't2'): string {
   const { answers } = input;
   const who = input.child.name || '孩子';
   const red = answers.dimensions.filter(d => d.status === 'delay').map(d => d.dimensionName);
@@ -209,26 +227,41 @@ function templateSummary1022(input: T1ReportInput): string {
     ? `${who}这次筛查，大部分方面发展稳定，有${some}方面还需要多陪孩子练一练。`
     : stable > 0
       ? `${who}这次筛查，有一些方面发展稳定，也有${some}方面还需要多陪孩子练一练。`
-      : `${who}这次筛查，各个方面都还需要多陪孩子练一练。`;
+      // 全部被標記：有紅燈時不說「没有哪一项特别突出」（紅燈就是突出的）；全黃時這一句只講「沒有特別突出」，
+      // 「都仍在建立中」留給下一句，不講兩次（使用者 2026-11-16）。
+      : red.length
+        ? `${who}这次筛查，各个方面都还需要多陪孩子练一练。`
+        : `${who}这次筛查，没有哪一个方面特别突出。`;
   // 紅燈在前、分號隔開黃燈：「优先安排专业咨询」只落在紅燈那一段（`findAdviceMismatch`）
   const parts: string[] = [];
   if (red.length) parts.push(`${red.join('、')}方面${STATUS_WORDING.delay.describe}，${STATUS_WORDING.delay.tag}`);
-  if (yellow.length) parts.push(`${yellow.join('、')}方面${STATUS_WORDING.borderline.describe}，${STATUS_WORDING.borderline.tag}`);
+  // 黃燈超過四項不逐一點名（使用者 2026-11-16：九項都列，「先关注」就沒有意思了）；紅燈照舊點名。
+  const CN = ['零', '一', '两', '三', '四', '五', '六', '七', '八', '九'];
+  const many = yellow.length > YELLOW_NAMED_MAX;
+  if (yellow.length) {
+    parts.push(many
+      ? `${red.length ? '另有' : stable === 0 ? '' : '这次'}${CN[yellow.length] ?? yellow.length}个方面${!red.length && stable === 0 ? '都' : ''}${STATUS_WORDING.borderline.describe}，${STATUS_WORDING.borderline.tag}`
+      : `${yellow.join('、')}方面${STATUS_WORDING.borderline.describe}，${STATUS_WORDING.borderline.tag}`);
+  }
   return [
     overall,
-    `需要先关注的方面：${parts.join('；')}。`,
-    `下一步建议做「T2 深度评估」，把${flagged === 1 ? '这个' : '这几个'}方面看得更细，再定在家怎么练。`,
+    many && !red.length ? `${parts[0]}。` : `需要先关注的是：${parts.join('；')}。`,
+    nextStepSentence(nextStep, flagged),
   ].join('');
 }
 
 /** 居家建議：被標記的方面挑一題還不能（沒有就挑有時）做的，放進日常；不夠三條用一般的補。 */
-function templateHome(answers: T1Answers, group: AgeGroup): string[] {
+function templateHome(answers: T1Answers, group: AgeGroup, is1022 = false): string[] {
   const out: string[] = [];
   for (const d of flaggedDimensions(answers)) {
     if (out.length >= 2) break;
     const target = itemsAnswered(d, 0)[0] ?? itemsAnswered(d, 1)[0];
     if (!target) continue;
-    out.push(`「${d.dimensionName}」：把「${target.text}」放进每天的日常里，大人先示范一次，再请孩子试一次，做到了就及时夸奖。`);
+    // 1022（使用者 2026-11-06「语意不通顺的改」）：題目是一句觀察（「游戏输了能接受，不长时间崩溃」），
+    // 舊句「把『……』放进日常、大人先示范一次」讀起來像要大人示範那件事。新句只說日常裡留意、做到就誇。
+    out.push(is1022
+      ? `「${d.dimensionName}」：日常里多留意孩子「${target.text}」做得怎么样，有一点进步就及时夸奖。`
+      : `「${d.dimensionName}」：把「${target.text}」放进每天的日常里，大人先示范一次，再请孩子试一次，做到了就及时夸奖。`);
   }
   for (const g of HOME_GENERAL[group]) if (out.length < 3) out.push(g);
   return out;
@@ -265,20 +298,50 @@ function templateNextSteps(answers: T1Answers, group: AgeGroup): string {
   ].join('');
 }
 
+/**
+ * 1022 的模板不用「他」指孩子：女孩的報告寫「说一遍给他听」會被家長看成寫錯人（2026-11-10 實際走一遍清單第 8 條）。
+ * 一律改成「孩子」；「其他」「他们」不動。只套 1022 的寫法 —— 關著時的輸出照基準檔一字不差。
+ */
+export function withoutHe(text: string): string {
+  return text.replace(/(?<!其)他(?!们)/g, '孩子');
+}
+
 /** 模板退路。產出一定過 `validateT1Report`（`test/t1ReportReal.test.ts` 窮舉年齡段×判定盯著）。 */
 export function templateT1Report(input: T1ReportInput, options: T1ReportOptions = {}): T1RealReport {
+  const report = templateT1ReportRaw(input, options);
+  if (options.writing !== '1022') return report;
+  return {
+    ...report,
+    summary: withoutHe(report.summary),
+    perDimension: report.perDimension.map(d => ({ ...d, note: withoutHe(d.note) })),
+    rehabSuggestions: report.rehabSuggestions.map(withoutHe),
+    homeGuidance: report.homeGuidance.map(withoutHe),
+    prognosisPrediction: withoutHe(report.prognosisPrediction),
+  };
+}
+
+/** 被標記的方面怎麼安排練習（1022 的「建議」欄；練法本身在各方面的段落裡）。 */
+const PRACTICE_ARRANGEMENT: ReadonlyArray<string> = [
+  '一次只练一个方面，一项练顺了再换下一项，不用同时全部开始。',
+  '把练习放进固定的时间，比如晚饭后或洗澡前，孩子比较容易配合。',
+  '孩子不愿意就先停，隔天再试；每次都在玩得开心的时候收尾。',
+];
+
+function templateT1ReportRaw(input: T1ReportInput, options: T1ReportOptions): T1RealReport {
   const { answers } = input;
   const is1022 = options.writing === '1022';
   const group = ageGroupOf(answers);
   const flagged = flaggedDimensions(answers);
   const rehab = flagged.slice(0, 4).map(d => `「${d.dimensionName}」：${practiceOf(group, d.dimensionId)}`);
   for (const g of GENERAL_PRACTICE[group]) if (rehab.length < 3) rehab.push(g);
+  // 1022：每個方面的練法已經寫在那一段裡（「可以这样练：」），這一欄不再原樣重複，改講怎麼安排（使用者 2026-11-16）。
+  const arranged = is1022 && flagged.length > 0;
   return {
     version: T1_REPORT_REAL_VERSION,
-    summary: is1022 ? templateSummary1022(input) : templateSummary(input),
+    summary: is1022 ? templateSummary1022(input, options.nextStep) : templateSummary(input),
     perDimension: flagged.map(d => ({ dimensionId: d.dimensionId, note: is1022 ? templateNote1022(d, group) : templateNote(d) })),
-    rehabSuggestions: rehab,
-    homeGuidance: templateHome(answers, group),
+    rehabSuggestions: arranged ? [...PRACTICE_ARRANGEMENT] : rehab,
+    homeGuidance: templateHome(answers, group, is1022),
     prognosisPrediction: templateNextSteps(answers, group),
     neuralPathwayAnalysis: '',
   };
@@ -400,6 +463,15 @@ export function validateT1Report(value: unknown, input: T1ReportInput, options: 
     if (summary !== null) {
       const count = sentencesOf(summary).length;
       if (count !== 3) errors.push(`summary：首席专家结论要三句，拿到 ${count} 句`);
+    }
+  }
+
+  if (options.nextStep === 'expert') {
+    // 專案 B 沒有 T2：模型寫了 T2／深度评估就整份退模板（題目原文先挖掉）。
+    for (const { where, text } of texts) {
+      let scrubbed = text;
+      for (const q of questions) scrubbed = scrubbed.split(q).join('');
+      if (/T2|深度评估/.test(scrubbed)) errors.push(`${where}：专案 B 没有 T2，不能写「T2」或「深度评估」`);
     }
   }
 

@@ -1,6 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { PRODUCT } from '../productConfig';
 import { authFetch } from '../utils/api';
+import { startPayment } from '../utils/wechatPayClient';
+import T2CouponField from './T2CouponField';
+import { useDesktopLayout } from '../desktop/useDesktopLayout';
+import { applyCouponDiscount, type ParentCoupon } from '../t2/coupon';
 import { formatFen } from '../utils/price';
 import type { T2Pricing } from '../t2/pricing';
 import { PROMO_GUIDE_LABEL } from '../t2/entrancePromo';
@@ -50,6 +54,7 @@ interface PaywallProps {
  */
 export default function Paywall({ priceFen, isDemo = false, onBack, onAlreadyUnlocked }: PaywallProps) {
   const [isCreating, setIsCreating] = useState(false);
+  const desk = useDesktopLayout();
   const [error, setError] = useState<string | null>(null);
   const [pendingOrder, setPendingOrder] = useState<{ outTradeNo: string; amountFen: number; reason?: string | null } | null>(null);
   const [isChecking, setIsChecking] = useState(false);
@@ -68,7 +73,10 @@ export default function Paywall({ priceFen, isDemo = false, onBack, onAlreadyUnl
     })();
     return () => { cancelled = true; };
   }, []);
-  const shownFen = pricing?.priceFen ?? priceFen;
+  const [coupon, setCoupon] = useState<ParentCoupon | null>(null);
+  const listFen = pricing?.priceFen ?? priceFen;
+  // 用過優惠券：伺服器照折後價開單（`/api/payment/create`），付款鈕與待付款的金額照同一個算法寫
+  const shownFen = coupon && pricing ? applyCouponDiscount(listFen, coupon.discount) : listFen;
 
   /**
    * 從微信 H5 頁回跳後確認付款結果。
@@ -77,6 +85,26 @@ export default function Paywall({ priceFen, isDemo = false, onBack, onAlreadyUnl
    * 回來了。唯一可信的是後端查單（它會直接問微信）。前端在這裡什麼都不判斷，
    * 只把訂單號送回去問。
    */
+  const checkOrder = async (outTradeNo: string, alive: () => boolean = () => true) => {
+    setIsChecking(true);
+    try {
+      const resp = await authFetch(`/api/payment/status?outTradeNo=${encodeURIComponent(outTradeNo)}`);
+      const data = await resp.json().catch(() => ({}));
+      if (!alive()) return;
+      if (resp.ok && data.status === 'success') {
+        sessionStorage.removeItem(PENDING_ORDER_KEY);
+        onAlreadyUnlocked();
+        return;
+      }
+      // 未完成 —— 不清掉訂單號，家長可能只是還沒付完。
+      setError('尚未收到付款结果。如已完成支付，请稍候片刻再返回本页面。');
+    } catch {
+      if (alive()) setError('无法确认支付结果，请稍后重试。');
+    } finally {
+      if (alive()) setIsChecking(false);
+    }
+  };
+
   useEffect(() => {
     const raw = sessionStorage.getItem(PENDING_ORDER_KEY);
     if (!raw) return;
@@ -85,27 +113,8 @@ export default function Paywall({ priceFen, isDemo = false, onBack, onAlreadyUnl
     // 舊版存的是 `dimensionId`。那種殘留不再認得，直接忽略 —— 拿一張舊的維度訂單
     // 去查 T2 的結果，只會讓家長看到一個對不上的答案。
     if (!saved.outTradeNo || saved.scope !== 't2') return;
-
     let cancelled = false;
-    setIsChecking(true);
-    (async () => {
-      try {
-        const resp = await authFetch(`/api/payment/status?outTradeNo=${encodeURIComponent(saved.outTradeNo!)}`);
-        const data = await resp.json().catch(() => ({}));
-        if (cancelled) return;
-        if (resp.ok && data.status === 'success') {
-          sessionStorage.removeItem(PENDING_ORDER_KEY);
-          onAlreadyUnlocked();
-          return;
-        }
-        // 未完成 —— 不清掉訂單號，家長可能只是還沒付完。
-        setError('尚未收到付款结果。如已完成支付，请稍候片刻再返回本页面。');
-      } catch {
-        if (!cancelled) setError('无法确认支付结果，请稍后重试。');
-      } finally {
-        if (!cancelled) setIsChecking(false);
-      }
-    })();
+    void checkOrder(saved.outTradeNo, () => !cancelled);
     return () => { cancelled = true; };
   }, []);
 
@@ -113,44 +122,25 @@ export default function Paywall({ priceFen, isDemo = false, onBack, onAlreadyUnl
     setError(null);
     setIsCreating(true);
     try {
-      const resp = await authFetch('/api/payment/create', {
-        method: 'POST',
-        // 沒有維度可送。`scope` 就是伺服器用來決定發哪一種權益的那一個欄位。
-        body: JSON.stringify({ scope: 't2' }),
+      // 沒有維度可送。`scope` 就是伺服器用來決定發哪一種權益的那一個欄位。
+      // 在微信裡走 JSAPI、微信外走 H5（`startPayment`）；H5 跳走前記下訂單號，回跳後要靠它查單。
+      const outcome = await startPayment({ scope: 't2' }, outTradeNo => {
+        sessionStorage.setItem(PENDING_ORDER_KEY, JSON.stringify({ outTradeNo, scope: 't2' }));
       });
-      const ct = resp.headers.get('content-type');
-      if (!ct || !ct.includes('application/json')) {
-        throw new Error('服务器返回了非预期的响应。');
-      }
-      const data = await resp.json();
-      if (!resp.ok) {
-        throw new Error(data?.error || '创建订单失败，请稍后重试。');
-      }
-      // 已擁有 → 直接放行，不再開一張單。後端也擋（`alreadyUnlocked`），
-      // 這裡只是讓家長少看一個畫面。
-      if (data.alreadyUnlocked) {
-        onAlreadyUnlocked();
+      // 已擁有 → 直接放行，不再開一張單。後端也擋（`alreadyUnlocked`），這裡只是讓家長少看一個畫面。
+      if (outcome.kind === 'already') { onAlreadyUnlocked(); return; }
+      if (outcome.kind === 'redirecting') return;
+      if (outcome.kind === 'jsapi') {
+        // 微信那一頁關了不等於付款成功：照樣問伺服器（它會直接問微信）
+        if (outcome.result === 'cancel') { setError('已取消付款。'); return; }
+        sessionStorage.setItem(PENDING_ORDER_KEY, JSON.stringify({ outTradeNo: outcome.outTradeNo, scope: 't2' }));
+        await checkOrder(outcome.outTradeNo);
         return;
       }
-
-      if (data.wechatReady && data.h5Url) {
-        // 記下訂單號 —— 回跳後要靠它查單。H5 的 h5_url 只有 5 分鐘效期，
-        // 拿到就跳，不存起來重用。
-        sessionStorage.setItem(PENDING_ORDER_KEY, JSON.stringify({
-          outTradeNo: data.outTradeNo, scope: 't2',
-        }));
-        // 只允許在既有參數後追加 redirect_url，且值必須 urlencode。
-        // 用一般導頁（不是 window.open / rel=noreferrer）—— H5 支付會檢查
-        // Referer，少了它會直接失敗。
-        const redirect = `${window.location.origin}${window.location.pathname}`;
-        window.location.href = `${data.h5Url}&redirect_url=${encodeURIComponent(redirect)}`;
-        return;
-      }
-
       setPendingOrder({
-        outTradeNo: data.outTradeNo,
-        amountFen: data.amountFen,
-        reason: typeof data.reason === 'string' ? data.reason : null,
+        outTradeNo: outcome.outTradeNo ?? '',
+        amountFen: outcome.amountFen ?? shownFen,
+        reason: outcome.reason ?? null,
       });
     } catch (err: any) {
       setError(err?.message || '创建订单失败，请稍后重试。');
@@ -159,8 +149,9 @@ export default function Paywall({ priceFen, isDemo = false, onBack, onAlreadyUnl
     }
   };
 
-  return (
-    <div className="max-w-2xl mx-auto">
+  // 手機與電腦版共用的區塊：字、價錢、按鈕只寫一次，兩種排法只管擺在哪裡。
+  const backButton = (
+    <>
       <button
         onClick={onBack}
         className="flex items-center gap-1.5 text-xs font-bold text-brand-charcoal/80 hover:text-brand-forest transition mb-4 cursor-pointer"
@@ -168,8 +159,10 @@ export default function Paywall({ priceFen, isDemo = false, onBack, onAlreadyUnl
         <ArrowLeft size={14} />
         返回维度总览
       </button>
-
-      <div className="bg-white rounded-3xl border border-brand-stone shadow-sm overflow-hidden">
+    </>
+  );
+  const header = (
+    <>
         <div className="bg-brand-sage/40 px-6 py-5 border-b border-brand-stone/60">
           <div className="flex items-center gap-2 text-xs font-bold text-brand-moss">
             <Lock size={12} />
@@ -177,20 +170,31 @@ export default function Paywall({ priceFen, isDemo = false, onBack, onAlreadyUnl
           </div>
           <h2 className="text-lg font-extrabold text-brand-forest mt-1">{PRODUCT.features.ui1022 ? 'T2 深度评估 · 整份解锁' : '第二层深度评估 · 整份解锁'}</h2>
           <p className="text-xs text-brand-charcoal/80 mt-1">
-            依孩子的筛查结果安排要答的量表，答完生成深度报告与每周家庭活动。
+            按孩子的筛查结果安排要填的问卷，答完生成深度报告与每周家庭活动。
           </p>
         </div>
-
-        <div className="px-6 py-5 space-y-4">
+    </>
+  );
+  const price = (
+    <>
           <div className="flex items-baseline gap-1">
             <span className="text-sm font-bold text-brand-forest">¥</span>
-            <span className="text-4xl font-extrabold text-brand-forest tracking-tight">{formatFen(shownFen)}</span>
+            <span className="text-4xl font-extrabold text-brand-forest tracking-tight">{formatFen(listFen)}</span>
             <span className="text-xs text-brand-charcoal/80 ml-1">/ {pricing ? `${pricing.items} 项深度评估` : '整份一次'}</span>
             {pricing && (
               <span className="text-xs text-brand-charcoal/80 line-through ml-2">{PROMO_GUIDE_LABEL} ¥{formatFen(pricing.guidePriceFen)}</span>
             )}
           </div>
-
+    </>
+  );
+  const couponBlock = (
+    <>
+          {/* 優惠碼兌換（`T2_COUPON`）：與 T2 卡同一個元件；兌到之後下單照折後價收 */}
+          {pricing && <T2CouponField priceFen={pricing.priceFen} onApplied={setCoupon} />}
+    </>
+  );
+  const features = (
+    <>
           <ul className="space-y-2">
             {[
               { icon: FileText, text: PRODUCT.features.ui1022 ? 'T2 深度评估的问卷，由家长填写' : '第二层能力量表，由家长填写' },
@@ -204,21 +208,30 @@ export default function Paywall({ priceFen, isDemo = false, onBack, onAlreadyUnl
               </li>
             ))}
           </ul>
-
+    </>
+  );
+  const note = (
+    <>
           <div className="flex items-start gap-2 text-xs text-brand-charcoal/80 bg-brand-cream rounded-xl p-3 border border-brand-stone/40">
             <ShieldCheck size={12} className="shrink-0 mt-0.5 text-brand-moss" />
             <span>
-              一次解锁整份{PRODUCT.features.ui1022 ? ' T2 深度评估' : '第二层深度评估'}。权益绑定您的帐号，不绑定某一次筛查批次。付款由微信支付处理，本平台不接触您的支付信息。
+              一次解锁整份{PRODUCT.features.ui1022 ? ' T2 深度评估' : '第二层深度评估'}。解锁后跟着您的账号，以后重新筛查也能用。付款由微信支付处理，本平台不接触您的支付信息。
             </span>
           </div>
-
+    </>
+  );
+  const errorBox = (
+    <>
           {error && (
             <div className="flex items-start gap-2 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3">
               <AlertCircle size={14} className="shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
           )}
-
+    </>
+  );
+  const demo = (
+    <>
           {/*
             展示模式的略過入口。
             付費牆在這種環境下擋不住任何東西，藏起來只是讓展示站的深度評估無路可走。
@@ -247,6 +260,10 @@ export default function Paywall({ priceFen, isDemo = false, onBack, onAlreadyUnl
             </div>
           )}
 
+    </>
+  );
+  const pay = (
+    <>
           {pendingOrder ? (
             /*
              * 訂單開出來了，但微信下單那一段還沒接。**不能**顯示成功。
@@ -295,6 +312,53 @@ export default function Paywall({ priceFen, isDemo = false, onBack, onAlreadyUnl
               )}
             </button>
           )}
+    </>
+  );
+  // 電腦版（版型 C）：同一組區塊排成兩欄 —— 左邊包含什麼與付款說明，右邊價錢、優惠碼與付款鍵。
+  if (desk) {
+    return (
+      <div id="paywall-desktop" className="w-full text-left">
+        {backButton}
+        <div className="bg-white rounded-3xl border border-brand-stone shadow-sm overflow-hidden">
+          {header}
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,22rem)] gap-6 px-6 py-6">
+            <div className="space-y-4">
+              {features}
+              {note}
+            </div>
+            <div className="space-y-4 rounded-2xl border border-brand-stone/60 bg-brand-cream/40 p-5">
+              {price}
+              {couponBlock}
+              {errorBox}
+              {demo}
+              {pay}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-2xl mx-auto">
+      {backButton}
+
+      <div className="bg-white rounded-3xl border border-brand-stone shadow-sm overflow-hidden">
+        {header}
+
+        <div className="px-6 py-5 space-y-4">
+          {price}
+
+          {couponBlock}
+
+          {features}
+
+          {note}
+
+          {errorBox}
+
+          {demo}
+          {pay}
         </div>
       </div>
     </div>

@@ -5,6 +5,7 @@ import { PRODUCT } from '../productConfig';
 import { WORDING_1022 } from '../wording1022';
 import T1SupplementStep from './T1SupplementStep';
 import { applySupplement, supplementFromChild, supplementMissing, type SupplementAnswers } from '../utils/t1Supplement';
+import { childDraftKey, clearT1Draft, loadT1Draft, saveT1Draft } from '../utils/t1Draft';
 import LedoT1Questions from './ledo/LedoT1Questions';
 import { ALL_CLEAR_SUMMARY, SCREENING_DISCLAIMER, STATUS_WORDING, flaggedSummary } from '../utils/statusWording';
 import { 
@@ -82,13 +83,21 @@ export default function T1Screening({ child, onBack, onSaveT1Results, answeredBe
   // Group questions by dimension (each should have exactly 4 questions)
   const dimensionsList = Array.from(new Set(questions.map(q => q.dimensionId)));
   
+  // 中途離開（重新整理、微信切出去被回收）回來接著做：作答存在這支手機上（utils/t1Draft.ts）
+  const [draft] = useState(() => loadT1Draft(child, questions.map(q => q.id)));
   const [currentStep, setCurrentStep] = useState(0); // 0 to 8 representing the 9 dimensions
-  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [answers, setAnswers] = useState<Record<string, number>>(() => draft?.answers ?? {});
   const [isCompleted, setIsCompleted] = useState(false);
   const [calculatedScores, setCalculatedScores] = useState<DimensionScore[]>([]);
   /** 1022：九個方面答完之後的「补充资料」那一步（issue #83）。 */
-  const [atSupplement, setAtSupplement] = useState(false);
-  const [supplement, setSupplement] = useState<SupplementAnswers>(() => supplementFromChild(child, answeredBefore));
+  const [atSupplement, setAtSupplement] = useState(() => draft?.atSupplement === true);
+  const [supplement, setSupplement] = useState<SupplementAnswers>(() => draft?.supplement ?? supplementFromChild(child, answeredBefore));
+
+  const draftKey = childDraftKey(child);
+  React.useEffect(() => {
+    if (isCompleted || Object.keys(answers).length === 0) return;
+    saveT1Draft({ childKey: draftKey, answers, supplement, atSupplement });
+  }, [answers, supplement, atSupplement, isCompleted, draftKey]);
 
   const activeDimId = dimensionsList[currentStep];
   const activeQuestions = questions.filter(q => q.dimensionId === activeDimId);
@@ -180,6 +189,13 @@ export default function T1Screening({ child, onBack, onSaveT1Results, answeredBe
 
   const handleSubmitT1 = () => {
     // 1022：九個方面答完先到「补充资料」（issue #83），那一步按「生成报告」才交卷。
+    // 專案 B 不走那一步（那幾欄是給 T2 推薦與訓練用的，文案也這樣寫；2026-11-19）：結論頁在 1022 也不出現，
+    // 所以直接交給上層、到報告頁生成，跟 A 在补充资料按「生成报告」之後一樣。
+    if (PRODUCT.features.ui1022 && !PRODUCT.features.tier2And3) {
+      clearT1Draft();
+      onSaveT1Results(scoreAnswers());
+      return;
+    }
     if (PRODUCT.features.ui1022) {
       setAtSupplement(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -194,10 +210,12 @@ export default function T1Screening({ child, onBack, onSaveT1Results, answeredBe
   /** 1022（ADR-0014）：交卷就交給上層存成績與補充資料、到報告頁生成，結論頁不再出現。 */
   const handleSubmitWithSupplement = () => {
     if (supplementMissing(supplement).length > 0) return;
+    clearT1Draft();
     onSaveT1Results(scoreAnswers(), applySupplement(child, supplement));
   };
 
   const handleActivateDeepAssessment = () => {
+    clearT1Draft();
     onSaveT1Results(calculatedScores);
   };
 
@@ -352,7 +370,7 @@ export default function T1Screening({ child, onBack, onSaveT1Results, answeredBe
 
   const activeTheme = dimensionColors[activeDimId] || { bg: 'bg-emerald-50 text-emerald-700', text: 'text-emerald-800', border: 'border-emerald-200' };
 
-  if (PRODUCT.features.ui1022 && atSupplement) {
+  if (PRODUCT.features.ui1022 && PRODUCT.features.tier2And3 && atSupplement) {
     return (
       <T1SupplementStep
         value={supplement}
@@ -373,7 +391,7 @@ export default function T1Screening({ child, onBack, onSaveT1Results, answeredBe
         onSelect={handleSelectOption}
         onSubmit={handleSubmitT1}
         onExit={onBack}
-        {...(PRODUCT.features.ui1022 ? { submitLabel: '下一步' } : {})}
+        {...(PRODUCT.features.ui1022 ? { submitLabel: PRODUCT.features.tier2And3 ? '下一步' : '生成报告' } : {})}
       />
     );
   }

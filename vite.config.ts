@@ -16,10 +16,10 @@ import {WORDING_1022} from './src/wording1022';
  */
 function assertValidAppMode() {
   const raw = process.env.VITE_APP_MODE;
-  if (raw === undefined || raw === '' || raw === 'full' || raw === 't1only') return;
+  if (raw === undefined || raw === '' || raw === 'full' || raw === 't1only' || raw === 'adhd') return;
   throw new Error(
     `VITE_APP_MODE 的值無法辨識: ${JSON.stringify(raw)}。\n` +
-    `只接受 'full'（專案 A，含深度評估與付費）或 't1only'（專案 B，止於聯繫專家）。\n` +
+    `只接受 'full'（專案 A，含深度評估與付費）、't1only'（專案 B，止於聯繫專家）或 'adhd'（成人 ADHD）。\n` +
     `未設定時視為 'full'。`
   );
 }
@@ -54,22 +54,37 @@ function assertValidMallOpen() {
 }
 
 /**
- * 1022 開著（而且是專案 A）時，靜態頁寫新的 title、description，body 第一段放一行視覺隱藏、讀屏可讀的歡迎句。
+ * 電腦版側欄工作台的建置期開關（`VITE_DESKTOP_LAYOUT`，見 `src/productConfig.ts` 的 `features.desktopLayout`）。
+ * 只收 `1`／`0`；不設＝關。B 的建置不讀它，但打錯字一樣擋。
+ */
+function assertValidDesktopLayout() {
+  const raw = process.env.VITE_DESKTOP_LAYOUT;
+  if (raw === undefined || raw === '' || raw === '1' || raw === '0') return;
+  throw new Error(`VITE_DESKTOP_LAYOUT 的值無法辨識: ${JSON.stringify(raw)}。只接受 '1'（電腦版側欄）或 '0'（現行）；不設＝關。A、B 都適用。`);
+}
+
+/**
+ * 1022 開著時（A、B 都是，B 2026-11-19 起），靜態頁寫新的 title、description，body 第一段放一行視覺隱藏、讀屏可讀的歡迎句。
  * 專案 A 沒有微信公眾號 JS-SDK，微信的分享卡標題取網頁標題、說明取頁面第一段文字（規格「分享卡」，暫採）——
  * 執行期才設的 `document.title` 微信不一定等得到，所以寫進靜態檔。關著時 `index.html` 原封不動。
  */
-export function shareCardHtml1022(html: string): string {
+export function shareCardHtml1022(html: string, name: string = WORDING_1022.platformName): string {
   const hidden = 'position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0';
   return html
-    .replace(/<title>[^<]*<\/title>/, `<title>${WORDING_1022.documentTitle}</title>\n    <meta name="description" content="${WORDING_1022.shareDescription}" />`)
-    .replace('<body>', `<body>\n    <p style="${hidden}">${WORDING_1022.shareDescription}</p>`);
+    .replace(/<title>[^<]*<\/title>/, `<title>${name}</title>\n    <meta name="description" content="欢迎体验${name}" />`)
+    .replace('<body>', `<body>\n    <p style="${hidden}">欢迎体验${name}</p>`);
 }
 
+/** 專案 B 的系統名（同 `src/productConfig.ts` 的 t1only brand；這裡讀不到 `import.meta.env`，另寫一份，測試比對兩邊一致）。 */
+export const B_SYSTEM_NAME = '儿少综合发展评估系统';
+
 function shareCard1022(): Plugin {
-  const on = process.env.VITE_UI_1022 === '1' && process.env.VITE_APP_MODE !== 't1only';
+  // A、B 都寫；B 寫自己的系統名（2026-11-19 使用者：B 的名字改回「儿少综合发展评估系统」，其他維持）。成人 ADHD 不寫。
+  const on = process.env.VITE_UI_1022 === '1' && process.env.VITE_APP_MODE !== 'adhd';
+  const name = process.env.VITE_APP_MODE === 't1only' ? B_SYSTEM_NAME : WORDING_1022.platformName;
   return {
     name: 'sxk-share-card-1022',
-    transformIndexHtml: html => (on ? shareCardHtml1022(html) : html),
+    transformIndexHtml: html => (on ? shareCardHtml1022(html, name) : html),
   };
 }
 
@@ -129,14 +144,38 @@ function brandFont(): Plugin {
   };
 }
 
+/**
+ * 成人 ADHD（`VITE_APP_MODE=adhd`，`docs/specs/adhd-product-design.md`）：
+ * - 建置時把客戶頁面（插好 bridge 那一行）與 bridge.js 寫到 `dist/assess/`，伺服器在 `/assess/` 回它們；
+ * - 首頁標題換成 ADHD 的系統名（同 `src/productConfig.ts` 的 adhd brand）。
+ * 其他模式這個外掛什麼都不做。開發時 `/assess/` 由伺服器現組（`server.ts`）。
+ */
+export const ADHD_DOCUMENT_TITLE = '成人 ADHD 筛查';
+
+function adhdAssess(): Plugin {
+  const on = process.env.VITE_APP_MODE === 'adhd';
+  return {
+    name: 'sxk-adhd-assess',
+    transformIndexHtml: html => (on ? html.replace(/<title>[^<]*<\/title>/, `<title>${ADHD_DOCUMENT_TITLE}</title>`) : html),
+    async generateBundle() {
+      if (!on) return;
+      const { buildAssessFiles } = await import('./src/adhd/pageFiles');
+      const files = buildAssessFiles(__dirname);
+      this.emitFile({ type: 'asset', fileName: 'assess/index.html', source: files.html });
+      this.emitFile({ type: 'asset', fileName: 'assess/bridge.js', source: files.bridge });
+    },
+  };
+}
+
 export default defineConfig(() => {
   assertValidAppMode();
   assertValidUiLedo();
   assertValidUi1022();
   assertValidMallOpen();
+  assertValidDesktopLayout();
 
   return {
-    plugins: [react(), tailwindcss(), brandFont(), shareCard1022()],
+    plugins: [react(), tailwindcss(), brandFont(), shareCard1022(), adhdAssess()],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

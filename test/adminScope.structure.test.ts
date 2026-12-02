@@ -49,6 +49,8 @@ const SCOPED_TABLES = [
   't2_findings',
   // 2026-10-24（#112 代填）：居家訓練使用權與推薦綁定都是家長資料。目前只有代填那兩支碰（見例外清單）。
   'training_passes', 'referrer_bindings',
+  // 2026-11-24（成人 ADHD，APP_MODE=adhd）：評估紀錄。沒有 company_id，一律 JOIN users 帶條件。
+  'adhd_assessments',
 ];
 
 /**
@@ -77,6 +79,12 @@ const GLOBAL_TABLES: Record<string, string> = {
   redeem_batches:
     '兌換碼的批次（客戶 10/22，#110）：森心康發給推薦人的碼，不是家長資料。全域管理員看全部（requireGlobal），' +
     '推薦人只看自己的（referrerId 取自工作階段）。',
+  coupon_batches:
+    'T2 優惠券的批次（客戶 11/03，T2_COUPON）：森心康發的折扣碼，不是家長資料。只有全域管理員（requireGlobal）。',
+  revenue_split_rates:
+    '清分的比例（客戶 11/03，ADR-0016）：預設與每家公司、每位推薦人的覆寫，是森心康的設定，不是家長資料。只有全域管理員（requireGlobal）。',
+  coupon_codes:
+    '優惠券本身（客戶 11/03）。同兌換碼：用過的只帶家長編號與時間，不 JOIN users。',
   redeem_codes:
     '兌換碼本身（#110）。同上；用過的碼只帶家長編號與時間，不 JOIN users（家長的手機號另由對帳匯出那一支、只給全域管理員）。',
   home_media:
@@ -94,12 +102,16 @@ const CROSS_SCOPE_ALLOWLIST: Record<string, string> = {
   summaryByCompany:
     '跨公司彙總。合法地跨越公司邊界，但只回統計數字，不回任何個別家長；' +
     '路由層限定全域管理員。',
+  listSplitOrders:
+    '清分對帳（客戶 11/03，ADR-0016）：跨所有家長的付款，只帶家長編號、不 JOIN users（沒有手機號）。路由限全域管理員（requireGlobal），' +
+    '匯出每次在 admin_exports 記一筆（範圍 all），記不下就不給檔。',
   listRedeemLedger:
     '兌換碼對帳匯出（#113）：跨所有推薦人、帶出用掉碼的家長手機號。路由限全域管理員（requireGlobal），' +
     '每次匯出都在 admin_exports 記一筆（範圍 all），記不下就不給檔。',
   proxyLookup:
-    '推薦人代填前找家長（#112）：對象是還不在推薦人名下的家長，公司條件表達不了。以（推薦人的合作公司，手機號）' +
-    '找（與登入同一個鍵），別人名下的回 other、不回任何資料；只回孩子姓名、生日、性別。路由限推薦人。',
+    '推薦人代填前找家長（#112）：對象是還不在推薦人名下的家長，公司條件表達不了。已綁在這位推薦人名下的那一個帳號優先' +
+    '（2026-11-20：兌換來的家長公司可能與推薦人不同），否則以（推薦人的合作公司，手機號）找（與登入同一個鍵）；' +
+    '別人名下的回 other、不回任何資料；只回孩子姓名、生日、性別。路由限推薦人。',
   proxyFill:
     '推薦人代填（#112）：同上，一個交易裡找或建家長、擋掉別人名下的（一個字都不寫）、寫孩子資料與代填快照、' +
     '第一次代填才扣碼與綁定。路由限推薦人，推薦人編號取自工作階段。',

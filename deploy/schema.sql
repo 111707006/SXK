@@ -152,6 +152,11 @@ CREATE TABLE IF NOT EXISTS `payments` (
   `dimension_id` VARCHAR(64) DEFAULT NULL,
   -- 训练计划买几个月（1／3／6）；T2／T3 是 NULL。
   `months` TINYINT UNSIGNED NULL,
+  -- T2 订单用了哪一张优惠券（coupon_codes.id）、折前多少（分）；没用券是 NULL（2026-11-07）。
+  `coupon_code_id` INT UNSIGNED NULL,
+  `list_amount_fen` INT UNSIGNED NULL,
+  -- 清分（客户 11/03，ADR-0016，REVENUE_SPLIT）：开单那一刻的对方与比例；开关打开之前的订单是 NULL。
+  `split_snapshot` JSON NULL,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `paid_at` DATETIME DEFAULT NULL,
   INDEX `idx_user` (`user_id`),
@@ -711,10 +716,20 @@ CREATE TABLE IF NOT EXISTS `handoff_invites` (
   CONSTRAINT `fk_handoff_invites_admin` FOREIGN KEY (`admin_user_id`) REFERENCES `admin_users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 后台可编辑的条款（客户 11/03 第 14 页；迁移 deploy/migrations/2026-11-07-legal-documents.sql，只有专案 A、LEGAL_DOCS 用）。
+CREATE TABLE IF NOT EXISTS `legal_documents` (
+  `doc_key` ENUM('service','privacy') NOT NULL PRIMARY KEY,
+  `markdown` MEDIUMTEXT NOT NULL,
+  -- UTC（src/db/legalDocs.ts 写 UTC_TIMESTAMP()）
+  `updated_at` DATETIME NOT NULL,
+  -- 最后一次存档的后台帐号（admin_users.id）；帐号删了留着数字，不设外键
+  `updated_by` INT UNSIGNED NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 首页素材（客户 10/22，#87；迁移 deploy/migrations/2026-10-23-home-media.sql，只有专案 A 用）。
 CREATE TABLE IF NOT EXISTS `home_media` (
   `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  `slot` ENUM('splash','banner') NOT NULL,
+  `slot` ENUM('splash','banner','card_t1','card_training') NOT NULL,
   `kind` ENUM('image','video') NOT NULL,
   `url` VARCHAR(255) NOT NULL,
   -- 短片的封面（后台浏览器抽的一格）；图片是 NULL。
@@ -803,6 +818,38 @@ CREATE TABLE IF NOT EXISTS `redeem_codes` (
   CONSTRAINT `fk_redeem_codes_user` FOREIGN KEY (`used_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- T2 优惠券（客户 11/03，开关 T2_COUPON，迁移 2026-11-07-t2-coupons.sql）：与兑换码（VIP 兑换）分开的两张表。
+CREATE TABLE IF NOT EXISTS `coupon_batches` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  -- 后台自己认批次用的备注（例「11 月门诊」），不给家长看。
+  `note` VARCHAR(40) NULL,
+  -- percent：打几折，discount_value 是实付的百分比（50＝五折＝半价）；amount：减固定金额，discount_value 是分。
+  `discount_kind` ENUM('percent','amount') NOT NULL DEFAULT 'percent',
+  `discount_value` INT UNSIGNED NOT NULL DEFAULT 50,
+  `quantity` INT UNSIGNED NOT NULL,
+  -- 最后一天可以兑换（含当天）；NULL＝不过期。
+  `expires_on` DATE NULL,
+  `created_by` INT UNSIGNED NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT `fk_coupon_batches_admin` FOREIGN KEY (`created_by`) REFERENCES `admin_users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `coupon_codes` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `batch_id` INT UNSIGNED NOT NULL,
+  `code` CHAR(10) NOT NULL,
+  `status` ENUM('unused','used','void') NOT NULL DEFAULT 'unused',
+  -- 用掉它的家长。UNIQUE：每位家长只能用一张（NULL 不算重复）。家长帐号删掉留 NULL。
+  `used_by` INT UNSIGNED NULL,
+  `used_at` DATETIME NULL,
+  `voided_at` DATETIME NULL,
+  UNIQUE KEY `uk_coupon_codes_code` (`code`),
+  UNIQUE KEY `uk_coupon_codes_used_by` (`used_by`),
+  INDEX `idx_coupon_codes_batch` (`batch_id`, `status`),
+  CONSTRAINT `fk_coupon_codes_batch` FOREIGN KEY (`batch_id`) REFERENCES `coupon_batches` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_coupon_codes_user` FOREIGN KEY (`used_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ============================================================
 -- 既有数据库的迁移（sxk_db 已建过旧版 users 时执行）
 -- ============================================================
@@ -836,3 +883,89 @@ CREATE TABLE IF NOT EXISTS `redeem_codes` (
 -- 这份脚本不碰既有资料列。要清掉的话请自行确认后手动执行：
 --   DELETE FROM `users` WHERE `email` = 'test@test.com';
 -- 它现在是一列没有任何登入路径走得到的资料。
+
+-- 清分的比例（客户 11/03，ADR-0016；迁移 deploy/migrations/2026-11-07-revenue-split.sql）。
+CREATE TABLE IF NOT EXISTS `revenue_split_rates` (
+  -- default：预设那一组（ref_id 固定 0）；company：某家合作公司（companies.id）；referrer：某位推荐人（referrers.id）。
+  `scope` ENUM('default','company','referrer') NOT NULL,
+  `ref_id` INT UNSIGNED NOT NULL DEFAULT 0,
+  -- 万分比（2000＝20%）；NULL＝没设，往上一层找（推荐人 → 公司 → 预设 → 程式里的 20%）。
+  -- platform_bp：平台拿扣掉微信手续费之后的几成；company_bp：三方时合作公司拿「对方那一份」的几成（其余给治疗师）。
+  `platform_bp` SMALLINT UNSIGNED NULL,
+  `company_bp` SMALLINT UNSIGNED NULL,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`scope`, `ref_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 微信分账（ADR-0017，PROFIT_SHARING，deploy/migrations/2026-11-17-profit-sharing.sql）
+CREATE TABLE IF NOT EXISTS `profit_sharing_receivers` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  -- 对方是谁：company＝合作公司（companies.id）；referrer＝推荐人（referrers.id）。一个对方一个接收方。
+  `party_kind` ENUM('company','referrer') NOT NULL,
+  `ref_id` INT UNSIGNED NOT NULL,
+  -- MERCHANT_ID：对方的微信支付商户号；PERSONAL_OPENID：个人在服务号底下的 openid（钱进微信零钱）。
+  `account_type` ENUM('MERCHANT_ID','PERSONAL_OPENID') NOT NULL,
+  `account` VARCHAR(64) NOT NULL,
+  -- 商户全称（MERCHANT_ID 必填，送给微信前加密）；个人不存姓名。
+  `name` VARCHAR(128) NULL,
+  `relation_type` VARCHAR(32) NOT NULL DEFAULT 'PARTNER',
+  `active` TINYINT(1) NOT NULL DEFAULT 1,
+  -- 微信那边「添加分账接收方」成功的时间；NULL＝还没加成功，不能分。
+  `wx_added_at` DATETIME NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY `uniq_party` (`party_kind`, `ref_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `profit_sharing_orders` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  -- 一笔订单一列（payments.id）。开单时带了 profit_sharing 的订单才有这一列。
+  `payment_id` BIGINT UNSIGNED NOT NULL,
+  -- awaiting：开单时记下、等付款与退款期；created：金额算好、微信还没受理；processing：微信处理中；
+  -- finished：分完（个别接收方失败写在 error）；failed：没分出去（看 error）。
+  `state` ENUM('awaiting','created','processing','finished','failed') NOT NULL DEFAULT 'awaiting',
+  -- share＝请求分账（剩下的同时解冻）；unfreeze＝没有可分的，只解冻。
+  `kind` ENUM('share','unfreeze') NULL,
+  -- 第几次送（失败重试换一个商户分账单号 PS<订单 id>A<第几次>）。
+  `attempt` SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  `out_order_no` VARCHAR(64) NULL,
+  -- 微信分账单号；NULL＝微信没受理过。
+  `wx_order_id` VARCHAR(64) NULL,
+  -- 每一方该拿多少、这次分了多少、没分的原因（src/profitSharing/plan.ts 的 PlanLine[]）。
+  `detail` JSON NULL,
+  `shared_fen` INT UNSIGNED NOT NULL DEFAULT 0,
+  -- 该给对方、但没从微信分出去的（超过最高分账比例、对方没登记接收方、分账失败）：线下结。
+  `offline_fen` INT UNSIGNED NOT NULL DEFAULT 0,
+  `error` VARCHAR(255) NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY `uniq_payment` (`payment_id`),
+  UNIQUE KEY `uniq_out_order_no` (`out_order_no`),
+  INDEX `idx_state` (`state`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 家长在服务号底下的微信 openid（JSAPI 支付，2026-11-08，deploy/migrations/2026-11-08-wechat-openids.sql）
+CREATE TABLE IF NOT EXISTS `wechat_openids` (
+  `user_id` INT UNSIGNED NOT NULL,
+  `appid` VARCHAR(32) NOT NULL,
+  `openid` VARCHAR(64) NOT NULL,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`user_id`, `appid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 成人 ADHD 的评估纪录（APP_MODE=adhd，2026-11-24，deploy/migrations/2026-11-24-adhd-assessments.sql）
+CREATE TABLE IF NOT EXISTS `adhd_assessments` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT UNSIGNED NOT NULL,
+  `client_case_id` VARCHAR(100) NOT NULL,
+  `page_version` VARCHAR(40) NOT NULL,
+  `payload` JSON NOT NULL,
+  `subject_name` VARCHAR(100) NOT NULL,
+  `conclusion_status` VARCHAR(20) NOT NULL,
+  `conclusion_title` VARCHAR(100) NOT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY `uk_user_case` (`user_id`, `client_case_id`),
+  INDEX `idx_user_created` (`user_id`, `created_at`),
+  CONSTRAINT `fk_adhd_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

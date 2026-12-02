@@ -31,19 +31,37 @@ import { generateHandoffCode } from '../handoff/core';
 import { INVITE_BATCH_MAX, inviteStatus, type InviteStatus } from '../handoff/invite';
 import { referrerMayCall } from './referrerAccess';
 import { formatCode, generateCode, MAX_BATCH } from '../redeem/codes';
+import {
+  DEFAULT_COUPON_DISCOUNT,
+  MAX_COUPON_AMOUNT_FEN,
+  MAX_COUPON_BATCH,
+  MAX_COUPON_NOTE,
+  readCouponDiscount,
+  readCouponExpiry,
+  type CouponDiscount,
+} from '../t2/coupon';
 import { redeemLedgerFileName, redeemLedgerWorkbook } from './redeemXlsx';
+import { splitLedgerFileName, splitLedgerWorkbook } from './splitXlsx';
+import { ledgerByParty, ledgerRows, ledgerTotals, SPLIT_ORDERS_MAX, SPLIT_TOO_MANY } from '../revenueSplit/ledger';
+import { DEFAULT_COMPANY_BP, DEFAULT_PLATFORM_BP, bpFromPercent } from '../revenueSplit/split';
+import { registerProfitSharingRoutes, type ProfitSharingAdminDeps } from '../profitSharing/adminRoutes';
 import { isPassMonths } from '../t2/trainingPass';
 import { proxyFindings, readProxyInput } from '../t2/proxySnapshot';
 import { calculateAgeMonth } from '../utils/dateUtils';
 import { calendarDateOf } from '../t2/weeks';
 import { looksLike, MAX_POSTER_BYTES, mediaUrlOf, readSeconds, saveActivityMedia, saveUpload, stepImageStem, type MediaKind, type UploadSpec } from './activityMedia';
-import { isSafeMediaLink, MAX_HOME_IMAGE_BYTES, MAX_HOME_VIDEO_BYTES, type HomeMediaKind } from '../homeMedia/shape';
+import { loadLegalDocs, saveLegalDoc } from '../db/legalDocs';
+import { readLegalMarkdown } from '../legal/markdown';
+import { isLegalDocKey } from '../legal/shape';
+import { HOME_CARD_SLOTS, isHomeMediaSlot, isSafeMediaLink, MAX_HOME_IMAGE_BYTES, MAX_HOME_VIDEO_BYTES, type HomeMediaKind } from '../homeMedia/shape';
 import path from 'path';
 import crypto from 'crypto';
+import { listWecomQrs, removeWecomQr, saveWecomQr, type WecomQrKey } from '../wecomQr/store';
 import { buildSummaryTable, readSummaryOptions, readSummaryPage, summaryPageOf } from './parentSummary';
 import { developmentIndex } from '../developmentIndex/developmentIndex';
 import type { DevelopmentIndexOf } from './parentSummary';
 import { summaryFileName, summaryWorkbook } from './summaryXlsx';
+import { registerAdhdAdminRoutes } from '../adhd/adminRoutes';
 
 const BCRYPT_ROUNDS = 10;
 
@@ -123,8 +141,21 @@ export interface AdminRouterHooks {
    * 只有專案 A、開關 `HOME_MEDIA` 開著才傳；沒有就是關閉 —— 那幾支不註冊（404）。
    */
   homeMediaDir?: string;
+  /**
+   * 企業微信客服二維碼（使用者 2026-11-10，`src/wecomQr/store.ts`）要寫進的目錄（同一個 `MEDIA_DIR`，檔案在 `wecom/`）。
+   * 只有專案 A 傳（`/media` 只在 A 掛）；沒有就那幾支不註冊（404），後台「合作公司」分頁就不畫那一塊。
+   */
+  wecomQrDir?: string;
   /** 兌換碼（#110）：只有專案 A、`TRAINING_PLAN` 開著才傳 `true`；沒有就那幾支不註冊。 */
   redeemCodes?: boolean;
+  /** 後台可編輯的條款（11/03 第 14 頁）：只有專案 A、`LEGAL_DOCS` 開著才傳 `true`；沒有就那兩支不註冊（404）。 */
+  legalDocs?: boolean;
+  /** T2 優惠券（客戶 11/03，`T2_COUPON`）：只在專案 A、開關開著才註冊那幾支。 */
+  coupons?: boolean;
+  /** 清分（客戶 11/03，`REVENUE_SPLIT`，ADR-0016）：只在專案 A、開關開著才傳；`feeBp` 是伺服器的微信手續費設定。 */
+  revenueSplit?: { feeBp: number };
+  /** 微信分账（`PROFIT_SHARING`，ADR-0017）：只在專案 A、開關開著才傳；資料層與微信 API 由伺服器注入。 */
+  profitSharing?: Omit<ProfitSharingAdminDeps, 'partyExists'>;
   /**
    * 家長詳情帶不帶最新的 T2 報告快照（#67）。只有專案 A 傳 `true`；B 沒有 T2，
    * 詳情裡就沒有 `t2Report` 這一欄，資料層也一次都不問。
@@ -135,6 +166,8 @@ export interface AdminRouterHooks {
    * 沒傳就是同齡估算（#68 的預設）。
    */
   developmentIndexOf?: DevelopmentIndexOf;
+  /** 成人 ADHD（`APP_MODE=adhd`）：受評者評估的列表、單筆、導出（`src/adhd/adminRoutes.ts`）。其他模式不傳＝不註冊。 */
+  adhd?: boolean;
 }
 
 export interface HandoffInviteReport {
@@ -323,6 +356,8 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
     }
     return result.condition;
   }
+
+  if (hooks.adhd) registerAdhdAdminRoutes(router, withScope);
 
   // ── 家長列表 ──
   router.get('/parents', async (req: AuthedRequest, res) => {
@@ -846,6 +881,248 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
     }
   });
 
+  // ── T2 優惠券（客戶 11/03，`src/t2/coupon.ts`；只在 A、`T2_COUPON` 開著才註冊）──
+  // 全域管理員批量產、改折法與到期日、看使用狀況、匯出未用的、作廢。與上面的兌換碼（VIP 兌換）是兩條線、兩個分頁。
+  // ── 清分（客戶 11/03〈清分〉，ADR-0016；只在 A、`REVENUE_SPLIT` 開著才註冊）──
+  // 全域管理員看與改比例（預設＋每家公司、每位推薦人的覆寫）、看一段日期每筆訂單各方金額、匯出對帳。不留修改紀錄（規格）。
+  if (hooks.revenueSplit) {
+    const feeBp = hooks.revenueSplit.feeBp;
+    const DATE = /^\d{4}-\d{2}-\d{2}$/;
+    const readRange = (q: any): { from: string; to: string } | null => {
+      const from = typeof q?.from === 'string' ? q.from : '';
+      const to = typeof q?.to === 'string' ? q.to : '';
+      if (!DATE.test(from) || !DATE.test(to) || from > to) return null;
+      if (Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) return null;
+      // 一次最多一年：對帳是一個月一個月看的，太長的一段會把整張表讀進記憶體。
+      if (Date.parse(to) - Date.parse(from) > 366 * 86400_000) return null;
+      return { from, to };
+    };
+
+    const tooMany = (res: any, err: any): boolean => {
+      if (err?.code !== SPLIT_TOO_MANY) return false;
+      res.status(413).json({ error: `这段日期的订单超过 ${SPLIT_ORDERS_MAX} 笔，请把日期缩短再看。`, code: SPLIT_TOO_MANY });
+      return true;
+    };
+
+    router.get('/revenue-split', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      try {
+        const [rates, companies, referrers] = await Promise.all([store.listSplitRates(), store.listCompanies(), store.listReferrers()]);
+        res.json({
+          feeBp,
+          fallback: { platformBp: DEFAULT_PLATFORM_BP, companyBp: DEFAULT_COMPANY_BP },
+          rates,
+          companies: companies.map(c => ({ id: c.id, name: c.name, active: c.active })),
+          referrers: referrers.map(r => ({ id: r.id, name: r.name, kind: r.kind, companyId: r.companyId, companyName: r.companyName, active: r.active })),
+        });
+      } catch (err: any) {
+        console.error('[Admin] revenue split settings failed:', err.message);
+        res.status(500).json({ error: '读取清分设定失败。' });
+      }
+    });
+
+    router.put('/revenue-split/rates', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      const body = req.body ?? {};
+      const scope = body.scope;
+      if (scope !== 'default' && scope !== 'company' && scope !== 'referrer') return void res.status(400).json({ error: '设定对象不正确。' });
+      const refId = scope === 'default' ? 0 : body.refId;
+      if (scope !== 'default' && !(Number.isInteger(refId) && refId > 0)) return void res.status(400).json({ error: '设定对象不正确。' });
+      const platformBp = bpFromPercent(body.platformPercent ?? null);
+      const companyBp = bpFromPercent(body.companyPercent ?? null);
+      if (platformBp === undefined || companyBp === undefined) {
+        return void res.status(400).json({ error: '比例要是 0 到 100 之间的数字（最多两位小数），留空＝沿用上一层。' });
+      }
+      try {
+        if (scope === 'company') {
+          if (!(await store.findCompanyById(refId))) return void res.status(404).json({ error: '找不到这家合作公司。' });
+        } else if (scope === 'referrer') {
+          if (!(await store.findReferrer(refId))) return void res.status(404).json({ error: '找不到这位推荐人。' });
+        }
+        await store.setSplitRate({ scope, refId, platformBp, companyBp });
+        res.json({ ok: true });
+      } catch (err: any) {
+        console.error('[Admin] setSplitRate failed:', err.message);
+        res.status(500).json({ error: '保存清分比例失败。' });
+      }
+    });
+
+    router.get('/revenue-split/orders', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      const range = readRange(req.query);
+      if (!range) return void res.status(400).json({ error: '日期不正确（YYYY-MM-DD，起日不晚于迄日，一次最多一年）。' });
+      try {
+        const rows = ledgerRows(await store.listSplitOrders(range.from, range.to));
+        res.json({ ...range, rows, totals: ledgerTotals(rows), byParty: ledgerByParty(rows) });
+      } catch (err: any) {
+        if (tooMany(res, err)) return;
+        console.error('[Admin] listSplitOrders failed:', err.message);
+        res.status(500).json({ error: '读取订单失败。' });
+      }
+    });
+
+    // 匯出：同兌換碼對帳，每次在 `admin_exports` 記一筆（範圍 all），**記不下就 500、不給檔**。
+    router.post('/revenue-split/export', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      const range = readRange(req.body);
+      if (!range) return void res.status(400).json({ error: '日期不正确（YYYY-MM-DD，起日不晚于迄日，一次最多一年）。' });
+      try {
+        const rows = ledgerRows(await store.listSplitOrders(range.from, range.to));
+        const file = await splitLedgerWorkbook(rows);
+        await store.recordExport({
+          adminUserId: req.admin!.adminUserId,
+          condition: { kind: 'all' },
+          kind: 'revenue_split',
+          rowCount: rows.length,
+          filters: JSON.stringify(range),
+          requestIp: req.ip ?? null,
+        });
+        const name = splitLedgerFileName(range.from, range.to);
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename="revenue-split.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}`);
+        res.setHeader('Cache-Control', 'no-store');
+        res.send(file);
+      } catch (err: any) {
+        if (tooMany(res, err)) return;
+        console.error('[Admin] revenue split export failed:', err.message);
+        res.status(500).json({ error: '导出失败，请稍后再试。' });
+      }
+    });
+  }
+
+  if (hooks.profitSharing) {
+    registerProfitSharingRoutes(router, requireGlobal, {
+      ...hooks.profitSharing,
+      partyExists: async (kind, refId) => Boolean(kind === 'company' ? await store.findCompanyById(refId) : await store.findReferrer(refId)),
+    });
+  }
+
+  if (hooks.coupons) {
+    const idParam = (req: AuthedRequest): number | null => (/^\d{1,9}$/.test(String(req.params.id)) ? Number(req.params.id) : null);
+    const readNote = (raw: unknown): string | null | undefined => {
+      if (raw === undefined) return undefined;
+      if (raw === null) return null;
+      if (typeof raw !== 'string') return undefined;
+      const t = raw.trim();
+      return t.length > MAX_COUPON_NOTE ? undefined : t || null;
+    };
+
+    router.get('/coupons', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      try {
+        res.json({ batches: await store.listCouponBatches() });
+      } catch (err: any) {
+        console.error('[Admin] listCouponBatches failed:', err.message);
+        res.status(500).json({ error: '读取优惠券失败。' });
+      }
+    });
+
+    router.post('/coupons', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      const body = req.body ?? {};
+      const discount = body.discountKind === undefined && body.discountValue === undefined
+        ? DEFAULT_COUPON_DISCOUNT
+        : readCouponDiscount(body.discountKind, body.discountValue);
+      if (!discount) return void res.status(400).json({ error: `折扣不正确：打折填 1–99（50＝五折），减额填 1 分到 ¥${MAX_COUPON_AMOUNT_FEN / 100}。` });
+      const quantity = body.quantity;
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_COUPON_BATCH) {
+        return void res.status(400).json({ error: `一次产 1 到 ${MAX_COUPON_BATCH} 张。` });
+      }
+      const expiresOn = readCouponExpiry(body.expiresOn);
+      if (expiresOn === undefined) return void res.status(400).json({ error: '到期日不正确（YYYY-MM-DD）。' });
+      const note = readNote(body.note);
+      if (note === undefined && body.note !== undefined) return void res.status(400).json({ error: `备注最多 ${MAX_COUPON_NOTE} 个字。` });
+      try {
+        const batchId = await store.createCouponBatch({
+          note: note ?? null,
+          discount,
+          quantity,
+          expiresOn,
+          createdBy: req.admin!.adminUserId,
+          generate: () => generateCode(max => crypto.randomInt(max)),
+        });
+        res.json({ batchId, codes: await store.listCouponCodes(batchId) });
+      } catch (err: any) {
+        console.error('[Admin] createCouponBatch failed:', err.message);
+        res.status(500).json({ error: '产生优惠券失败。' });
+      }
+    });
+
+    router.patch('/coupons/:id', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      const id = idParam(req);
+      if (id === null) return void res.status(404).json({ error: '找不到这一批优惠券。' });
+      const body = req.body ?? {};
+      const patch: { discount?: CouponDiscount; expiresOn?: string | null; note?: string | null } = {};
+      if (body.discountKind !== undefined || body.discountValue !== undefined) {
+        const discount = readCouponDiscount(body.discountKind, body.discountValue);
+        if (!discount) return void res.status(400).json({ error: '折扣不正确：打折填 1–99（50＝五折），减额填分。' });
+        patch.discount = discount;
+      }
+      if (body.expiresOn !== undefined) {
+        const expiresOn = readCouponExpiry(body.expiresOn);
+        if (expiresOn === undefined) return void res.status(400).json({ error: '到期日不正确（YYYY-MM-DD）。' });
+        patch.expiresOn = expiresOn;
+      }
+      if (body.note !== undefined) {
+        const note = readNote(body.note);
+        if (note === undefined) return void res.status(400).json({ error: `备注最多 ${MAX_COUPON_NOTE} 个字。` });
+        patch.note = note;
+      }
+      if (Object.keys(patch).length === 0) return void res.status(400).json({ error: '没有要改的。' });
+      try {
+        const affected = await store.updateCouponBatch(id, patch);
+        if (affected === 0) return void res.status(404).json({ error: '找不到这一批优惠券。' });
+        res.json({ ok: true });
+      } catch (err: any) {
+        console.error('[Admin] updateCouponBatch failed:', err.message);
+        res.status(500).json({ error: '更新优惠券失败。' });
+      }
+    });
+
+    router.get('/coupons/:id/codes', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      const id = idParam(req);
+      if (id === null) return void res.status(404).json({ error: '找不到这一批优惠券。' });
+      try {
+        res.json({ codes: await store.listCouponCodes(id) });
+      } catch (err: any) {
+        console.error('[Admin] listCouponCodes failed:', err.message);
+        res.status(500).json({ error: '读取优惠券失败。' });
+      }
+    });
+
+    router.get('/coupons/:id/codes.csv', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      const id = idParam(req);
+      if (id === null) return void res.status(404).json({ error: '找不到这一批优惠券。' });
+      try {
+        const codes = await store.listCouponCodes(id);
+        const lines = ['优惠码', ...codes.filter(c => c.status === 'unused').map(c => formatCode(c.code))];
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(`未用优惠码-第${id}批.csv`)}`);
+        res.setHeader('Cache-Control', 'no-store');
+        res.send('﻿' + lines.join('\r\n') + '\r\n');
+      } catch (err: any) {
+        console.error('[Admin] export coupons failed:', err.message);
+        res.status(500).json({ error: '导出优惠券失败。' });
+      }
+    });
+
+    router.post('/coupon-codes/:id/void', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      const id = idParam(req);
+      try {
+        const affected = id === null ? 0 : await store.voidCouponCode(id);
+        if (affected === 0) return void res.status(409).json({ error: '这张优惠券不存在、已经用过，或已经作废。' });
+        res.json({ ok: true });
+      } catch (err: any) {
+        console.error('[Admin] voidCouponCode failed:', err.message);
+        res.status(500).json({ error: '作废优惠券失败。' });
+      }
+    });
+  }
+
   // ── 兌換碼（客戶 10/22，#110；只在 A、`TRAINING_PLAN` 開著才註冊）──
   // 全域管理員替推薦人產碼、看、匯出、作廢；推薦人只看與匯出自己的（推薦人編號取自工作階段）。
   if (hooks.redeemCodes) {
@@ -888,7 +1165,7 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       const id = referrerIdParam(req);
       const months = req.body?.months;
       const quantity = req.body?.quantity;
-      if (!isPassMonths(months)) return void res.status(400).json({ error: '方案只有 1、3、6 个月。' });
+      if (!isPassMonths(months)) return void res.status(400).json({ error: '方案只有 1、3、6、12 个月。' });
       if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_BATCH) {
         return void res.status(400).json({ error: `一次产 1 到 ${MAX_BATCH} 组。` });
       }
@@ -1294,6 +1571,67 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
     router.put('/activities/:id/steps/:n/image', uploadStepImage);
   }
 
+  // ── 企業微信客服二維碼（使用者 2026-11-10；`src/wecomQr/store.ts`）──
+  //
+  // 全域管理員才碰得到，畫在「合作公司」分頁：一張預設＋每家公司各一張（選填）。上傳＝請求本體就是圖（同首頁素材），
+  // 檔名由伺服器決定；DELETE 拿掉，回到上一層。
+  const wecomDir = hooks.wecomQrDir;
+  if (wecomDir) {
+    const keyOf = async (raw: string): Promise<WecomQrKey | null> => {
+      if (raw === 'default') return 'default';
+      if (!/^\d{1,9}$/.test(raw)) return null;
+      const company = await store.findCompanyById(Number(raw));
+      return company && company.active ? { companyId: company.id } : null;
+    };
+    /** 清單只留啟用中公司的；停用或已不存在的公司，檔案順手清掉（`listWecomQrs` 的 `keepCompanyIds`）。 */
+    const listActiveWecomQrs = async () =>
+      listWecomQrs(wecomDir, new Set((await store.listCompanies()).filter(c => c.active).map(c => c.id)));
+    router.get('/wecom-qr', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      try {
+        res.json(await listActiveWecomQrs());
+      } catch (err: any) {
+        console.error('[Admin] list wecom qr failed:', err.message);
+        res.status(500).json({ error: '读取二维码失败。' });
+      }
+    });
+    router.put('/wecom-qr/:key', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) { req.resume(); return; }
+      try {
+        const key = await keyOf(String(req.params.key));
+        if (!key) {
+          req.resume();
+          res.status(404).json({ error: '找不到这家公司。' });
+          return;
+        }
+        const saved = await saveWecomQr(req, req.headers['content-type'], wecomDir, key);
+        if (!saved.ok) {
+          res.status(saved.status).json({ error: saved.error });
+          return;
+        }
+        res.json(await listActiveWecomQrs());
+      } catch (err: any) {
+        console.error('[Admin] upload wecom qr failed:', err.message);
+        res.status(500).json({ error: '上传二维码失败，请再试一次。' });
+      }
+    });
+    router.delete('/wecom-qr/:key', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      try {
+        const key = await keyOf(String(req.params.key));
+        if (!key) {
+          res.status(404).json({ error: '找不到这家公司。' });
+          return;
+        }
+        await removeWecomQr(wecomDir, key);
+        res.json(await listActiveWecomQrs());
+      } catch (err: any) {
+        console.error('[Admin] remove wecom qr failed:', err.message);
+        res.status(500).json({ error: '移除二维码失败。' });
+      }
+    });
+  }
+
   // ── 首頁素材（客戶 10/22，#87／#88；`src/homeMedia/shape.ts`）──
   //
   // 全域管理員才碰得到（全站一套，不屬於任何一家合作公司）。新增＝上傳一個檔（請求本體就是檔案，同示範片），
@@ -1318,14 +1656,20 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       }
     });
 
-    // `POST /home-media?slot=banner|splash&kind=image|video`，本體是檔案。
+    // `POST /home-media?slot=banner|splash|card_t1|card_training&kind=image|video`，本體是檔案。
     router.post('/home-media', async (req: AuthedRequest, res) => {
       if (!requireGlobal(req, res)) { req.resume(); return; }
       const slot = req.query.slot;
       const kind = req.query.kind;
-      if ((slot !== 'splash' && slot !== 'banner') || (kind !== 'image' && kind !== 'video')) {
+      if (!isHomeMediaSlot(slot) || (kind !== 'image' && kind !== 'video')) {
         req.resume();
-        res.status(400).json({ error: '要指定位置（开屏／轮播）与种类（图片／短片）。' });
+        res.status(400).json({ error: '要指定位置（开屏／轮播／首页卡片）与种类（图片／短片）。' });
+        return;
+      }
+      // 首頁卡片（11/03 第 7 頁）只收圖片。
+      if (HOME_CARD_SLOTS.includes(slot) && kind !== 'image') {
+        req.resume();
+        res.status(400).json({ error: '首页卡片只收图片（jpg／png）。' });
         return;
       }
       try {
@@ -1395,6 +1739,48 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       } catch (err: any) {
         console.error('[Admin] updateHomeMedia failed:', err.message);
         res.status(500).json({ error: '更新素材失败。' });
+      }
+    });
+  }
+
+  // ── 條款（客戶 11/03 第 14 頁，`LEGAL_DOCS`；`src/legal/`、`src/db/legalDocs.ts`）──
+  //
+  // 全站一套，只有全域管理員。存檔＝整份換掉；「最后更新日期」由資料庫填當下。沒有刪除、沒有歷史：
+  // 改了不要求家長重新勾同意（使用者 2026-11-06）。還沒存過的那一份回 null，後台編輯器從內建條款起頭。
+  if (hooks.legalDocs) {
+    router.get('/legal', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      try {
+        res.json(await loadLegalDocs());
+      } catch (err: any) {
+        console.error('[Admin] loadLegalDocs failed:', err.message);
+        res.status(500).json({ error: '读取条款失败。' });
+      }
+    });
+
+    router.put('/legal/:doc', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      const key = req.params.doc;
+      if (!isLegalDocKey(key)) {
+        res.status(404).json({ error: '没有这一份条款。' });
+        return;
+      }
+      const read = readLegalMarkdown((req.body ?? {}).markdown);
+      if (!read.ok) {
+        res.status(400).json({ error: read.error });
+        return;
+      }
+      const identity = req.admin!;
+      try {
+        const doc = await saveLegalDoc(key, read.markdown, 'adminUserId' in identity ? identity.adminUserId : null);
+        if (!doc) {
+          res.status(503).json({ error: '没有资料库，条款存不进去。' });
+          return;
+        }
+        res.json({ doc });
+      } catch (err: any) {
+        console.error('[Admin] saveLegalDoc failed:', err.message);
+        res.status(500).json({ error: '条款存档失败，请再试一次。' });
       }
     });
   }

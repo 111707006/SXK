@@ -101,6 +101,8 @@ describe('導覽只經過 layerStack', () => {
     const app = stripComments(read('src/App.tsx'));
     expect(app).toContain("lazy(() => import('./components/training/TrainingPage'))");
     expect(app).toContain("id: 'nav-training-btn'");
+    // 代填過或有使用權、沒做 T1 的家長，導覽列這一格也要按得到（2026-11-20）
+    expect(app).toContain("disabled: completedScores.length === 0 && !proxyFilled && trainingPass?.active !== true");
     expect(app).toMatch(/currentView === 'training' && PRODUCT\.features\.tier2And3/);
     // 報告第六段的連結帶到同一頁
     expect(app).toContain("onOpenTraining={() => setCurrentView('training')}");
@@ -237,6 +239,7 @@ describe('票 7：詳情、播放器、打卡成功、抽屜', () => {
   it('「练过 N」與「看打卡日历」開打卡日曆（票 8 接上真的頁）', () => {
     expect(overlay).toMatch(/case 'calendar':\s*return <CalendarScreen \/>;/);
     expect(detail).toContain("nav.openPage({ name: 'calendar' })");
-    expect(checkin).toContain("nav.openPage({ name: 'calendar' })");
+    // 打卡成功 → 日曆是換掉那一層（返回不回到打卡成功，2026-11-10 清單第 20 條）
+    expect(checkin).toContain("nav.replacePage({ name: 'calendar' })");
   });
 });

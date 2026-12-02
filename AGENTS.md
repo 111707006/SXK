@@ -35,6 +35,7 @@
 │   │   ├── T1Screening.tsx          # T1筛查
 │   │   ├── T2Entrance.tsx           # T2 入口（题量、开始作答；挂在即时 T1 报告上，#56）；诊断方向那一格 2026-09-29 拿掉
 │   │   ├── T2Assessment.tsx         # T2 逐支作答：工具清单（已完成／加测提示）＋ 作答表单（#58）；底下「生成报告／查看上次的报告」（#61）
+│   │   ├── T2CouponField.tsx        # T2 价钱下面的「优惠码兑换」（`T2_COUPON`，客户 11/03）：独立一块，T2 卡与解锁页共用；`GET /api/coupon` 404 就不画
 │   │   ├── T2EntranceV3.tsx         # T2 v3 入口（`T2_RECOMMEND_V3`）：plan 是 `version: 'v3'` 时 T2Entrance 改画它；只画 parentPlanV3 组好的字
 │   │   ├── T2AssessmentV3.tsx       # T2 v3 逐支作答：推荐清单（第一次／第二次＋近 90 天做过的）、题库打开才载、formV3、交卷带 toolkitVersion
 │   │   ├── T2ReportV3.tsx           # T2 v3 报告页：快照是 kit-20260923 时 T2Report 改画它；提示、九宫格、各方面段落（伺服器存的 prose）、生活品质、气质偏向、作答回顾；页面本身不叫模型
@@ -87,6 +88,15 @@
 │   ├── developmentIndex/  # 发育指数（#68，规格 client-changes-2026-10-17 §3.2）：**只给伺服器**，家长端走不到（test/developmentIndex.structure.test.ts）
 │   │   ├── passRates.ts   # 180 题逐题通过率：denver（Denver II-Jimma Table 3，CC BY 4.0）／cdc（2022 里程碑）／ai；档头写出处与已知限制
 │   │   └── developmentIndex.ts # T1 逐题作答＋篩查月龄 → 100／90／80／75／70（题目独立卷积）；读不到逐题作答回 null
+│   ├── revenueSplit/      # 清分（ADR-0016）：split.ts 对方与比例的快照、金额怎么取整；ledger.ts 对帐列与合计（前端也载）；`.xlsx` 在 src/admin/splitXlsx.ts
+│   ├── profitSharing/     # 微信分账（ADR-0017，`PROFIT_SHARING`）：plan.ts 一笔实际分多少（最高分账比例、线下结）与设定；wechatApi.ts 四支 APIv3（添加接收方、请求分账、解冻、查询）与敏感栏位加密；run.ts 执行一轮；adminRoutes.ts 后台端点；资料层 src/db/profitSharing.ts；画面 src/admin/panels/ProfitSharingSection.tsx
+│   ├── adhd/              # 成人 ADHD（`APP_MODE=adhd`，arscreen.cn，設計 docs/specs/adhd-product-design.md、ADR-0021）
+│   │   ├── page.ts        # 客戶頁面（ADHD/）＋在 </body> 前插 bridge 那一行；探針（bridge 依賴的全域變數）；pageFiles.ts 讀檔組檔（建置與伺服器）
+│   │   ├── bridge.js      # 插進客戶頁面的唯一一支（純 ES5）：擋未登入、走到報告存 casePayload()、?view=／?admin-view= 只讀；換人清本機草稿
+│   │   ├── routeGate.ts   # adhd 這個程序只開哪些路徑（白名單，fail-closed）
+│   │   ├── payload.ts     # 存檔前的形狀檢查（不重算分數）；routes.ts 受評者三支；adminRoutes.ts／adminRows.ts／adminXlsx.ts 後台
+│   │   ├── AdhdShell.tsx  # 受評者端外殼：登入（B 的 AuthScreen、?c=）、歷次結果、開始新的評估
+│   │   └── AdhdPeoplePanel.tsx # 後台「受评者列表」：列表、iframe 只讀報告、導出
 │   ├── handoff/           # B→A 交接（ADR-0009、docs/specs/b-to-a-handoff.md）
 │   │   ├── core.ts        # 产码、杂凑、设定（HANDOFF_*）、两端之间那一包的形状（伺服器专用）
 │   │   ├── routes.ts      # 发出端三支（B）＋接收端一支（A）；server.ts 只注册、注入依赖
@@ -101,7 +111,8 @@
 │   │   ├── answeringV3.ts # v3 作答表单与状态（formV3、整段略过、年级、缺答）；reportCopyV3.ts v3 报告的句子（提示、生活品质、气质、回顾）
 │   │   ├── types.ts       # 规则引擎的型别（规格 v2 附录 A）
 │   │   ├── toolSpecs.ts   # 工具登录表 22 笔：月龄窗口、计分族、喂哪个维度（v2.1：可带月龄段／只能当加测／最高留意）、固定 caveat
-│   │   ├── findingTags.ts # 发现标签的受控词汇 57 个（★ 配活动／只进报告）（中文短名 `FINDING_TAG_LABELS` 在 `src/admin/findingTagLabels.ts`，只给后台，含禁字，不进家长端 bundle）
+│   │   ├── facetTagsV3.ts # 完整版量表的「面向 → 孩子的细项」对照（ADR-0018，手写；草稿 docs/specs/t2-v3-facet-tags-draft.md）；childTagsV3.ts 照它从快照算孩子的细项（只给伺服器）
+│   │   ├── findingTags.ts # 发现标签的受控词汇 59 个（v3 加 emo.anxiety、mot.motor_planning，ADR-0018）（★ 配活动／只进报告）（中文短名 `FINDING_TAG_LABELS` 在 `src/admin/findingTagLabels.ts`，只给后台，含禁字，不进家长端 bundle）
 │   │   ├── caveats.ts     # caveat 的受控值 19 个（v2 的 17 个＋v2.1 的 facet_only、no_star_tool）
 │   │   ├── sectionTags.ts # §5.9 的面向→标签、chexi 因素、气质向度、前置题
 │   │   ├── itemTags.ts    # §5.9 的逐题标签表（asb／asr／adl／mchat 四支＋gm／asq／warn 几条）
@@ -113,6 +124,7 @@
 │   │   ├── trainingPeriodService.ts # v3 一期的生命周期（开期、同期取周、期末开下一期、补位）、格子 → 每周活动那一列、计划页位置；server.ts 只接资料层
 │   │   ├── interimPlan.ts # 暂行题量（使用者 2026-09-29）：每个被标记的维度只列一份（星号工具）、全部必做；选做／加测／补充问卷先不出，只套在 `GET /api/t2/plan`
 │   │   ├── raterV2.ts     # T2 填表人 v2（`T2_RATER_V2`，#70）：拿掉老师、「其他」的选填说明（≤10 字）；前端与伺服器共用
+│   │   ├── coupon.ts      # T1→T2 优惠券（`T2_COUPON`，客户 11/03）：折法（打几折／减固定金额，预设半价）、折后价（至少 1 分）、到期日、家长端的字；前端与伺服器共用（资料层 `src/db/coupons.ts`，后台 `panels/CouponsPanel.tsx`）
 │   │   ├── trainingGate.ts # 「线上干预」自己的收费站（2026-09-29）：哪几支算线上干预、`TRAINING_PRICE_FEN`（现在只能 0＝免费）
 │   │   ├── entrance.ts    # T2 入口的纯函式：T1 成绩→九码、入口要不要出现、题量怎么讲（#56）、没有工具的维度怎么讲（6 岁以上认知／语言／动作用客户固定句，v2.1 S05）
 │   │   ├── answering.ts   # 逐支作答的纯函式：表单（走 askedItems）、缺答、前置题互斥、M-CHAT 简体显示、ASR 注解、加测提示（#58）
@@ -140,6 +152,7 @@
 │       ├── activitySteps.ts # 分解步骤怎么读：指令必填、图选填（ADR-0008）、最多 20 步
 │       ├── activityGuide.ts # 影片导引脚本（ActivityGuide）怎么读：后台送的 readGuide、资料库读回的 guideFromStored、编辑画面的草稿
 │       └── reportLayout.ts # 报告版面的伺服器开关（`T1_NO_WEEKLY_PLAN`，#71）：`GET /api/report-config`，整个分页问一次；逾时或失败照关画、下次再问
+├── ADHD/                  # 成人 ADHD 客戶單頁原檔（取自正式站 /var/www/arscreen/，一個位元組不改；.gitattributes 不轉換行）
 ├── NEWT2/                 # 客户 2026-09-08 评估工具包 zip 与 09-10 纸本版 zip（题库的来源）；
 │                          # 09-23 活动内容包里的两份 docx（手册总册、模组一脚本，原封不动取出；zip 与 mp4 不进 git）；
 │                          # 10-06 的《影片导引脚本·总册·300 支》（取代模组一单册当抽取来源）
@@ -305,11 +318,38 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 | `/api/t2/practice-prefs.ics` | GET | 依提醒产生每周重复的 `.ics`（`RRULE:FREQ=WEEKLY`、`TZID=Asia/Shanghai`、标题「陪孩子做家庭活动」）；没设提醒 404。**两种身分**：Bearer，或 `?t=` 带下一支发的短时效连结（带了 `t` 就只看连结，坏的／过期的 401，不退回 Bearer） | `Authorization: Bearer <token>` 或 `t` (query) |
 | `/api/t2/practice-prefs/ics-link` | POST | 换一条上面那一支的短时效连结（Keep 票 7）：回 `{url: "/api/t2/practice-prefs.ics?t=…"}`，10 分钟内有效、`Cache-Control: no-store`；没设提醒 404 `REMINDER_NOT_SET`。前端拿到用 `location.href` 开（手机「加入日历」那一次请求带不了 Bearer） | `Authorization: Bearer <token>` |
 | `/api/home/config` | GET | 专案 A：新版首页开了没（开关 `HOME_V2`，issue #72），回 `{enabled}`；**公开，不需登入**。B 是 404 | 无 |
-| `/api/home/media` | GET | 专案 A：首页素材（`HOME_MEDIA`，#87）：回 `{splash, banners}`（启用中的开屏一张、轮播依排序；`src/homeMedia/shape.ts`）。开关关着、没有资料库、读失败一律回空。**公开，不需登入**。B 是 404 | 无 |
-| `/api/admin/home-media` | GET／POST | 后台首页素材（全域管理员，`HOME_MEDIA` 开着才注册）：GET 回全部（含停用）；POST `?slot=splash｜banner&kind=image｜video`，本体就是档案（jpg／png ≤2 MB、mp4 ≤30 MB，看档头），存成 `MEDIA_DIR/home/<槽位>-<时间>-<乱数>.<副档名>`、网址带 `?v=`。不对的 415、太大 413，都不写档 | `Authorization: Bearer <后台 token>` |
+| `/api/home/media` | GET | 专案 A：首页素材（`HOME_MEDIA`，#87）：回 `{splash, banners, cards: {t1, training}}`（启用中的开屏一张、轮播依排序；`cards` 是首页 T1 卡与「线上家庭个性化训练」卡的图，各取启用中排序最前的一张、没设是 `null`＝用内建的图，11/03 第 7 页；`src/homeMedia/shape.ts`）。开关关着、没有资料库、读失败一律回空。**公开，不需登入**。B 是 404 | 无 |
+| `/api/admin/home-media` | GET／POST | 后台首页素材（全域管理员，`HOME_MEDIA` 开着才注册）：GET 回全部（含停用）；POST `?slot=splash｜banner｜card_t1｜card_training&kind=image｜video`（两个 `card_*` 只收图片，短片 400），本体就是档案（jpg／png ≤2 MB、mp4 ≤30 MB，看档头），存成 `MEDIA_DIR/home/<槽位>-<时间>-<乱数>.<副档名>`、网址带 `?v=`。不对的 415、太大 413，都不写档 | `Authorization: Bearer <后台 token>` |
 | `/api/admin/home-media/:id` | PATCH | 改连结（只收站内路径或 https，`isSafeMediaLink`；`null` 清掉）、排序、启用（带了才改）；没有删除 | 同上 |
 | `/api/admin/home-media/:id/poster` | PUT | 短片的封面（jpg ≤2 MB，后台浏览器抽的一格）；图片 404 | 同上 |
+| `/api/legal` | GET | 专案 A：后台编辑过的两份条款（`LEGAL_DOCS`，11/03 第 14 页）：回 `{service, privacy}`，各是 `{markdown, updatedAt}` 或 `null`（没存过＝家长端画内建条款）。开关关着、没有资料库、读失败都回两份 `null`。**公开，不需登入**。B 是 404 | 无 |
+| `/api/admin/legal` | GET | 后台读两份条款（全域管理员，`LEGAL_DOCS` 开着才注册） | `Authorization: Bearer <后台 token>` |
+| `/api/admin/legal/:doc` | PUT | 存一份条款（`service`／`privacy`）：Markdown（标题、条列、粗体、换行，`src/legal/markdown.ts`），去头尾空白、不能空、≤30000 字；最后更新日期由伺服器填（UTC 存、照 Asia/Shanghai 显示）；改了不要求家长重新勾同意。认不得的那一份 404、内容不对 400 | `markdown`；同上 |
 | `/api/company-badge` | GET | 专案 A、`A_COMPANIES` 开着才注册（#90）：头部的合作公司徽章，回 `{company: {name, logoUrl} \| null}`；带通行证看帐号上的归属，没带看 `?c=`。没归属、停用、逾时都是 `null`。**公开**。B 没有这一支（B 的家长端只拿得到 LOGO：`/api/company-brand`） | `c`（query，未登入时） |
+| `/api/wecom-qr` | GET | 「1 对 1 专家咨询」的企业微信客服二维码（使用者 2026-11-10，`src/wecomQr/store.ts`）：回 `{url}`。`A_COMPANIES` 开着时先看家长归属那家公司自己的（带通行证看帐号、没带看 `?c=`），没有退预设那张，都没有回 `null`（前端用内建的 `/kefu-qr.jpg`，`src/components/useWecomQrSrc.ts`）。`no-store`。**公开**。B 2026-11-19 起也有（B 本来就分合作公司，不看 `A_COMPANIES`；只挂 `/media/wecom`） | `c`（query，未登入时） |
+| `/api/admin/wecom-qr` | GET | 后台「合作公司」分页的客服二维码（全域管理员，A、B 都有；B 2026-11-19 起）：回 `{default, companies: {<公司 id>: url}}`，网址 `/media/wecom/<default｜company-id>.<jpg｜png>?v=<修改时间>`。档案就是资料，不另开资料表、不用迁移 | `Authorization: Bearer <后台 token>` |
+| `/api/admin/wecom-qr/:key` | PUT／DELETE | `key` 是 `default` 或公司 id（不存在 404）。PUT 本体就是图（jpg／png ≤2 MB，看档头；不对 415、太大 413，都不写档），换副档名时删掉旧的；DELETE 拿掉，回到上一层（公司 → 预设 → 内建）。都回整份清单 | 同上 |
+| `/api/coupon` | GET／POST | 专案 A、`T2_COUPON` 开着才注册：T1→T2 优惠券（客户 11/03，`src/t2/coupon.ts`、`src/db/coupons.ts`；与 VIP 兑换／兑换码是两条线）。GET 回 `{coupon: {code, discount, label} | null}`（这位家长用了哪一张）；POST 兑一张，**兑到就算用掉**、绑在这位家长身上，之后 `/api/payment/create` 的 T2 照折后价开单（`applyCouponDiscount`，至少 1 分；订单记 `coupon_code_id`／`list_amount_fen`）。已用／作废／不存在／过期／形状不对同一句 400 `COUPON_INVALID`；**每位家长只能用一张** 409 `COUPON_ALREADY_CLAIMED`；限流同兑换码（429）。路径不在 `/api/t2` 底下：还没买 T2 的家长要先兑得到。B 是 404 | POST：`code`；`Authorization: Bearer <token>` |
+| `/api/admin/coupons` | GET／POST | 后台「优惠券」（全域管理员，`T2_COUPON` 开着才注册）：GET 每一批与未用／已用／作废张数；POST 产一批（`quantity` 1–500、`discountKind` `percent`（`discountValue`＝实付百分比 1–99，50＝五折）或 `amount`（分，≤¥1000），不带＝预设半价；`expiresOn` 选填、含当天；`note` ≤40 字） | `Authorization: Bearer <后台 token>` |
+| `/api/wechat/oauth/status` | GET | 专案 A：在微信里付款（JSAPI，2026-11-08）要不要先走一次服务号网页授权，回 `{enabled, needed}`；`WECHAT_MP_APPSECRET` 没设回 `enabled:false` | `Authorization: Bearer <token>` |
+| `/api/wechat/oauth/link` | POST | 专案 A：换一条服务号网页授权网址（snsapi_base，静默；`state` 签过、10 分钟，`src/wechatOauth.ts`），前端 `location.href` 过去 | `returnPath`（只收站内路径）；`Authorization: Bearer <token>` |
+| `/api/wechat/oauth/callback` | GET | 专案 A：微信带 `code` 回来，验 state、换 openid、存进 `wechat_openids`、302 回原页；任何失败都导回原页或首页。**公开**（顶层导页带不了 Bearer，家长是谁只看签过的 state） | `code`, `state`（query） |
+| `/api/admin/revenue-split` | GET | 清分（`REVENUE_SPLIT`，ADR-0016，全域管理员）：回 `{feeBp, fallback, rates, companies, referrers}` | `Authorization: Bearer <后台 token>` |
+| `/api/admin/revenue-split/rates` | PUT | 改一组比例：`scope`（default／company／referrer）、`refId`、`platformPercent`／`companyPercent`（0–100，最多两位小数；`null` 或空＝沿用上一层），整组换掉；两个都空就删掉那一组。只对之后的新订单生效 | 同上 |
+| `/api/admin/revenue-split/orders` | GET | 一段日期（`from`、`to`，含头尾，最多一年）付款成功／已退款的订单，每笔各方金额（`ledgerRows`）、合计、依对方合计；开关打开之前的订单写「未记录」 | 同上 |
+| `/api/admin/revenue-split/export` | POST | 同上导出 `.xlsx`（订单明细＋按对方汇总，档名 `清分对帐-起-迄.xlsx`），每次记一笔 `admin_exports`（`revenue_split`），记不下就 500 | `from`, `to`（body）；同上 |
+| `/api/admin/profit-sharing` | GET | 微信分账（`PROFIT_SHARING`，ADR-0017，全域管理员）：回 `{config: {maxBp, delayDays, autoMinutes}, ready, receivers, records}`（最近 200 张分账单；还没送的附「现在送会怎么分」的试算） | `Authorization: Bearer <后台 token>` |
+| `/api/admin/profit-sharing/receivers` | PUT | 存一个对方的分账接收方（`partyKind` company／referrer、`refId`、`type` `MERCHANT_ID`（要 `name` 商户全称，送微信前加密）／`PERSONAL_OPENID`、`account`），接着向微信「添加分账接收方」；微信没加成功照存、回 `{registered: false, wechatError}`（不能分）。`/receivers/active` POST 停用／启用 | 同上 |
+| `/api/admin/profit-sharing/openid` | GET | 用手机号查那个人在服务号底下的 openid（个人接收方用；他要先用微信在站上走过一次付款授权），回 `{openid}` 或 `null` | `phone`（query）；同上 |
+| `/api/admin/profit-sharing/run` | POST | 跑一轮分账（`src/profitSharing/run.ts`：到期的算好、送出；处理中的查到终态），回 `{started, requested, finished, failed, retryLater}`。**真的把钱转出去**。微信支付没设好 503、上一轮还在跑 409 | 同上 |
+| `/api/admin/profit-sharing/orders/:id/retry` | POST | 被微信拒绝、还没受理过的分账单：`mode: 'share'` 重新算再送（换单号）、`'unfreeze'` 放弃分账只解冻（全部线下结）；其他状态 409 | `mode`；同上 |
+| `/api/admin/coupons/:id` | PATCH | 改一批的折法、到期日、备注（带了才改；之后开的订单照新的收） | 同上 |
+| `/api/admin/coupons/:id/codes`（`.csv`） | GET | 一批的每一张（状态、家长编号、用的时间；不 JOIN users）；`.csv` 只给未用的 | 同上 |
+| `/api/admin/coupon-codes/:id/void` | POST | 作废一张未用的（其他 409） | 同上 |
+| `/api/adhd/assessments` | POST | **只在 `APP_MODE=adhd`**：存一次評估 `{clientCaseId, payload}`（payload 是客戶頁面的 `casePayload()`），以（帳號, clientCaseId）upsert，回 `{id}`；伺服器只檢查形狀（`src/adhd/payload.ts`），不重算分數（ADR-0021）。形狀不符 400 不落表 | `Authorization: Bearer <token>` |
+| `/api/adhd/assessments` | GET | 同上：自己的歷次（`id, subjectName, conclusionStatus, conclusionTitle, createdAt, updatedAt`） | `Authorization: Bearer <token>` |
+| `/api/adhd/assessments/:id` | GET | 同上：自己的一筆 `{payload}`；別人的 404 | `Authorization: Bearer <token>` |
+| `/api/admin/adhd/assessments` | GET／`/:id` GET／`/export` POST | 同上，後台：列表（一頁 100）、單筆 payload（`/assess/?admin-view=` 用）、導出 `.xlsx`（記 `admin_exports`，kind `adhd_assessments`）；都走 `withScope` | `Authorization: Bearer <後台 token>` |
 | `/api/handoff/config` | GET | 专案 B：交接开了没（`{enabled, targetName}`／`{enabled: false}`）；B 报告页据此画不画那张卡 | 无 |
 | `/api/handoff/start` | POST | 专案 B：家长按「到森心康做深度评估」。回 `{url: "<A>/handoff#code=…", expiresInSec: 120}`（`no-store`）。没同意 400 `CONSENT_REQUIRED`、没手机号或没做 T1 409、没开 404 | `consent: true`；`Authorization: Bearer <token>` |
 | `/internal/handoff/redeem` | POST | 专案 B，**只给 A 的伺服器**：兑换交接码（**不过期、可重复**，每次记一次使用），交出手机、来源公司、孩子、T1 成绩、对得上的那份 T1 报告。任何失败都是同一个 404 | `code`；`Authorization: Bearer <HANDOFF_SECRET>` |
@@ -377,6 +417,15 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 > 护栏：`test/handoffCore.test.ts`、`test/handoffStore.test.ts`、`test/handoffSchema.structure.test.ts`、
 > `test/handoffSource.http.test.ts`、`test/handoffTarget.http.test.ts`、`test/handoffFrontend.structure.test.ts`、
 > `test/handoffInvites.http.test.ts`（后台邀请）、`test/smsSender.test.ts`（邀请范本）。
+
+> 成人 ADHD（`APP_MODE=adhd`／`VITE_APP_MODE=adhd`，2026-11-24，設計 `docs/specs/adhd-product-design.md`、ADR-0021；2026-11-24 起在 `adhd.sxkscreen.com`）：
+> 第三個產品，網域 arscreen.cn，資料庫 `sxk_adhd_db`、PM2 `sxk-adhd`、埠 5002。登入（手機驗證碼）、合作單位 `?c=`、後台帳號、合作公司照 B；
+> 作答與報告**直接用客戶的 HTML**（`ADHD/`，建置寫到 `dist/assess/`，伺服器在 `/assess/` 回），只插一行 `src/adhd/bridge.js`。
+> 這個程序只開白名單上的路徑（`src/adhd/routeGate.ts`）：簡訊登入、後台、`/api/company-brand`、`/api/db/status`、`/api/adhd/*`；其他一律 404。
+> 新表 `adhd_assessments`（`deploy/migrations/2026-11-24-adhd-assessments.sql`），沒有 `company_id`，後台經 `users` 帶公司條件。
+> 本機測試站：`deploy/demo/Dockerfile.adhd`（驗證碼 246810、`?c=demo-unit`）。
+> ⚠️ `CSP_MODE=enforce` 會擋掉客戶頁面的內嵌 script。⚠️ 跑 vitest 要加 `--dir test`：不然會把 `.claude/worktrees/` 裡別的 session 的測試一起收進來。
+> 護栏：`test/adhdPage.test.ts`、`test/adhdRoutes.http.test.ts`、`test/adhdAssessments.http.test.ts`、`test/adminScope.structure.test.ts`。
 
 > 新版 T1 报告（`T1_REPORT_REAL`，使用者 2026-10-08：「每份报告都长一样」；**只在专案 A，B 一个字都不变**）。
 > 旧版的几块是编的：四个仪表（模型照 45–98 填、模板用 88−红灯×8）、「居同龄前 X%」（T1 是客户自建、对照年龄题组的清单，**没有常模**）、
@@ -472,6 +521,9 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 | `TRAINING_PRICE_FEN` | 「线上干预」那一站的价钱（分）。**现在只能不设或 0**（免费、直接通过）；其他值程序起不来 —— 线上干预的订单与权益还没做（`src/t2/trainingGate.ts`） | 否 |
 | `SMS_IP_DAILY_MAX` | 同一来源每日索取上限（预设 50）。按号码算的上限（10）挡不住换号码，这是按来源算的那一半；来源是收敛过的键（IPv6 截到 /64）。**设成 0 即停止发送**，遭滥用时最快的一道闸门 | 否 |
 | `TRAINING_PUSH_V3` | 线上干预 v3 推送规则（客户 2026-10-06，规格 `docs/specs/t2-v3-training-push-2026-10-06.md`）：`1` ＝ 每周活动改由「一期 12 周 × 3 支」排（`src/t2/trainingPush.ts`、`trainingPeriodService.ts`，读写 `t2_training_periods`）；不设或 `0` ＝ 旧的每周 4 支。只收 `1`/`true`/`0`/`false`。**要先跑 `2026-10-07-t2-training-periods.sql`** | 否 |
+| `TRAINING_PUSH_TAGS` | 推送看活动标签（客户 11/03 简报第 26 页，ADR-0015，`docs/adr/0015-training-push-reads-activity-tags.md`）：`1` ＝ 新开的一期只推**有示范片**的活动；贴过标签（`targets` 非空）的看标签归哪个维度（不看模组）、月龄看 `targetMonth`；还没贴的照旧看模组群＋手册适龄（`src/t2/trainingPush.ts` 的 `candidatesFor`）。已经开了的一期照它存的规则走完；`TRAINING_SAMPLE_ONLY` 对 v3 推送不再有作用。标签草稿 `deploy/activity-tags/2026-11-07-videos.json`（后台「批量汇入」）。**要同时开 `TRAINING_PUSH_V3`**，否则起不来。只收 `1`/`true`/`0`/`false` | 否 |
+| `TRAINING_PUSH_CHILD_TAGS` | 推送看孩子的细项（使用者 2026-11-19，ADR-0018，`docs/adr/0018-training-push-prefers-child-finding-tags.md`）：`1` ＝ 新开的一期先从报告快照算出孩子的细项（完整版看作答，照 `src/t2/facetTagsV3.ts` 的面向对照；代填看治疗师勾的，`src/t2/childTagsV3.ts`），记在那一期（`plan.childTags`、规则版 `push-child-tags-2026-11-19`）；同一个方面里活动标签对中细项多的先推（对不中的照旧补满），每周活动的理由句写「这次看到：……」。已经开了的一期照它存的规则走完。**要同时开 `TRAINING_PUSH_TAGS`**，否则起不来。只收 `1`/`true`/`0`/`false`。不用迁移 | 否 |
+| `TRAINING_PUSH_MANUAL_AGE` | 推送用手冊適齡區間對月齡窗（使用者 2026-11-21，ADR-0019，`docs/adr/0019-training-push-uses-handbook-age-range.md`）：`1` ＝ 新開的一期貼過標籤的片也看手冊寫的適齡區間（`ageMonths`，例如「3–8 岁」），不再只看 `targetMonth` 一個點；`targetMonth` 只在同一窗口內排先後（離窗口近的先）。記在那一期（`plan.manualAge`、規則版 `push-manual-age-2026-11-21`），已開的一期照它存的規則走完。模擬：放寬才排進來的格子 77% → 30%。**要同時開 `TRAINING_PUSH_TAGS`**，否則起不來。只收 `1`/`true`/`0`/`false`。不用迁移 | 否 |
 | `T2_RECOMMEND_V3` | T2 v3 量表推薦與完整版題庫（客戶 2026-10-06，規格 `docs/specs/t2-v3-toolkit-full-edition.md`）：`1` ＝ `POST /api/t2/tool-results` 收 `toolkitVersion: 'kit-20260923'` 的交卷（`src/t2/kitv3/submit.ts`，存同一張 `t2_tool_results`）、`GET ?kit=v3` 讀完整版每支最新一筆；`GET /api/t2/plan` 改回量表推薦（`src/t2/recommend/parentPlan.ts`：家長端的字另寫、近 90 天做過的不再推、T3 不回；**每個被標記的維度只出一份**，社交溝通警訊／情緒那一題／抽動改成最上方提示＋預約、不推問卷，診斷不進推薦 —— ADR-0011，`ONE_TOOL_PER_DIMENSION`）；`POST /api/t2/findings` 存完整版快照 `T2FindingsV3`（`src/t2/findingsV3.ts`）＋報告文字（`src/t2/report/proseV3.ts`：模型走 T1 報告同一串 `generateReportJSON`，驗證不過或全掛就存模板）。**要同時開 `TRAINING_PUSH_V3`**，否則程序起不來；不設或 `0` ＝ 一行不動。只收 `1`/`true`/`0`/`false` | 否 |
 | `T2_SCALE_DETAIL` | 量表详解（使用者 2026-10-15，規格 `docs/specs/t2-v3-scale-detail-report.md`）：`1` ＝ 生成完整版報告時每支量表多存一份详解（`T2FindingsV3.scaleDetails`：照量表自己的分法講各面向、題數、還不穩的題、下一步、客戶的面向說明與練法（`src/t2/kitv3/textAdapt.ts` 照用字表改寫）、上一次的題數），報告頁看快照有沒有這一欄決定畫不畫。算的那一支 `src/t2/scaleDetailEntries.ts` 只有伺服器載。**要同時開 `T2_RECOMMEND_V3`**，否則程序起不來；不設或 `0` ＝ 新報告沒有這一段、舊報告照存的樣子。只收 `1`/`true`/`0`/`false` | 否 |
 | `T1_REPORT_REAL` | 新版 T1 报告（使用者 2026-10-08，**只在专案 A**）：`1` ＝ `POST /api/report` 改走 `src/t1report/`（给模型逐题作答、回来过验证器、不过退照作答组的模板；不再产四个仪表数字），报告快照带 `version: 't1-real-1'`，报告页看快照换版。不设或 `0` ＝ 一行不动。B 设了也不生效（启动印一行）。只收 `1`/`true`/`0`/`false`，认不得的值起不来 | 否 |
@@ -483,11 +535,22 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 | `DEV_INDEX_BASIS` | 后台汇总与导出的「发育指数」怎么算（使用者 2026-10-18：「两个都做，用开关来调整」，规格 `docs/specs/client-changes-2026-10-17.md` D21、§3.2b，A、B 都适用）：不设／`peer` ＝ 同龄估算（#68，`src/developmentIndex/developmentIndex.ts`）；`attainment` ＝ 达成率（客户 SXK-ASQ3 HTML 的 85／70／55 参考带，55 以下以 40 切成 75／70 是暂采，`src/developmentIndex/attainment.ts`；不要逐题作答，旧成绩也有数字）。两种都只出 100／90／80／75／70，栏位不变。只收 `peer`/`attainment`，认不得的值起不来 | 否 |
 | `VITE_UI_1022` | **建置期**（客戶 10/22 修改，#78，規格 `docs/specs/client-changes-2026-10-22-1-ui.md`，**只在專案 A**）：`1` ＝ 家長端改叫「家庭评估与训练平台」（網頁標題、頁首、歡迎語、頁尾版權；頁首不畫「森」字方塊；頁尾只留版權、兩個條款、備案號），靜態頁寫新的 title／description 與視覺隱藏的歡迎句（給微信分享卡）；家長端的字從 `src/wording1022.ts` 取。法律文字不改。B 的建置不讀（開不開逐位元相同）。不設或 `0` ＝ 一行不動。只收 `1`/`0`，認不得的值建置失敗 | 否 |
 | `VITE_MALL_OPEN` | **建置期**（#85，只在專案 A、只在 `VITE_UI_1022` 開著時有作用）：1022 開著時商城預設藏（導覽列「商城」、個人中心「商城订单明细」、商城頁、報告底下的相关产品）；`1` 才出現。只收 `1`/`0`，認不得的值建置失敗 | 否 |
-| `HOME_MEDIA` | 首页素材（客户 10/22，#87／#88，规格 `docs/specs/client-changes-2026-10-22-2-media.md`，**只在专案 A**）：`1` ＝ 后台「首页素材」（全域管理员）上传开屏与首页轮播（`home_media` 表，档案在 `MEDIA_DIR/home/`），家长端读公开端点 `GET /api/home/media`（Ledo 首页大图换成轮播）；`GET /api/home/config` 多带 `homeMedia`。不设或 `0` ＝ 后台那几支不注册、公开端点回空、首页照旧。B 设了不生效（启动印一行）。只收 `1`/`true`/`0`/`false`。**要先跑 `2026-10-23-home-media.sql`**，nginx 要放宽那两支的上传上限（`deploy/nginx.conf`） | 否 |
+| `HOME_MEDIA` | 首页素材（客户 10/22，#87／#88，规格 `docs/specs/client-changes-2026-10-22-2-media.md`，**只在专案 A**）：`1` ＝ 后台「首页素材」（全域管理员）上传开屏、首页轮播与首页两张卡的图（11/03 第 7 页，`card_t1`／`card_training`；`home_media` 表，档案在 `MEDIA_DIR/home/`），家长端读公开端点 `GET /api/home/media`（Ledo 首页大图换成轮播）；`GET /api/home/config` 多带 `homeMedia`。不设或 `0` ＝ 后台那几支不注册、公开端点回空、首页照旧。B 设了不生效（启动印一行）。只收 `1`/`true`/`0`/`false`。**要先跑 `2026-10-23-home-media.sql` 与 `2026-11-07-home-media-cards.sql`**，nginx 要放宽那两支的上传上限（`deploy/nginx.conf`） | 否 |
+| `LEGAL_DOCS` | 后台可编辑的条款（客户 11/03 第 14 页，**只在专案 A**）：`1` ＝ 后台「条款」分页（全域管理员）编辑服务及免责条款、隐私保护条款（Markdown＋工具列＋即时预览，`legal_documents` 表），家长端条款弹窗读 `GET /api/legal`，没存过的那一份照旧画内建条款。不设或 `0` ＝ 后台两支不注册、家长端照旧。B 设了不生效。只收 `1`/`true`/`0`/`false`。**要先跑 `2026-11-07-legal-documents.sql`** | 否 |
 | `A_COMPANIES` | A 的合作公司（客户 10/22，#89／#90，规格 `docs/specs/client-changes-2026-10-22-2-media.md`，**只在专案 A**）：`1` ＝ B 的公司机制在 A 也注册 —— 登入验证带进站代号（`?c=`）时以（归属，手机号）找或建帐号、后台公司分页／视野切换／公司成员只看自家（`/api/admin/me` 带 `shape`）、`GET /api/company-brand`；家长端头部画公司 Logo、汇总的「筛查渠道」写公司名。不设或 `0` ＝ A 照旧没有合作公司（进站代号被忽略）。B→A 交接照旧建未归属帐号。B 设了不生效（启动印一行）。只收 `1`/`true`/`0`/`false` | 否 |
-| `TRAINING_PLAN` | 训练计划与居家训练使用权（客户 10/22，#91 起，规格 `docs/specs/client-changes-2026-10-22-3-plan.md`，ADR-0013，**只在专案 A**）：`1` ＝ 线上干预那几支（`isTrainingPath`）只看「有没有一段还没到期的使用权」（`training_passes`，`src/t2/trainingPass.ts`：1／3／6 个月＝28／84／168 天，续买接在迄日后面），取代 ADR-0012 的两道闸门；有效使用权也等于 T2 已解锁；`/api/unlocks` 多回 `trainingPass: {active, endsOn, lastEndsOn}`；有 T2 报告、没拿过的家长第一次查附送一个月（只一次）。`PAYWALL_FREE` 开着时居家训练也免费（使用者 2026-10-27：demo 阶段不要求价钱与兑换码）：登入的家长一律当成有一段没有迄日的使用权，不写 `training_passes`、不发附送。**要同时开 `TRAINING_PUSH_V3`**，否则起不来；B 设了不生效。只收 `1`/`true`/`0`/`false`。**要先跑 `2026-10-23-training-passes.sql`** | 否 |
-| `TRAINING_PLAN_PRICES_FEN` | 训练计划的价钱（#111，只在 `TRAINING_PLAN` 开着时有作用）：写成 `1:2990,3:7990,6:13990`（分），三种都要、正整数，认不得起不来（`src/t2/trainingPlanPrices.ts`）。没设＝价格待定、方案卡不能付款、只剩兑换码；设了且微信支付设齐（H5）才开单（`POST /api/payment/create` 带 `scope: 'plan', months`，金额只照这里），结算发一段 `payment` 使用权。**要先跑 `2026-10-24-payments-plan.sql`** | 否 |
+| `TRAINING_PLAN` | 训练计划与居家训练使用权（客户 10/22，#91 起，规格 `docs/specs/client-changes-2026-10-22-3-plan.md`，ADR-0013，**只在专案 A**）：`1` ＝ 线上干预那几支（`isTrainingPath`）只看「有没有一段还没到期的使用权」（`training_passes`，`src/t2/trainingPass.ts`：1／3／6／12 个月＝30／90／180／365 天（2026-11-10 前是 28／84／168），续买接在迄日后面），取代 ADR-0012 的两道闸门；有效使用权也等于 T2 已解锁；`/api/unlocks` 多回 `trainingPass: {active, endsOn, lastEndsOn}`；有 T2 报告、没拿过的家长第一次查附送一个月（只一次）。`PAYWALL_FREE` 开着时居家训练也免费（使用者 2026-10-27：demo 阶段不要求价钱与兑换码）：登入的家长一律当成有一段没有迄日的使用权，不写 `training_passes`、不发附送。**要同时开 `TRAINING_PUSH_V3`**，否则起不来；B 设了不生效。只收 `1`/`true`/`0`/`false`。**要先跑 `2026-10-23-training-passes.sql`** | 否 |
+| `TRAINING_PLAN_PRICES_FEN` | 训练计划的价钱（#111，只在 `TRAINING_PLAN` 开着时有作用）：写成 `1:1990,3:2990,6:3990,12:9990`（分），1／3／6 都要、12 可省（省了那张卡「价格待定」）、正整数，认不得起不来（`src/t2/trainingPlanPrices.ts`）。没设＝价格待定、方案卡不能付款、只剩兑换码；设了且微信支付设齐（H5）才开单（`POST /api/payment/create` 带 `scope: 'plan', months`，金额只照这里），结算发一段 `payment` 使用权。**要先跑 `2026-10-24-payments-plan.sql`** | 否 |
+| `REVENUE_SPLIT` | 清分（客户 11/03〈清分〉，ADR-0016，**只在专案 A**）：`1` ＝ 每笔订单开单那一刻把对方（合作公司／推荐人／公司旗下治疗师）与比例记进 `payments.split_snapshot`（记不下就 500、不开单）；后台「清分」分页（全域管理员）改比例（预设＋每家公司、每位推荐人，留空＝沿用上一层）、看一段日期每笔各方金额、导出 `.xlsx`（记 `admin_exports`）。只算不出钱（微信分账还没接）。不设或 `0` ＝ 那几支不注册、订单不记快照。B 设了不生效。只收 `1`/`true`/`0`/`false`。**要先跑 `2026-11-07-revenue-split.sql`** | 否 |
+| `WECHAT_FEE_BP` | 清分估微信手续费用的费率（万分比，预设 60＝0.6%，暂采；以商户号签约的为准），开单时记在快照上。0–1000 的整数，认不得起不来 | 否 |
+| `PROFIT_SHARING` | 微信分账（ADR-0017，`src/profitSharing/`，**只在专案 A**）：`1` ＝ 对方（合作公司／推荐人）在后台「清分 → 微信分账」登记了接收方、微信那边也添加成功的订单，开单时带 `settle_info.profit_sharing`（款项先冻结在商户号）并在 `profit_sharing_orders` 记一列（记不下就不开单）；付款满 `PROFIT_SHARING_DELAY_DAYS` 天（预设 7，0–25，退款期）由后台「执行分账」按钮或定时器（`PROFIT_SHARING_AUTO_MINUTES`，预设 0＝关，10–1440）向微信请求分账，一笔只分一次、剩下的同时解冻。金额照清分快照算，但不超过订单金额 × `PROFIT_SHARING_MAX_BP`（预设 3000＝30%，**要等于商户平台「分账管理比例」**），超过的与没有接收方的记「线下结」。不设或 `0` ＝ 那几支不注册、订单不带分账标记。**要同时开 `REVENUE_SPLIT`**，否则起不来；B 设了不生效。只收 `1`/`true`/`0`/`false`。**要先跑 `2026-11-17-profit-sharing.sql`，商户平台要先开通分账**。⚠️ 没有打过微信的伺服器（分账没有沙箱） | 否 |
+| `T2_COUPON` | T1→T2 优惠券（客户 11/03 简报第 21、29 页，规格 `docs/specs/client-changes-2026-11-03.md`〈優惠券〉，**只在专案 A**）：`1` ＝ 后台多「优惠券」分页（全域管理员批量产码，预设半价、折法与金额可调、到期日、作废、看使用状况）；T2 卡与解锁页的价钱下面多「优惠码兑换」（`src/components/T2CouponField.tsx`，读 `GET /api/coupon`，404 就不画）；兑到之后 T2 订单照折后价收。每位家长一张、不绑渠道。免费期（`PAYWALL_FREE`）照样能兑、会记下用掉，但不开单就不影响金额。不设或 `0` ＝ 那几支不注册、价钱照旧。B 设了不生效（启动印一行）。只收 `1`/`true`/`0`/`false`。**要先跑 `2026-11-07-t2-coupons.sql`** | 否 |
+| `WECHATPAY_*` | 微信支付（`src/wechatPay.ts` 的 `loadConfig`，名单见 `.env.example`）：APPID、MCHID、SERIAL_NO、PRIVATE_KEY(_PATH)、APIV3_KEY、NOTIFY_URL 必填。回调验签两种：`WECHATPAY_PUBLIC_KEY(_PATH)`＋`WECHATPAY_PUBLIC_KEY_ID` **都不设＝平台证书模式**（正式站，使用者 2026-11-10：商户号不切公钥；伺服器用 APIv3 密钥下载平台证书、12 小时更新、依 `Wechatpay-Serial` 找，`src/wechatPlatformCerts.ts`），两个都设＝公钥模式，设一半起不来付款（列在缺项里） | 否 |
+| `WECHAT_MP_APPSECRET` | 在微信里付款（JSAPI，2026-11-08，**只在专案 A**）：服务号的 AppSecret（AppID 用 `WECHATPAY_APPID`）。与 `PUBLIC_BASE_URL`（https 的协定＋网域，要等于服务号的「网页授权域名」）一起设了才开：前端在微信里下单带 `channel: 'jsapi'`，没有 openid 先走一次服务号网页授权（`src/wechatOauth.ts`、`src/utils/wechatPayClient.ts`）；微信外照旧 H5。商户平台要加 JSAPI 支付授权目录 `https://sxkscreen.com/`。不设＝跟以前一样。**要先跑 `2026-11-08-wechat-openids.sql`** | 否 |
 | `PAYWALL_FREE` | 免费期间（微信支付还没开通时，使用者 2026-10-06）：`1` ＝ 后端闸门不执行、付费墙**不出现**；`TRAINING_PLAN` 开着时居家训练也不要使用权（2026-10-27）（登入的家长 `/api/unlocks` 拿到 `t2: true`）。与 `PAYWALL_DEMO_OPEN` 的差别只在画面：那一个让付费墙照样出现、附「展示用」的略过键。只收 `1`/`true`/`0`/`false`，认不得的值起不来。**接上微信支付后拿掉** | 否 |
+| `LISTEN_HOST` | 伺服器绑在哪个位址（2026-11-10 稽核）：不设＝`0.0.0.0`（照旧，Render 要这个）；正式站 A、B 都在 nginx 后面，设 `127.0.0.1` 外面就连不到 5000／5001。只收 `0.0.0.0`/`127.0.0.1`/`::`/`::1`，认不得起不来 | 否 |
+| `CSP_MODE` | Content-Security-Policy（`src/security/csp.ts`）：不设／`off` ＝不送（照旧）；`report` ＝送 Report-Only，违规写进日志（`/api/csp-report`，`[CSP report]` 开头，同一种只记一次）；`enforce` ＝真的挡。**先 report、看过日志再 enforce**。只收 `off`/`0`/`report`/`enforce` | 否 |
+| `PAY_RECONCILE_MINUTES` | 对帐补结（`src/payments/reconcile.ts`）：不设／`0` ＝关；5–1440 ＝每 N 分钟把开单 5 分钟以上、48 小时以内、还是 pending 的单问微信，付了的走同一个 `settlePayment`（核对金额、挡重复）。只在专案 A、微信支付与资料库都设好时跑 | 否 |
+| `ALERT_WEBHOOK_URL` | 出事通知（`src/alerts.ts`）：企业微信群机器人的网址（`https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…`，其他网址起不来）。程序要挂、付款金额对不上或结算失败、5 分钟内 5 次以上 5xx 时送；同一种事 10 分钟一次、一小时最多 20 则，不带手机号与孩子资料。不设＝不送 | 否 |
 
 > 上面四项 `ALI_SMS_*` 少任何一项，家长就登不进来 —— 通道会明确回报「尚未开放」，
 > 不会退回任何一种「看起来送出去了」的模式。

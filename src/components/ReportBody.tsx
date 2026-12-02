@@ -18,6 +18,7 @@ import { AnswersOverview, RelatedProducts, ScreeningHistory } from './ReportReal
 import { AbilityLinksMap } from './AbilityLinksMap';
 import { toConcernScore } from '../t1report/answers';
 import { isRealT1Report } from '../t1report/shape';
+import { useDesktopLayout } from '../desktop/useDesktopLayout';
 
 /**
  * 報告本體 —— 家長手機上看到的那一頁，後台的家長詳情看到的也是這一頁（ADR-0007）。
@@ -184,9 +185,10 @@ export default function ReportBody({
 }: ReportBodyProps) {
   /**
    * 新版 T1 報告（`T1_REPORT_REAL`）：看**快照**換版，不看開關（`src/t1report/shape.ts`）。
-   * 只在專案 A —— B 的伺服器不會產出新版，這裡再擋一次，B 的畫面一個字都不變。
+   * A、B 都是（2026-11-19 使用者把新版報告開給 B）：B 的伺服器開了 `T1_REPORT_REAL` 才產新版，舊快照照舊畫。
+   * 「相关产品」仍只在有商城時（B 沒有）。
    */
-  const real = PRODUCT.features.tier2And3 && isRealT1Report(aiReport);
+  const real = isRealT1Report(aiReport);
   const redNames = scores.filter(s => s.status === 'delay').map(s => s.dimensionName);
   const yellowNames = scores.filter(s => s.status === 'borderline').map(s => s.dimensionName);
 
@@ -197,6 +199,14 @@ export default function ReportBody({
    * 看建置開關，不看快照：舊快照照樣畫得出來，只是少那兩塊。
    */
   const ui1022 = PRODUCT.features.ui1022;
+  /**
+   * 電腦版側欄工作台（VITE_DESKTOP_LAYOUT，只在家長端的 App 裡成立；後台、掃碼頁、列印永遠 false）：
+   * 同一組區塊兩兩並排（雷達圖｜作答的樣子、關聯圖｜歷次對照與接下来怎么做）。關著時兩個區塊照舊上下排。
+   */
+  const desk = useDesktopLayout() && Boolean(ledoSummary);
+  const pair = (a: React.ReactNode, b: React.ReactNode) => desk
+    ? <div className="grid grid-cols-2 items-start gap-8"><div className="min-w-0 space-y-8">{a}</div><div className="min-w-0 space-y-8">{b}</div></div>
+    : <>{a}{b}</>;
 
   return (
     <div className={ledoSummary
@@ -206,11 +216,14 @@ export default function ReportBody({
       {/* Diagnostic top header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-brand-cream pb-5 mb-6">
         <div>
-          <div className="flex items-center gap-2 text-brand-moss font-bold text-xs uppercase tracking-wider">
-            <Award size={14} />
-            {sourceLabel}
-          </div>
-          <h2 className="text-xl font-bold text-brand-forest mt-1">{ui1022 ? WORDING_1022.report.title : '儿童综合发展评估报告'}</h2>
+          {/* 1022：「本地模板生成」不給家長看（內部標籤，2026-11-10 清單第 18 條）；後台詳情自己另有「报告来源」那一行 */}
+          {(!ui1022 || isAiGenerated === true) && (
+            <div className="flex items-center gap-2 text-brand-moss font-bold text-xs uppercase tracking-wider">
+              <Award size={14} />
+              {sourceLabel}
+            </div>
+          )}
+          <h2 className="text-xl font-bold text-brand-forest mt-1">{ui1022 ? WORDING_1022.report.title : '儿少综合发展评估报告'}</h2>
           {/* 對照表要求固定放在報告最上方的定位句，原句照抄（見 statusWording.ts）；1022 換客戶指定的那一句。 */}
           <p id="report-disclaimer" className="text-xs text-brand-charcoal/80 mt-1.5">{ui1022 ? WORDING_1022.report.disclaimer : SCREENING_DISCLAIMER}</p>
         </div>
@@ -238,12 +251,13 @@ export default function ReportBody({
         </p>
       </div>
 
-      {/* SECTION 1: ALERT BANNER */}
-      {redNames.length === 0 && yellowNames.length === 0 ? (
+      {/* SECTION 1: ALERT BANNER —— 1022 新版報告的結論已經點名紅黃燈（驗證器要求），紅框是同一句話再講一次，
+          只留全綠那一句（2026-11-10 清單第 15 條）。 */}
+      {ui1022 && real && (redNames.length > 0 || yellowNames.length > 0) ? null : redNames.length === 0 && yellowNames.length === 0 ? (
         <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl flex items-start gap-3 text-xs font-semibold leading-relaxed">
           <CheckCircle2 className="text-emerald-600 shrink-0 mt-0.5" size={16} />
           <div>
-            {ALL_CLEAR_SUMMARY}请配合日常亲子共读与游戏互动继续保持。
+            {ALL_CLEAR_SUMMARY}{ui1022 ? '平时继续亲子共读、一起游戏就好。' : '请配合日常亲子共读与游戏互动继续保持。'}
           </div>
         </div>
       ) : (
@@ -335,8 +349,8 @@ export default function ReportBody({
       </div>
       )}
 
-      {/* SECTION 3: 重点问题标注 KEY FINDINGS - 雷达图 */}
-      <RadarSection scores={scores} />
+      {/* SECTION 3: 重点问题标注 KEY FINDINGS - 雷达图（電腦版與下一塊並排） */}
+      {pair(<RadarSection scores={scores} />, <>
 
       {/*
         語言專項評估的入口原本在這裡，2026-10-11 依使用者要求從 T1 報告拿掉（「这个板块不要在 T1 报告中体现」）。
@@ -362,6 +376,7 @@ export default function ReportBody({
           {aiReport.criticalMetrics && <IntegrationGauges criticalMetrics={aiReport.criticalMetrics} />}
         </>
       )}
+      </>)}
 
       {/* 2. Interactive Synaptic Connection Topology Diagram & Pathway Analysis */}
       {/*
@@ -374,13 +389,13 @@ export default function ReportBody({
         （使用者 2026-10-08「照你想法」）。換成「九大能力关联图」（使用者 2026-10-08）：九個能力照判定上色、十二條固定的關聯。
         舊版報告照舊。
       */}
-      {real ? (
+      {pair(<>{real ? (
         <AbilityLinksMap scores={scores} />
       ) : (
         <div className="space-y-4">
           <NeuralNetworkTopology completedScores={scores} />
         </div>
-      )}
+      )}</>, <>
 
       {/* 4. Smooth trajectory 3-month forecast line-graph & Prognosis Narrative */}
       <div className="space-y-4">
@@ -400,6 +415,7 @@ export default function ReportBody({
           </p>
         </div>
       </div>
+      </>)}
 
       {/*
         家長端專屬：T2 深度評估入口。後台不放 —— 那是一顆按下去會開始做事的按鈕。
@@ -444,6 +460,7 @@ export default function ReportBody({
  * **關注分決定每一角凸出去多遠，嚴重度決定它是什麼顏色。** 兩者分工，不互相取代。
  */
 function RadarSection({ scores }: { scores: DimensionScore[] }) {
+  const ui1022 = PRODUCT.features.ui1022;
   const sortedScores = [...scores]
     .map(s => ({
       ...s,
@@ -512,9 +529,19 @@ function RadarSection({ scores }: { scores: DimensionScore[] }) {
           9大维度结论——雷达图分析
         </h3>
         <p className="text-xs text-brand-charcoal/80 mt-0.5">
-          共评测 9 项发展维度，其中 <span className="font-bold text-rose-600">{attentionCount} 项</span>{' '}
-          {STATUS_WORDING.borderline.tag}（<span className="font-bold text-rose-600">{redCount} 项</span>{' '}
-          {STATUS_WORDING.delay.tag}）
+          {ui1022 ? (
+            <>
+              共评估 9 个方面，其中 <span className="font-bold text-rose-600">{attentionCount} 项</span>
+              {STATUS_WORDING.borderline.tag}（含 <span className="font-bold text-rose-600">{redCount} 项</span>
+              {STATUS_WORDING.delay.tag}）
+            </>
+          ) : (
+            <>
+              共评测 9 项发展维度，其中 <span className="font-bold text-rose-600">{attentionCount} 项</span>{' '}
+              {STATUS_WORDING.borderline.tag}（<span className="font-bold text-rose-600">{redCount} 项</span>{' '}
+              {STATUS_WORDING.delay.tag}）
+            </>
+          )}
         </p>
       </div>
 

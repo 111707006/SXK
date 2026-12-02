@@ -6,7 +6,18 @@
  * 對方登入狀態的 bug，而那種 bug 在後台最不該出現。
  */
 
+import type { CouponDiscount } from '../t2/coupon';
+import type { LedgerRow, LedgerTotals } from '../revenueSplit/ledger';
+import type { AdminReceiver, AdminSharingRecord } from '../profitSharing/adminRoutes';
+import type { PartyKind, ProfitSharingConfig, ReceiverType } from '../profitSharing/plan';
+import type { RunResult } from '../profitSharing/run';
+/** 企業微信客服二維碼：預設那張與每家公司的（鍵是公司 id），都是 `/media/wecom/…?v=` 網址。 */
+export interface WecomQrList {
+  default: string | null;
+  companies: Record<number, string>;
+}
 import type { HomeMediaItem, HomeMediaKind, HomeMediaSlot } from '../homeMedia/shape';
+import type { LegalDoc, LegalDocKey, LegalDocs } from '../legal/shape';
 import type { AdminCenterShape } from './companyScope';
 import type { AssessmentRecord } from '../types';
 import type { ActivityImportReport, ActivityPatch } from '../utils/activityAdmin';
@@ -14,6 +25,7 @@ import type { Activity } from '../t2/types';
 import type { ScreeningTotal } from './adminView';
 import type { T2ReportEntry } from '../components/T2Report';
 import type { SummaryOptions, SummaryPage } from './parentSummary';
+import type { AdhdAdminPage } from '../adhd/adminRows';
 
 const TOKEN_KEY = 'sxk_admin_token';
 
@@ -23,6 +35,61 @@ export interface AdminIdentityView {
   email: string;
   companyId: number | null;
   selection: { kind: 'company'; companyId: number } | { kind: 'unassigned' } | null;
+}
+
+/** 清分（ADR-0016）的一組比例（萬分比；`null`＝沿用上一層）。 */
+export interface AdminSplitRate {
+  scope: 'default' | 'company' | 'referrer';
+  refId: number;
+  platformBp: number | null;
+  companyBp: number | null;
+}
+
+export interface AdminSplitSettings {
+  feeBp: number;
+  fallback: { platformBp: number; companyBp: number };
+  rates: AdminSplitRate[];
+  companies: Array<{ id: number; name: string; active: boolean }>;
+  referrers: Array<{ id: number; name: string; kind: 'channel' | 'therapist'; companyId: number | null; companyName: string | null; active: boolean }>;
+}
+
+export interface AdminSplitOrders {
+  from: string;
+  to: string;
+  rows: LedgerRow[];
+  totals: LedgerTotals;
+  byParty: Array<{ party: string; orders: number; companyFen: number; referrerFen: number; platformFen: number }>;
+}
+
+/** 微信分账（ADR-0017）：`GET /api/admin/profit-sharing`。 */
+export interface AdminProfitSharing {
+  config: ProfitSharingConfig;
+  ready: boolean;
+  receivers: AdminReceiver[];
+  records: Array<Omit<AdminSharingRecord, 'snapshot'>>;
+}
+
+/** 一批 T2 優惠券（`src/admin/adminStore.ts` 的 `CouponBatchRecord`）。 */
+export interface AdminCouponBatch {
+  id: number;
+  note: string | null;
+  discount: CouponDiscount;
+  quantity: number;
+  expiresOn: string | null;
+  createdAt: string | null;
+  unused: number;
+  used: number;
+  void: number;
+}
+
+/** 一張 T2 優惠券（`CouponCodeRecord`）。 */
+export interface AdminCouponCode {
+  id: number;
+  batchId: number;
+  code: string;
+  status: 'unused' | 'used' | 'void';
+  usedBy: number | null;
+  usedAt: string | null;
 }
 
 /** 一組兌換碼（`src/admin/adminStore.ts` 的 `RedeemCodeRecord`）。 */
@@ -335,6 +402,12 @@ export const adminApi = {
    */
   deleteParent: (id: number) => request<{ ok: true }>(`/parents/${id}`, { method: 'DELETE' }),
 
+  /** 成人 ADHD（`APP_MODE=adhd`）：受評者評估列表，一頁 `ADHD_PAGE_SIZE` 筆。 */
+  adhdAssessments: (page: number) => request<AdhdAdminPage>(`/adhd/assessments?page=${page}`),
+
+  /** 成人 ADHD：導出 `.xlsx`，每按一次伺服器記一筆導出紀錄。 */
+  exportAdhdAssessments: () => download('/adhd/assessments/export', { method: 'POST', body: '{}' }, '成人ADHD评估.xlsx'),
+
   /** B→A 交接的邀請簡訊（ADR-0009）：只有專案 B 的全域管理員叫得到。 */
   inviteConfig: () => request<AdminInviteConfig>('/handoff-invites/config'),
 
@@ -455,12 +528,39 @@ export const adminApi = {
 
   // ── 兌換碼（客戶 10/22，#110；伺服器開關 TRAINING_PLAN 關著時這幾支是 404）──
   referrerCodes: (referrerId: number) => request<{ codes: AdminRedeemCode[] }>(`/referrers/${referrerId}/codes`),
-  createCodes: (referrerId: number, months: 1 | 3 | 6, quantity: number) =>
+  createCodes: (referrerId: number, months: 1 | 3 | 6 | 12, quantity: number) =>
     request<{ codes: AdminRedeemCode[] }>(`/referrers/${referrerId}/codes`, { method: 'POST', body: JSON.stringify({ months, quantity }) }),
   voidCode: (codeId: number) => request<{ ok: true }>(`/redeem-codes/${codeId}/void`, { method: 'POST', body: '{}' }),
   myCodes: () => request<{ codes: AdminRedeemCode[] }>('/referrer/codes'),
   /** 兌換碼對帳匯出（#113，只有全域管理員）。 */
+  couponBatches: () => request<{ batches: AdminCouponBatch[] }>('/coupons'),
+  createCoupons: (input: { note: string | null; discountKind: CouponDiscount['kind']; discountValue: number; quantity: number; expiresOn: string | null }) =>
+    request<{ batchId: number; codes: AdminCouponCode[] }>('/coupons', { method: 'POST', body: JSON.stringify(input) }),
+  updateCouponBatch: (id: number, patch: { discountKind?: CouponDiscount['kind']; discountValue?: number; expiresOn?: string | null; note?: string | null }) =>
+    request<{ ok: true }>(`/coupons/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  couponCodes: (batchId: number) => request<{ codes: AdminCouponCode[] }>(`/coupons/${batchId}/codes`),
+  couponCodesCsv: (batchId: number) => download(`/coupons/${batchId}/codes.csv`, { method: 'GET' }, `未用优惠码-第${batchId}批.csv`),
+  voidCoupon: (codeId: number) => request<{ ok: true }>(`/coupon-codes/${codeId}/void`, { method: 'POST', body: '{}' }),
   exportRedeemLedger: () => download('/redeem-codes/export', { method: 'POST', body: '{}' }, '兑换码对帐.xlsx'),
+
+  // ── 清分（ADR-0016；只有全域管理員、`REVENUE_SPLIT` 開著）──
+  splitSettings: () => request<AdminSplitSettings>('/revenue-split'),
+  setSplitRate: (input: { scope: AdminSplitRate['scope']; refId: number; platformPercent: string | null; companyPercent: string | null }) =>
+    request<{ ok: true }>('/revenue-split/rates', { method: 'PUT', body: JSON.stringify(input) }),
+  splitOrders: (from: string, to: string) =>
+    request<AdminSplitOrders>(`/revenue-split/orders?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+  exportSplit: (from: string, to: string) =>
+    download('/revenue-split/export', { method: 'POST', body: JSON.stringify({ from, to }) }, `清分对帐-${from}-${to}.xlsx`),
+  // ── 微信分账（ADR-0017；只有全域管理員、`PROFIT_SHARING` 開著）──
+  profitSharing: () => request<AdminProfitSharing>('/profit-sharing'),
+  saveProfitSharingReceiver: (input: { partyKind: PartyKind; refId: number; type: ReceiverType; account: string; name: string | null }) =>
+    request<{ ok: true; registered: boolean; wechatError?: string }>('/profit-sharing/receivers', { method: 'PUT', body: JSON.stringify(input) }),
+  setProfitSharingReceiverActive: (partyKind: PartyKind, refId: number, active: boolean) =>
+    request<{ ok: true }>('/profit-sharing/receivers/active', { method: 'POST', body: JSON.stringify({ partyKind, refId, active }) }),
+  profitSharingOpenid: (phone: string) => request<{ openid: string | null }>(`/profit-sharing/openid?phone=${encodeURIComponent(phone)}`),
+  runProfitSharing: () => request<RunResult>('/profit-sharing/run', { method: 'POST', body: '{}' }),
+  retryProfitSharing: (id: number, mode: 'share' | 'unfreeze') =>
+    request<{ ok: true }>(`/profit-sharing/orders/${id}/retry`, { method: 'POST', body: JSON.stringify({ mode }) }),
   /** 未用碼的 CSV：全域管理員給推薦人編號，推薦人自己不給。 */
   codesCsv: (referrerId: number | null) =>
     download(referrerId === null ? '/referrer/codes.csv' : `/referrers/${referrerId}/codes.csv`, { method: 'GET' }, '未用兑换码.csv'),
@@ -469,11 +569,16 @@ export const adminApi = {
   proxyLookup: (phone: string) =>
     request<{ status: 'new' } | { status: 'mine' | 'unbound'; child: { name: string; birthDate: string; gender: string } | null }>(
       '/referrer/proxy/lookup', { method: 'POST', body: JSON.stringify({ phone }) }),
-  proxyFill: (input: { phone: string; child: { name: string; birthDate: string; gender: 'boy' | 'girl' }; colors: Record<string, string>; tags: string[]; months: 1 | 3 | 6 }) =>
+  proxyFill: (input: { phone: string; child: { name: string; birthDate: string; gender: 'boy' | 'girl' }; colors: Record<string, string>; tags: string[]; months: 1 | 3 | 6 | 12 }) =>
     request<{ ok: true; consumedCode: boolean }>('/referrer/proxy', { method: 'POST', body: JSON.stringify(input) }),
 
   // ── 首頁素材（客戶 10/22，#87；伺服器開關 HOME_MEDIA 關著時這幾支是 404）──
   homeMedia: () => request<{ items: HomeMediaItem[] }>('/home-media'),
+
+  // 條款（11/03 第 14 頁，`LEGAL_DOCS`）
+  legalDocs: () => request<LegalDocs>('/legal'),
+  saveLegalDoc: (key: LegalDocKey, markdown: string) =>
+    request<{ doc: LegalDoc }>(`/legal/${key}`, { method: 'PUT', body: JSON.stringify({ markdown }) }),
 
   uploadHomeMedia: async (slot: HomeMediaSlot, kind: HomeMediaKind, file: Blob) => {
     const token = getAdminToken();
@@ -493,6 +598,30 @@ export const adminApi = {
       throw new AdminApiError(parsed.error || `上传失败（HTTP ${resp.status}）`, (parsed.code as AdminErrorCode) || 'UNKNOWN', resp.status);
     }
     return parsed as { item: HomeMediaItem };
+  },
+
+  // ── 企業微信客服二維碼（使用者 2026-11-10；只在專案 A，B 是 404）──
+  // `key` 是 `'default'` 或公司 id。三支都回整份清單。
+  wecomQrs: () => request<WecomQrList>('/wecom-qr'),
+  removeWecomQr: (key: 'default' | number) => request<WecomQrList>(`/wecom-qr/${key}`, { method: 'DELETE' }),
+  uploadWecomQr: async (key: 'default' | number, file: Blob) => {
+    const token = getAdminToken();
+    const resp = await fetch(`/api/admin/wecom-qr/${key}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': file.type || 'image/jpeg', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: file,
+    });
+    let parsed: any = {};
+    try {
+      parsed = await resp.json();
+    } catch {
+      // 反向代理回的 HTML
+    }
+    if (!resp.ok) {
+      if (resp.status === 413 && !parsed.error) throw new AdminApiError('档案太大，主机拒收（请联系技术人员调高上传上限）。', 'UNKNOWN', 413);
+      throw new AdminApiError(parsed.error || `上传失败（HTTP ${resp.status}）`, (parsed.code as AdminErrorCode) || 'UNKNOWN', resp.status);
+    }
+    return parsed as WecomQrList;
   },
 
   uploadHomeMediaPoster: async (id: number, poster: Blob) => {

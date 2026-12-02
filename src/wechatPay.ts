@@ -7,6 +7,8 @@
  * live in `docs/research/wechat-pay-v3-h5.md`, which cites a source URL per
  * rule — read that before changing anything here.
  *
+ * 回調驗簽兩種：平台證書（正式站，`src/wechatPlatformCerts.ts` 下載與快取）或微信支付公鑰（`loadConfig` 的 `verifyMode`）。
+ *
  * ⚠️ NOTHING here has run against WeChat's servers. The merchant id, certificate
  * and the ICP filing do not exist yet. What IS verified: the signature-message
  * construction is pinned to WeChat's own published example byte for byte, and
@@ -45,9 +47,15 @@ export interface WechatPayConfig {
   privateKey: string;
   /** APIv3 密鑰，必須恰為 32 bytes —— 回調解密用。 */
   apiV3Key: string;
-  /** 微信支付公鑰（官方推薦方案）—— 驗回調的簽。 */
+  /**
+   * 回調怎麼驗簽：`platform_cert`＝平台證書（向微信下載、依序列號找，`src/wechatPlatformCerts.ts`；
+   * 使用者 2026-11-10 選的，商戶號維持這個模式）；`public_key`＝微信支付公鑰（下面兩欄）。
+   * 有設公鑰兩欄就是 `public_key`，沒設就是 `platform_cert`。
+   */
+  verifyMode: 'platform_cert' | 'public_key';
+  /** 微信支付公鑰（`public_key` 模式）—— 驗回調的簽；平台證書模式是空字串。 */
   platformPublicKey: string;
-  /** 微信支付公鑰 ID，用於比對回調的 `Wechatpay-Serial`。 */
+  /** 微信支付公鑰 ID，用於比對回調的 `Wechatpay-Serial`；平台證書模式是空字串。 */
   platformKeyId: string;
   /** 必須是 https、公網可達、不帶查詢參數。 */
   notifyUrl: string;
@@ -93,13 +101,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ConfigStatus {
     serialNo: 'WECHATPAY_SERIAL_NO',
     privateKey: 'WECHATPAY_PRIVATE_KEY(_PATH)',
     apiV3Key: 'WECHATPAY_APIV3_KEY',
-    platformPublicKey: 'WECHATPAY_PUBLIC_KEY(_PATH)',
-    platformKeyId: 'WECHATPAY_PUBLIC_KEY_ID',
+    platformPublicKey: 'WECHATPAY_PUBLIC_KEY(_PATH)（與 PUBLIC_KEY_ID 一起設；兩個都不設＝平台證書模式）',
+    platformKeyId: 'WECHATPAY_PUBLIC_KEY_ID（與 PUBLIC_KEY 一起設；兩個都不設＝平台證書模式）',
     notifyUrl: 'WECHATPAY_NOTIFY_URL',
   };
 
+  // 公鑰兩欄是選填的一組：都沒設＝平台證書模式；設了一半要指名缺哪一個（設錯的人以為自己在用公鑰）。
+  const optional = new Set<keyof typeof candidate>(['platformPublicKey', 'platformKeyId']);
+  const keyHalf = Boolean(candidate.platformPublicKey) !== Boolean(candidate.platformKeyId);
   const missing = (Object.keys(candidate) as (keyof typeof candidate)[])
-    .filter(k => !candidate[k])
+    .filter(k => !candidate[k] && (!optional.has(k) || keyHalf))
     .map(k => labels[k]);
 
   // 32 bytes 是硬性規定，長度不對的話會在解密時才炸 —— 那時人已經付完錢了。
@@ -113,7 +124,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ConfigStatus {
     missing.push('WECHATPAY_NOTIFY_URL（不可帶查詢參數）');
   }
 
-  return { config: missing.length ? null : candidate, missing };
+  const verifyMode = candidate.platformPublicKey && candidate.platformKeyId ? 'public_key' : 'platform_cert';
+  return { config: missing.length ? null : { ...candidate, verifyMode }, missing };
 }
 
 /**
@@ -175,6 +187,12 @@ export interface OrderRequest {
   payerClientIp: string;
   /** JSAPI 必填 —— 需先透過網頁授權取得。 */
   openid?: string;
+  /**
+   * 這一筆之後要不要分账（`settle_info.profit_sharing`，ADR-0017）。帶了之後款項先冻结在商戶號，
+   * 分完或解凍才進可用餘額（最長 30 天）；不帶＝跟以前一樣。
+   * 來源：https://pay.weixin.qq.com/doc/v3/merchant/4012068033
+   */
+  profitSharing?: boolean;
 }
 
 /**
@@ -200,9 +218,10 @@ export function buildOrderBody(
   if (tradeType === 'h5') {
     base.scene_info = { payer_client_ip: req.payerClientIp, h5_info: { type: 'Wap' } };
   } else {
-    if (!req.openid) throw new Error('JSAPI 下單需要 openid（網頁授權流程尚未實作）。');
+    if (!req.openid) throw new Error('JSAPI 下單需要 openid（先走服務號網頁授權，src/wechatOauth.ts）。');
     base.payer = { openid: req.openid };
   }
+  if (req.profitSharing) base.settle_info = { profit_sharing: true };
 
   return JSON.stringify(base);
 }
@@ -248,6 +267,38 @@ export async function placeOrder(
   return tradeType === 'h5'
     ? { tradeType, h5Url: resp.data?.h5_url }
     : { tradeType, prepayId: resp.data?.prepay_id };
+}
+
+/** 前端 `WeixinJSBridge.invoke('getBrandWCPayRequest', …)` 要的參數（JSAPI 調起支付）。 */
+export interface JsapiPayParams {
+  appId: string;
+  timeStamp: string;
+  nonceStr: string;
+  package: string;
+  signType: 'RSA';
+  paySign: string;
+}
+
+/**
+ * JSAPI 調起支付的簽名串：四行（appId、時間戳、隨機串、`prepay_id=…`），**每一行都以 `\n` 結尾**。
+ * 用商戶 API 私鑰 RSA-SHA256 簽、base64。
+ *
+ * 來源：https://pay.weixin.qq.com/doc/v3/merchant/4012365341
+ */
+export function buildJsapiPayMessage(appId: string, timeStamp: string, nonceStr: string, pkg: string): string {
+  return `${appId}\n${timeStamp}\n${nonceStr}\n${pkg}\n`;
+}
+
+export function buildJsapiPayParams(
+  config: Pick<WechatPayConfig, 'appid' | 'privateKey'>,
+  prepayId: string,
+  now: () => number = Date.now,
+  nonce: string = generateNonce(),
+): JsapiPayParams {
+  const timeStamp = String(Math.floor(now() / 1000));
+  const pkg = `prepay_id=${prepayId}`;
+  const paySign = crypto.createSign('RSA-SHA256').update(buildJsapiPayMessage(config.appid, timeStamp, nonce, pkg)).sign(config.privateKey, 'base64');
+  return { appId: config.appid, timeStamp, nonceStr: nonce, package: pkg, signType: 'RSA', paySign };
 }
 
 /**
@@ -323,7 +374,7 @@ export function decryptResource(
 export async function queryOrderByOutTradeNo(
   config: WechatPayConfig,
   outTradeNo: string
-): Promise<{ tradeState: string; transactionId: string | null; amountFen: number | null }> {
+): Promise<{ tradeState: string; transactionId: string | null; amountFen: number | null; appid: unknown; mchid: unknown }> {
   // 簽名串的 URL 行必須包含查詢字串，順序也要與實際送出的一致。
   const urlPath = `/v3/pay/transactions/out-trade-no/${encodeURIComponent(outTradeNo)}?mchid=${config.mchid}`;
   const authorization = buildAuthorization(config, 'GET', urlPath, '');
@@ -347,5 +398,8 @@ export async function queryOrderByOutTradeNo(
     tradeState: resp.data?.trade_state,
     transactionId: resp.data?.transaction_id ?? null,
     amountFen: typeof resp.data?.amount?.total === 'number' ? resp.data.amount.total : null,
+    // 結算前要核對是不是我們開的那一張（src/payments/paidOrderCheck.ts）
+    appid: resp.data?.appid,
+    mchid: resp.data?.mchid,
   };
 }

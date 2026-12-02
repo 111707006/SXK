@@ -10,7 +10,6 @@ import {
 } from 'lucide-react';
 import { DIMENSIONS_DATA } from '../data';
 import { PRODUCT } from '../productConfig';
-import { TRAINING_NAME } from '../t2/trainingCopy';
 import { peekDeviceId } from '../utils/deviceId';
 import {
   DEFAULT_SERVICE_TYPE,
@@ -33,8 +32,10 @@ import { WORDING_1022 } from '../wording1022';
 import { useReportLayout } from '../utils/reportLayout';
 import T2Entrance from './T2Entrance';
 import { WecomQrBlock, WecomQrModal, expertBookingIsQr } from './WecomQr';
+import { useWecomQrSrc } from './useWecomQrSrc';
 import HandoffCard from './HandoffCard';
 import type { DimensionAccess } from '../utils/access';
+import { useDesktopLayout } from '../desktop/useDesktopLayout';
 
 /** 沒有照片時的替代標記 —— 合作公司多半不會有每位治療師的沙龍照。 */
 function SpecialistAvatar({ spec, size }: { spec: ReportSpecialist; size: number }) {
@@ -122,14 +123,14 @@ function ReportTakeawayCard({ reportId }: { reportId: string | null }) {
         });
         const data = await resp.json().catch(() => ({}));
         if (cancelled) return;
-        if (!resp.ok) throw new Error(data.error || '产生报告连结失败。');
+        if (!resp.ok) throw new Error(data.error || '报告链接生成失败，请稍后再试。');
         if (!data.available) {
           setState({ kind: 'unavailable' });
           return;
         }
         setState({ kind: 'ready', qrSvg: data.qrSvg });
       } catch (err: any) {
-        if (!cancelled) setState({ kind: 'error', message: err.message || '产生报告连结失败。' });
+        if (!cancelled) setState({ kind: 'error', message: err.message || '报告链接生成失败，请稍后再试。' });
       }
     })();
     return () => {
@@ -169,7 +170,7 @@ function ReportTakeawayCard({ reportId }: { reportId: string | null }) {
           把这份报告带回家
         </h3>
         {state.kind === 'loading' && (
-          <p className="text-xs text-brand-charcoal/80">正在产生报告连结…</p>
+          <p className="text-xs text-brand-charcoal/80">正在生成报告链接…</p>
         )}
         {state.kind === 'error' && (
           <p className="text-xs text-rose-600">{state.message}</p>
@@ -245,6 +246,8 @@ interface AnalysisReportProps {
 
 export default function AnalysisReport({ child, completedScores, onBack, onSaveReportToHistory, t2, handoff, historicalRecord, focusBooking, focusBookingService, resumeFrom, generateOnOpen, focusT2, onOpenTraining, reportHistory }: AnalysisReportProps) {
   const resumed = !historicalRecord && resumeFrom?.aiReport ? resumeFrom : null;
+  // 電腦版側欄工作台：報告寬一點，ReportBody 裡兩兩並排。
+  const desk = useDesktopLayout();
   const hasT1 = completedScores.some(s => s.tierId === 'T1');
   /**
    * 1022（issue #82）：還沒有 T1 成績的家長（T1 範圍外的孩子從紅燈卡來約專家）—— 沒有報告可生成，
@@ -288,6 +291,8 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
   const [showBookingModal, setShowBookingModal] = useState(false);
   /** 1022：預約改成企業微信二維碼（`expertBookingIsQr`）。 */
   const [showWecomQr, setShowWecomQr] = useState(false);
+  /** 客服二維碼：後台「合作公司」分頁可以換（`/api/wecom-qr`），讀不到用內建的。`undefined`＝還在問。 */
+  const wecomQrSrc = useWecomQrSrc();
   /** `focusBookingService` 已經自動開過一次表；`focusBooking` 回到 false 時重置。 */
   const bookingAutoOpenedRef = useRef(false);
   /**
@@ -611,13 +616,8 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
           <h3 className="text-lg font-bold">{WORDING_1022.expertQr.title}</h3>
           <p className="text-xs text-brand-cream/90 max-w-xl leading-relaxed">{WORDING_1022.expertQr.sub}</p>
         </div>
+        {/* 簡報 11/03 第 22 頁：這張卡只留二維碼，不放「去线上家庭训练」。 */}
         <WecomQrBlock tone="dark" />
-        {onOpenTraining && (
-          <button type="button" id="booking-cta-online_training" onClick={onOpenTraining}
-            className="px-4 py-2.5 rounded-xl bg-brand-sage text-brand-forest font-bold text-xs hover:bg-white transition cursor-pointer">
-            去{TRAINING_NAME} →
-          </button>
-        )}
       </div>
       ) : PRODUCT.features.tier2And3 ? (
       <>
@@ -631,7 +631,7 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
           </span>
           <h3 className="text-lg font-bold">预约 1 对 1 专家</h3>
           <p className="text-xs text-brand-cream/90 max-w-xl leading-relaxed">
-            由儿童发展评估专家为您逐项说明这份报告，并给出接下来可以怎么做。
+            由儿童发展评估专家为您逐项说明这份报告，并告诉您接下来可以怎么做。
           </p>
         </div>
       </div>
@@ -671,7 +671,7 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
           <h3 className="text-lg font-bold">预约 1 对 1 专家，线上或到机构都可以</h3>
           <p className="text-xs text-brand-cream/90 max-w-xl leading-relaxed">
             四种可选：线上咨询说明、线上干预训练指导、线下干预训练、线下咨询。
-            由儿童发展评估专家为您逐项说明这份报告，并给出接下来可以怎么做。
+            由儿童发展评估专家为您逐项说明这份报告，并告诉您接下来可以怎么做。
           </p>
         </div>
 
@@ -687,7 +687,7 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
   );
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8 pb-12">
+    <div className={desk ? 'max-w-6xl mx-auto space-y-8 pb-12' : 'max-w-4xl mx-auto space-y-8 pb-12'}>
       {/* Back navigation header */}
       <div className={PRODUCT.features.ledo
         ? 'flex items-center justify-between gap-2 bg-white px-4 py-3 rounded-full shadow-sm'
@@ -1322,9 +1322,11 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
                       <QrCode size={14} />
                       也可以直接加微信客服
                     </div>
-                    {PRODUCT.expertBooking.wechatQrSrc ? (
+                    {wecomQrSrc === undefined ? (
+                      <div className="w-36 h-36 mx-auto rounded-xl border border-brand-stone/60 bg-brand-cream/40" />
+                    ) : wecomQrSrc ? (
                       <img
-                        src={PRODUCT.expertBooking.wechatQrSrc}
+                        src={wecomQrSrc}
                         alt="微信客服二维码"
                         className="w-36 h-36 mx-auto rounded-xl border border-brand-stone/60"
                       />

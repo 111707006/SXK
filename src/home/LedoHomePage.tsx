@@ -10,7 +10,8 @@ import { HOME_CARDS, HOME_CARDS_1022, HOME_COPY, type HomeTarget } from './homeN
 import { PRODUCT } from '../productConfig';
 import { WORDING_1022 } from '../wording1022';
 import HomeCarousel from './HomeCarousel';
-import { useHomeMedia } from './homeMediaClient';
+import { homeCardImage, useHomeMedia } from './homeMediaClient';
+import { useDesktopLayout } from '../desktop/useDesktopLayout';
 
 /**
  * Ledo 版首頁（設計稿第 2 頁）：打招呼、示範片大卡、孩子的概況、三個去處改成清單行。
@@ -34,11 +35,13 @@ export interface LedoHomeProps {
   childName?: string;
   /** 這一次的 T1 成績（沒做過＝空陣列） */
   scores?: DimensionScore[];
+  /** 登入前、視窗夠寬（`useDesktopWide()`，App 給）：沒有側欄外框，但同樣排成電腦版的兩欄 */
+  wide?: boolean;
 }
 
-/** 色塊小字放不下「需要少量支持」的全名（375px 會折行）：去掉「需要」，報告與面板照用全名。 */
+/** 色塊小字放不下「需要少量支持」的全名（375px 會折行）：「需要」縮成「需」，報告與面板照用全名。 */
 const SHORT = {
-  borderline: STATUS_WORDING.borderline.label.replace(/^需要/, ''),
+  borderline: STATUS_WORDING.borderline.label.replace(/^需要/, '需'),
 };
 
 const CARD_IMG: Record<string, string> = {
@@ -50,6 +53,7 @@ const CARD_IMG: Record<string, string> = {
 /** 1022 的兩張卡用 Ledo 插畫（使用者 2026-10-27：「用比較符合我們風格的 AI 畫」），不用照片。 */
 const CARD_ART_1022: Record<string, string> = {
   t1: LEDO_ART.report,
+  t2: LEDO_ART.deepAssessment,
   training: LEDO_ART.training,
 };
 
@@ -84,7 +88,7 @@ function useWeekPracticeDays(enabled: boolean): number | null {
   return days;
 }
 
-export default function LedoHomePage({ onOpen, onOpenReport, childName, scores = [] }: LedoHomeProps) {
+export default function LedoHomePage({ onOpen, onOpenReport, childName, scores = [], wide = false }: LedoHomeProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const v = videoRef.current;
@@ -102,21 +106,30 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
   const t1 = scores.filter(s => s.tierId === 'T1');
   const count = (st: DimensionScore['status']) => t1.filter(s => s.status === st).length;
   const date = doneDate(t1);
-  const practiceDays = useWeekPracticeDays(t1.length > 0);
+  // 1022 首頁不畫練習天數（簡報 11/03 第 13 頁），就不讀打卡。
+  const practiceDays = useWeekPracticeDays(t1.length > 0 && !PRODUCT.features.ui1022);
+  const cardSub1022 = (id: string): string => {
+    if (id === 't1') return t1.length > 0 && date ? WORDING_1022.home.t1CardDone(date) : WORDING_1022.home.t1Card.subtitle;
+    if (id === 'training') return WORDING_1022.home.trainingCard.subtitle;
+    return '';
+  };
   const sub: Record<string, string> = {
-    training: '每周几个在家陪孩子做的活动',
+    training: '每周在家陪孩子做几个小活动',
     t1: date ? `${date}完成 · ${t1.length} 个方面` : '了解孩子的 9 个方面',
     offline: `${HOME_COPY.offline.hospital} · ${HOME_COPY.offline.status}`,
   };
 
-  return (
-    <div id="home-page" className="mx-auto w-full max-w-xl space-y-4 rounded-[32px] bg-white p-4 text-left shadow-[0_22px_50px_-28px_rgba(36,51,44,0.45)] sm:p-6 animate-fade-in">
+  const inFrame = useDesktopLayout();
+  const desk = (inFrame || wide) && PRODUCT.features.ui1022;
+
+  const greeting = (
       <Greeting
-        small={childName ? `${childName}的家长，${greetingFor(new Date())}` : `${greetingFor(new Date())}，欢迎来看看`}
+        small={childName ? `${childName}的家长，${greetingFor(new Date())}` : `${greetingFor(new Date())}，欢迎使用`}
         title={PRODUCT.features.ui1022 ? WORDING_1022.home.heroTitle : '今天也陪孩子玩一下'}
       />
+  );
 
-      {banners.length > 0 ? <HomeCarousel items={banners} /> : (
+  const hero = banners.length > 0 ? <HomeCarousel items={banners} fill={desk} /> : (
       <button
         type="button"
         onClick={() => onOpen('training')}
@@ -142,11 +155,100 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
           <Chip on>{PRODUCT.features.ui1022 ? WORDING_1022.home.heroButton : '去线上干预'}</Chip>
         </span>
       </button>
-      )}
+  );
 
+  /** 電腦版概況多一段：哪幾個方面落在哪一種判定（這一次 T1 成績的維度名，不另外算）。 */
+  const namesOf = (st: DimensionScore['status']) => t1.filter(s => s.status === st).map(s => s.dimensionName);
+
+  const overview = t1.length > 0 && (
+            <section id="home-overview-block" className={desk ? 'flex flex-col gap-3 rounded-[28px] bg-white p-5 shadow-[0_14px_34px_-26px_rgba(36,51,44,0.5)]' : 'space-y-3 rounded-[28px] bg-ledo-field p-3'}>
+              <SectionHead title={childName ? `${childName}的概况` : '孩子的概况'} />
+              <div id="home-overview" className="grid grid-cols-2 gap-2">
+                <Tile tone="ok" value={count('normal')} label={`个方面${STATUS_WORDING.normal.label}`} />
+                <Tile
+                  tone="more"
+                  value={count('delay')}
+                  label={`个方面${STATUS_WORDING.delay.label}`}
+                  note={count('borderline') > 0 ? `另有 ${count('borderline')} 个方面${SHORT.borderline}` : undefined}
+                />
+              </div>
+              {desk && (namesOf('delay').length > 0 || namesOf('borderline').length > 0) && (
+                <dl id="home-overview-names" className="space-y-1.5 rounded-2xl bg-ledo-field px-3.5 py-3 text-xs leading-relaxed text-ledo-ink-2">
+                  {(['delay', 'borderline'] as const).map(st => namesOf(st).length > 0 && (
+                    <div key={st} className="flex gap-2">
+                      <dt className={`shrink-0 font-bold ${st === 'delay' ? 'text-ledo-more-ink' : 'text-ledo-mild-ink'}`}>{STATUS_WORDING[st].label}</dt>
+                      <dd>{namesOf(st).join('、')}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </section>
+  );
+
+  const assessCards = (
+          <div className={desk ? 'grid grid-cols-2 gap-5' : 'grid grid-cols-2 gap-3 border-t border-ledo-line pt-4'}>
+            {HOME_CARDS_1022.map(card => (
+              <button
+                key={card.id}
+                type="button"
+                id={`home-card-${card.id}`}
+                onClick={() => onOpen(card.target)}
+                className={desk ? 'group grid min-w-0 grid-cols-[minmax(0,44%)_1fr] overflow-hidden rounded-[28px] bg-white text-left shadow-[0_14px_34px_-26px_rgba(36,51,44,0.5)] transition hover:shadow-[0_18px_40px_-24px_rgba(36,51,44,0.55)] cursor-pointer' : 'group flex min-w-0 flex-col overflow-hidden rounded-3xl border-[1.5px] border-ledo-line bg-white text-left shadow-sm transition active:scale-[0.99] cursor-pointer'}
+              >
+                <span className={desk ? 'relative block min-h-[170px] overflow-hidden bg-ledo-accent-soft' : 'relative block aspect-[4/3] w-full overflow-hidden bg-ledo-accent-soft'}>
+                  <img src={homeCardImage(media, card.id, CARD_ART_1022[card.id])} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+                  {!desk && (
+                  <span className="absolute inset-x-2 bottom-2 flex">
+                    <Chip on>{card.title}</Chip>
+                  </span>
+                  )}
+                </span>
+                {desk ? (
+                  <span className="flex min-w-0 flex-col justify-center gap-2 p-5">
+                    <span className="self-start"><Chip on>{card.title}</Chip></span>
+                    <span className="text-sm leading-relaxed text-ledo-ink-2">{cardSub1022(card.id)}</span>
+                  </span>
+                ) : (
+                <span className="px-3 py-2.5 text-xs leading-relaxed text-ledo-ink-2">{cardSub1022(card.id)}</span>
+                )}
+              </button>
+            ))}
+          </div>
+  );
+
+  if (desk) {
+    // 電腦版（側欄工作台，VITE_DESKTOP_LAYOUT）：同一組區塊排成兩欄 —— 左邊示範片，右邊概況（沒做過 T1 示範片佔滿一排）；T1、訓練一排兩張橫卡。
+    return (
+      <div id="home-page" className="mx-auto w-full max-w-6xl space-y-5 text-left animate-fade-in">
+        <div className="px-1">{greeting}</div>
+        <div className="grid grid-cols-12 gap-5">
+          <div className={`${overview ? 'col-span-7' : 'col-span-12'} min-w-0 [&>*]:h-full [&>*]:aspect-auto [&>*]:min-h-[340px]`}>{hero}</div>
+          {overview && <div className="col-span-5 flex min-w-0 flex-col gap-5">{overview}</div>}
+        </div>
+        {assessCards}
+      </div>
+    );
+  }
+
+  return (
+    <div id="home-page" className="mx-auto w-full max-w-xl space-y-4 rounded-[32px] bg-white p-4 text-left shadow-[0_22px_50px_-28px_rgba(36,51,44,0.45)] sm:p-6 animate-fade-in">
+      {greeting}
+
+      {hero}
+
+      {PRODUCT.features.ui1022 ? (
+        // 1022 首頁（簡報 11/03 第 12–13 頁，使用者 2026-11-06）：①評估結果（綠、紅）②T1、線上家庭個性化訓練並排。
+        // 原本中間的訓練寬卡（附價錢、选方案）與 T2 卡在客戶 2026-11-13 拿掉（見 homeNav 的 HOME_CARDS_1022）。
+        // 拿掉「看报告」與「本周练过的天数」；兩塊各有自己的底色或分隔線。
+        <>
+          {overview}
+
+          {assessCards}
+        </>
+      ) : (
+      <>
       {t1.length > 0 && (
-        // 1022（簡報 11/03 第 8 頁）：概況（評估結果＋本週練習天數）自己一塊底色，跟下面兩張卡分開。
-        <div id="home-overview-block" className={PRODUCT.features.ui1022 ? 'space-y-3 rounded-[28px] bg-ledo-field p-3' : 'contents'}>
+        <div id="home-overview-block" className="contents">
           <SectionHead title={childName ? `${childName}的概况` : '孩子的概况'} action={onOpenReport ? '看报告' : undefined} onAction={onOpenReport} />
           <div id="home-overview" className="grid grid-cols-2 gap-2">
             <div className="flex min-w-0 flex-col gap-2">
@@ -155,7 +257,7 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
                 tone="more"
                 value={count('delay')}
                 label={`个方面${STATUS_WORDING.delay.label}`}
-                note={count('borderline') > 0 ? `另有 ${count('borderline')} 项${SHORT.borderline}` : undefined}
+                note={count('borderline') > 0 ? `另有 ${count('borderline')} 个方面${SHORT.borderline}` : undefined}
                 className="flex-1"
               />
             </div>
@@ -181,28 +283,6 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
         </div>
       )}
 
-      {/* 1022（issue #84；使用者 2026-10-27 改成照片卡）：兩張一樣大的照片卡並排、T1 在前，副標是客戶的固定句；沒有線下服務點。 */}
-      {PRODUCT.features.ui1022 ? (
-        <div className="grid grid-cols-2 gap-3">
-          {HOME_CARDS_1022.map(card => (
-            <button
-              key={card.id}
-              type="button"
-              id={`home-card-${card.id}`}
-              onClick={() => onOpen(card.target)}
-              className="group flex min-w-0 flex-col overflow-hidden rounded-3xl border-[1.5px] border-ledo-line bg-white text-left shadow-sm transition active:scale-[0.99] cursor-pointer"
-            >
-              <span className="relative block aspect-[4/3] w-full overflow-hidden bg-ledo-accent-soft">
-                <img src={CARD_ART_1022[card.id]} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
-                <span className="absolute inset-x-2 bottom-2 flex">
-                  <Chip on>{card.title}</Chip>
-                </span>
-              </span>
-              <span className="px-3 py-2.5 text-xs leading-relaxed text-ledo-ink-2">{card.id === 't1' && t1.length > 0 ? WORDING_1022.home.t1CardDoneSub : card.sub}</span>
-            </button>
-          ))}
-        </div>
-      ) : (
       <div className="space-y-2.5">
         {HOME_CARDS.map(card => (
           <ListRow
@@ -215,7 +295,9 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
           />
         ))}
       </div>
+      </>
       )}
     </div>
   );
 }
+

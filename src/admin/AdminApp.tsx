@@ -27,6 +27,7 @@ import {
   showCompanySwitcher,
   switcherOptions,
   tabNeedsCompany,
+  unassignedLabel,
   visibleTabs,
   type AdminErrorView,
   type AdminTabId,
@@ -45,9 +46,14 @@ import SummaryPanel from './panels/SummaryPanel';
 import ActivitiesPanel from './panels/ActivitiesPanel';
 import VideoTaggingPanel from './panels/VideoTaggingPanel';
 import HomeMediaPanel from './panels/HomeMediaPanel';
+import LegalPanel from './panels/LegalPanel';
 import ReferrersPanel from './panels/ReferrersPanel';
 import RedeemCodesBlock from './panels/RedeemCodesBlock';
+import CouponsPanel from './panels/CouponsPanel';
+import RevenueSplitPanel from './panels/RevenueSplitPanel';
 import ProxyPanel from './panels/ProxyPanel';
+// 成人 ADHD 的受評者列表：只有 adhd 的建置用得到，lazy 讓 A、B 的後台不多載一份。
+const AdhdPeoplePanel = lazy(() => import('../adhd/AdhdPeoplePanel'));
 
 /**
  * 列印頁連同整份報告本體（雷達圖、儀表、軌跡圖）另外切一包。
@@ -75,7 +81,12 @@ function shapeFrom(raw: unknown): AdminCenterShape {
   if (typeof raw !== 'object' || raw === null) return BUILD_SHAPE;
   const r = raw as Record<string, unknown>;
   if (typeof r.multiCompany !== 'boolean') return BUILD_SHAPE;
-  return { multiCompany: r.multiCompany, ...(typeof r.projectA === 'boolean' ? { projectA: r.projectA } : {}) };
+  return {
+    multiCompany: r.multiCompany,
+    ...(typeof r.projectA === 'boolean' ? { projectA: r.projectA } : {}),
+    // 成人 ADHD 是建置期決定的，伺服器不回這一欄。
+    ...(BUILD_SHAPE.adhd ? { adhd: true } : {}),
+  };
 }
 
 /**
@@ -330,7 +341,7 @@ function AdminCenter() {
           <p className="mt-3 text-xs font-bold text-brand-forest">请先选定要查看的合作公司</p>
           <p className="mx-auto mt-2 max-w-md text-[11px] leading-relaxed text-brand-charcoal/60">
             全域管理员没有「同时看全部公司」这个状态。请从右上角选定一家合作公司，
-            或选择「未归属的家长」——那些是没有从合作公司连结进站的家长。
+            或选择「{unassignedLabel(shape)}」——那些是没有从合作公司连结进站的家长。
             <br />
             每一次切换都会被记录下来。
           </p>
@@ -339,7 +350,12 @@ function AdminCenter() {
         // key 讓分頁在切換視野時整個重掛。沿用舊 state 會把上一家公司的家長
         // 留在畫面上直到新請求回來，而那不是閃爍，是外洩。
         <div key={scopeKey(current, shape)}>
-          {activeTab === 'parents' && (
+          {activeTab === 'parents' && shape.adhd && (
+            <LazyBoundary>
+              <AdhdPeoplePanel onError={handleError} />
+            </LazyBoundary>
+          )}
+          {activeTab === 'parents' && !shape.adhd && (
             // B→A 交接的邀請簡訊（ADR-0009）只有專案 B 的全域管理員發得了，合作公司帳號看不到。
             <ParentsPanel
               onError={handleError}
@@ -349,16 +365,38 @@ function AdminCenter() {
             />
           )}
           {activeTab === 'specialists' && <SpecialistsPanel onError={handleError} />}
-          {activeTab === 'company' && <CompanySettingsPanel onError={handleError} />}
+          {activeTab === 'company' && <CompanySettingsPanel onError={handleError} unassignedName={unassignedLabel(shape)} />}
           {activeTab === 'companies' && <CompaniesPanel onError={handleError} onChanged={boot} />}
           {activeTab === 'adminUsers' && <AdminUsersPanel onError={handleError} companies={companies} />}
           {activeTab === 'summary' && <SummaryPanel onError={handleError} />}
           {activeTab === 'activities' && <ActivitiesPanel onError={handleError} />}
           {activeTab === 'videos' && <VideoTaggingPanel onError={handleError} />}
           {activeTab === 'homeMedia' && <HomeMediaPanel onError={handleError} />}
+          {activeTab === 'legal' && <LegalPanel onError={handleError} />}
+          {/* 兌換碼與優惠券（2026-11-10 使用者：合成一個分頁）：上面推薦人與兌換碼、下面 T2 優惠券。 */}
           {activeTab === 'referrers' && (
-            <ReferrersPanel onError={handleError} companies={companies} renderCodes={r => <RedeemCodesBlock referrerId={r.id} onError={handleError} />} />
+            <div className="space-y-10">
+              <div className="rounded-xl border border-stone-200 bg-stone-50 px-5 py-4 text-sm leading-relaxed text-stone-700">
+                <p className="mb-2 font-bold text-stone-900">这一页有两样东西，用途不同：</p>
+                <ul className="list-disc space-y-1.5 pl-5">
+                  <li>
+                    <span className="font-bold text-stone-900">推荐人与兑换码（VIP 兑换）</span>：开渠道商、治疗师的推荐人帐号；在每位推荐人底下产生兑换码。
+                    家长在「线上家庭个性化训练」方案页点「VIP 兑换」输入，<span className="font-bold">直接开通线上家庭训练</span>（1／3／6／12 个月），不用付钱。
+                  </li>
+                  <li>
+                    <span className="font-bold text-stone-900">优惠券</span>：T1 转 T2 的折扣码。家长在报告上「T2 深度评估」价钱下面输入，
+                    <span className="font-bold">T2 照折后价付款</span>（预设半价）；每位家长只能用一张，不开通线上家庭训练。
+                  </li>
+                </ul>
+              </div>
+              <ReferrersPanel onError={handleError} companies={companies} renderCodes={r => <RedeemCodesBlock referrerId={r.id} onError={handleError} />} />
+              <div className="border-t border-stone-200 pt-8">
+                <CouponsPanel onError={handleError} />
+              </div>
+            </div>
           )}
+          {activeTab === 'coupons' && <CouponsPanel onError={handleError} />}
+          {activeTab === 'revenueSplit' && <RevenueSplitPanel onError={handleError} />}
           {activeTab === 'myCodes' && <RedeemCodesBlock referrerId={null} onError={handleError} />}
           {activeTab === 'proxy' && <ProxyPanel onError={handleError} />}
         </div>

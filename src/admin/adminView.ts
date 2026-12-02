@@ -24,7 +24,8 @@ const UNASSIGNED_VALUE = 'unassigned';
 const UNASSIGNED_LABEL = '未归属的家长';
 /** A 的未歸屬就是森心康直屬（CONTEXT.md「未歸屬」）；A 有合作公司（#89）之後選單上這樣寫。 */
 const DIRECT_LABEL = '森心康直属家长';
-const unassignedLabel = (shape: AdminCenterShape) => (isProjectA(shape) ? DIRECT_LABEL : UNASSIGNED_LABEL);
+/** 視野選單裡「沒有歸屬」那一項叫什麼；說明文字也用它，兩邊才不會一個叫直屬、一個叫未歸屬（2026-11-10 清單第 33 條）。 */
+export const unassignedLabel = (shape: AdminCenterShape) => (isProjectA(shape) ? DIRECT_LABEL : UNASSIGNED_LABEL);
 
 // ══════════════════════════════════════════════
 // 畫面分流
@@ -102,7 +103,10 @@ export type AdminTabId =
   | 'activities'
   | 'videos'
   | 'homeMedia'
+  | 'legal'
   | 'referrers'
+  | 'coupons'
+  | 'revenueSplit'
   | 'myCodes'
   | 'proxy';
 
@@ -129,8 +133,13 @@ const GLOBAL_TABS: AdminTab[] = [
   { id: 'videos', label: '示范片与标签' },
   // 首頁素材（客戶 10/22，#87）：開屏與首頁輪播，全站一套。
   { id: 'homeMedia', label: '首页素材' },
+  // 條款（客戶 11/03 第 14 頁）：服務及免責條款、隱私保護條款，全站一套。
+  { id: 'legal', label: '条款' },
   // 推薦人（客戶 10/22，#93）：渠道商、治療師的帳號；兌換碼（#110）也在這一頁產。
-  { id: 'referrers', label: '推荐人与兑换码' },
+  // T2 優惠券（客戶 11/03）2026-11-10 使用者：與兌換碼合成一個分頁，畫在推薦人底下（`coupons` 不再單獨列出）。
+  { id: 'referrers', label: '兑换码与优惠券' },
+  // 清分（客戶 11/03，ADR-0016）：比例設定與每筆訂單各方金額、對帳匯出。
+  { id: 'revenueSplit', label: '清分' },
 ];
 
 /**
@@ -144,7 +153,7 @@ const REFERRER_TABS: AdminTab[] = [
 ];
 
 /** 只有專案 A（單一機構）才有的分頁：上傳示範片的端點只在 A 註冊（`activityMediaDir`）。 */
-const SINGLE_COMPANY_ONLY_TABS: readonly AdminTabId[] = ['videos', 'homeMedia', 'referrers'];
+const SINGLE_COMPANY_ONLY_TABS: readonly AdminTabId[] = ['videos', 'homeMedia', 'legal', 'referrers', 'coupons', 'revenueSplit'];
 
 /**
  * 只有多合作公司才有意義的分頁 —— 專案 A 上這三個永遠是空的。
@@ -158,7 +167,15 @@ const SINGLE_COMPANY_ONLY_TABS: readonly AdminTabId[] = ['videos', 'homeMedia', 
  */
 const MULTI_COMPANY_ONLY_TABS: readonly AdminTabId[] = ['company', 'companies', 'summary'];
 
+/** 成人 ADHD 的分頁（設計第 2.3 節）：家長列表換成受評者列表，其餘只留合作單位那一套。 */
+const ADHD_TABS: readonly AdminTabId[] = ['parents', 'company', 'companies', 'adminUsers'];
+
 export function visibleTabs(identity: AdminIdentityView, shape: AdminCenterShape): AdminTab[] {
+  if (shape.adhd) {
+    return visibleTabs(identity, { ...shape, adhd: false })
+      .filter(t => ADHD_TABS.includes(t.id))
+      .map(t => (t.id === 'parents' ? { ...t, label: '受评者列表' } : t));
+  }
   if (identity.role === 'referrer') return REFERRER_TABS;
   const all = identity.role === 'global_admin' ? [...SCOPED_TABS, ...GLOBAL_TABS] : SCOPED_TABS;
   // 2026-10-23（#89）：A 也可以有合作公司 —— 「A 才有的分頁」看是不是 A，「多公司才有的分頁」看有沒有合作公司。

@@ -11,15 +11,20 @@ const ORIGINAL_MODE = process.env.APP_MODE;
 
 afterAll(() => {
   process.env.T1_NO_WEEKLY_PLAN = '';
+  process.env.T1_BILINGUAL = '';
+  process.env.T1_REPORT_REAL = '';
   if (ORIGINAL_MODE === undefined) delete process.env.APP_MODE;
   else process.env.APP_MODE = ORIGINAL_MODE;
 });
 
-function withServer(env: { T1_NO_WEEKLY_PLAN?: string; APP_MODE?: string }, body: (c: () => TestClient) => void) {
+function withServer(env: { T1_NO_WEEKLY_PLAN?: string; APP_MODE?: string; T1_BILINGUAL?: string }, body: (c: () => TestClient) => void) {
   let client: TestClient;
   beforeAll(async () => {
     vi.resetModules();
     process.env.T1_NO_WEEKLY_PLAN = env.T1_NO_WEEKLY_PLAN ?? '';
+    // 雙語要新版報告才開得起來
+    process.env.T1_BILINGUAL = env.T1_BILINGUAL ?? '';
+    process.env.T1_REPORT_REAL = env.T1_BILINGUAL ? '1' : '';
     if (env.APP_MODE) process.env.APP_MODE = env.APP_MODE;
     else delete process.env.APP_MODE;
     client = await startTestApp(await loadApp());
@@ -50,6 +55,14 @@ describe('T1_NO_WEEKLY_PLAN=1（專案 B 也適用）', () => {
   withServer({ T1_NO_WEEKLY_PLAN: '1', APP_MODE: 't1only' }, client => {
     it('回 noWeeklyPlan: true', async () => {
       expect(await (await client().get('/api/report-config')).json()).toEqual({ noWeeklyPlan: true, bilingual: false });
+    });
+  });
+});
+
+describe('T1_BILINGUAL=1（雙語，A、B 都適用）', () => {
+  withServer({ T1_BILINGUAL: '1', APP_MODE: 't1only' }, client => {
+    it('回 bilingual: true', async () => {
+      expect(await (await client().get('/api/report-config')).json()).toEqual({ noWeeklyPlan: false, bilingual: true });
     });
   });
 });

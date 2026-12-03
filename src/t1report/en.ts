@@ -374,7 +374,9 @@ export function validateT1ReportEn(value: unknown, input: T1ReportInput, options
     const v = tidyEn(raw.trim());
     const n = wordCount(v);
     if (n < range.min || n > range.max) errors.push(`${where}: ${n} words, outside ${range.min}–${range.max}`);
-    if (/[一-鿿]/.test(v)) errors.push(`${where}: contains Chinese characters`);
+    // 孩子的名字可以是中文（家長填的就是中文名），其他地方不能有中文字。
+    const childName = input.child.name?.trim();
+    if (/[一-鿿]/.test(childName ? v.split(childName).join('') : v)) errors.push(`${where}: contains Chinese characters`);
     texts.push({ where, text: v });
     return v;
   };

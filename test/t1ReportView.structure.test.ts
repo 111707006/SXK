@@ -30,7 +30,8 @@ describe('換版：看快照（A、B 都是）', () => {
   });
 
   it('「相关产品」要有商城（B 沒有）', () => {
-    expect(body).toContain('{real && PRODUCT.features.mall && <RelatedProducts');
+    // 雙語：英文報告不出（商城只有中文）
+    expect(body).toContain("{real && PRODUCT.features.mall && rl === 'zh' && <RelatedProducts");
     const profile = read('src/productConfig.ts');
     const t1only = profile.slice(profile.indexOf('t1only: {'));
     expect(t1only).toMatch(/mall:\s*false/);
@@ -49,7 +50,7 @@ describe('換版：看快照（A、B 都是）', () => {
   });
 
   it('腦區拓撲圖只在舊版（腦區名稱與協同率不是從作答算的）；新版換成九大能力关联图', () => {
-    expect(body).toMatch(/\{real \? \(\s*<AbilityLinksMap scores=\{scores\} \/>\s*\) : \(\s*<div className="space-y-4">\s*<NeuralNetworkTopology/);
+    expect(body).toMatch(/\{real \? \(\s*<AbilityLinksMap scores=\{scores\} lang=\{rl\} \/>\s*\) : \(\s*<div className="space-y-4">\s*<NeuralNetworkTopology/);
     expect(body.match(/<NeuralNetworkTopology/g)).toHaveLength(1);
     expect(body.match(/<AbilityLinksMap/g)).toHaveLength(1);
   });

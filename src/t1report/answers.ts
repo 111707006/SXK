@@ -51,6 +51,8 @@ export interface T1Answers {
   ageMonth: number | null;
   /** 那個年齡段的名稱（「A 段 1-2 岁 (幼儿早期)」）；月齡不明時是 null。 */
   bandName: string | null;
+  /** 年齡段代號（A–E），雙語換字用；讀不到是 null。 */
+  bandId?: string | null;
   /** 只有 T1 的成績，依該年齡段題目裡維度出現的順序；年齡段沒有的維度排在最後。 */
   dimensions: T1DimensionAnswers[];
   /** 三種作答各幾題。**每一維都有逐題作答**才算，否則 null（少一維的「X / 36」是錯的數字）。 */
@@ -142,7 +144,7 @@ export function t1AnswersOf(scores: unknown, fallbackAgeMonth?: number | null): 
     };
   }
 
-  return { ageMonth, bandName: band ? band.name : null, dimensions, counts };
+  return { ageMonth, bandName: band ? band.name : null, bandId: band ? band.id : null, dimensions, counts };
 }
 
 /** 被標記（黃燈或紅燈）的維度，紅燈在前、同級照題目順序。 */

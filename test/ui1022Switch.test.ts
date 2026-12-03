@@ -128,6 +128,6 @@ describe('頁首與頁尾', () => {
 
   // 系統名照各產品自己的 headerTitle：A 1022 是平台名稱，B 是儿少综合发展评估系统（2026-11-19）
   it('歡迎語在 1022 只寫系統名（建檔頁標題下那一行，#83）', () => {
-    expect(app).toContain('欢迎使用{PRODUCT.brand.headerTitle}。{WORDING_1022.profile.intro}');
+    expect(app).toContain('tr(`欢迎使用${PRODUCT.brand.headerTitle}。${WORDING_1022.profile.intro}`,');
   });
 });

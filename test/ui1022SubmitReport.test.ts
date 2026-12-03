@@ -69,8 +69,10 @@ describe('結論頁在 1022 走不到', () => {
 
   it('最後一題的按鈕是「下一步」，补充资料那一步是「生成报告」', () => {
     // 專案 B 沒有补充资料那一步，最後一題直接生成報告（2026-11-19）
-    expect(src).toContain("submitLabel: PRODUCT.features.tier2And3 ? '下一步' : '生成报告'");
-    expect(readFileSync('src/components/T1SupplementStep.tsx', 'utf8')).toContain('{WORDING_1022.buttons.generateReport}');
+    expect(src).toContain("PRODUCT.features.tier2And3 ? '下一步' : '生成报告'");
+    // 雙語：英文時另一組字（中文那一半不變）
+    expect(src).toContain("PRODUCT.features.tier2And3 ? 'Next' : 'Generate report'");
+    expect(readFileSync('src/components/T1SupplementStep.tsx', 'utf8')).toContain("{tr(WORDING_1022.buttons.generateReport, 'Generate report')}");
   });
 });
 

@@ -78,7 +78,8 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false }
         headers: { 'Content-Type': 'application/json' },
         // 歸屬只在建立帳號的那一刻寫得進去。識別碼有效與否由後端判斷 ——
         // 前端一律照送，查不到就是未歸屬，不猜任何一家公司。
-        body: JSON.stringify({ phone: phone.trim(), companySlug: peekCompanySlug() }),
+        // `lang`：英文畫面收英文簡訊（伺服器雙語開著、英文範本設了才換）。
+        body: JSON.stringify({ phone: phone.trim(), companySlug: peekCompanySlug(), lang }),
       });
       const data = await readJson(resp, '获取验证码');
 

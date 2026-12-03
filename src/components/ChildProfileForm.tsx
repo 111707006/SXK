@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Child, Gender } from '../types';
 import { User, AlertCircle, Sparkles } from 'lucide-react';
-import { calculateAgeMonth, formatAge } from '../utils/dateUtils';
+import { calculateAgeMonth } from '../utils/dateUtils';
 import { useToday } from '../utils/useToday';
 import { APPLICABLE_RANGE_TEXT } from '../utils/birthDateOptions';
 import { PROFILE_AGE_RANGE } from '../utils/profileAgeRange';
@@ -9,6 +9,8 @@ import BirthDateSelect from './BirthDateSelect';
 import ChildExtraFields, { extrasOf, type ChildExtras } from './ChildExtraFields';
 import { PRODUCT } from '../productConfig';
 import { WORDING_1022 } from '../wording1022';
+import { trFor, useLang } from '../i18n/lang';
+import { formatAgeIn } from '../i18n/common';
 
 interface ChildProfileFormProps {
   currentChild: Child | null;
@@ -31,6 +33,8 @@ export default function ChildProfileForm({ currentChild, onSave }: ChildProfileF
   const [extras, setExtras] = useState<ChildExtras>(() => extrasOf(currentChild));
   const [error, setError] = useState('');
   const today = useToday();
+  const lang = useLang();
+  const tr = trFor(lang);
 
   // Calculate age real-time；讀不出來是 null，不是某個看起來很正常的數字
   const calculatedAgeMonth = calculateAgeMonth(birthDate, today);
@@ -38,25 +42,25 @@ export default function ChildProfileForm({ currentChild, onSave }: ChildProfileF
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError('请输入儿童姓名');
+      setError(tr('请输入儿童姓名', 'Please enter your child’s name.'));
       return;
     }
     if (!birthDate) {
-      setError('请选择儿童出生日期');
+      setError(tr('请选择儿童出生日期', 'Please choose your child’s date of birth.'));
       return;
     }
     if (gender === null) {
-      setError('请选择儿童性别');
+      setError(tr('请选择儿童性别', 'Please choose your child’s sex.'));
       return;
     }
     if (calculatedAgeMonth === null) {
-      setError('出生日期无法识别，请重新选择（不能晚于今天）');
+      setError(tr('出生日期无法识别，请重新选择（不能晚于今天）', 'That date of birth can’t be read. Please choose again (it can’t be after today).'));
       return;
     }
     // 三個下拉已經選不到範圍外的日期了，這一條留著是因為 `birthDate` 也可能來自
     // 資料樣例或既有檔案 —— 表單的規則不該只靠輸入控制項擋。
     if (calculatedAgeMonth < PROFILE_AGE_RANGE.minMonths || calculatedAgeMonth > PROFILE_AGE_RANGE.maxMonths) {
-      setError(PRODUCT.features.ui1022 ? '请选择正确的出生日期' : `系统评估与量表适用范围为${APPLICABLE_RANGE_TEXT}，请选择正确的出生日期`);
+      setError(PRODUCT.features.ui1022 ? tr('请选择正确的出生日期', 'Please choose a valid date of birth.') : `系统评估与量表适用范围为${APPLICABLE_RANGE_TEXT}，请选择正确的出生日期`);
       return;
     }
     setError('');
@@ -79,7 +83,7 @@ export default function ChildProfileForm({ currentChild, onSave }: ChildProfileF
         </div>
         <div className="text-left">
           {/* 1022（使用者 2026-10-27）：標題改「待评估孩子的基本信息」，副標拿掉。 */}
-          <h2 className="text-xl font-bold font-sans text-brand-forest">{PRODUCT.features.ui1022 ? WORDING_1022.profile.formTitle : '快捷登记受测儿童信息'}</h2>
+          <h2 className="text-xl font-bold font-sans text-brand-forest">{PRODUCT.features.ui1022 ? tr(WORDING_1022.profile.formTitle, 'About your child') : '快捷登记受测儿童信息'}</h2>
           {!PRODUCT.features.ui1022 && (
             <p className="text-xs text-brand-charcoal/80 mt-0.5">登记出生日期，系统将自动换算实足月龄，匹配最佳神经发育评估量表</p>
           )}
@@ -97,13 +101,13 @@ export default function ChildProfileForm({ currentChild, onSave }: ChildProfileF
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-left">
           <div className="space-y-2">
             <label className="text-xs font-semibold text-brand-charcoal flex items-center gap-1.5">
-              儿童姓名 <span className="text-rose-500">*</span>
+              {tr('儿童姓名', 'Child’s name')} <span className="text-rose-500">*</span>
             </label>
             <div className="relative">
               <input
                 id="child-name-input"
                 type="text"
-                placeholder={PRODUCT.features.ui1022 ? '例如：小宝' : '例如: 森森'}
+                placeholder={PRODUCT.features.ui1022 ? tr('例如：小宝', 'e.g. Lily') : '例如: 森森'}
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value);
@@ -117,7 +121,7 @@ export default function ChildProfileForm({ currentChild, onSave }: ChildProfileF
 
           <div className="space-y-2">
             <label className="text-xs font-semibold text-brand-charcoal flex items-center gap-1.5">
-              出生日期 <span className="text-rose-500">*</span>
+              {tr('出生日期', 'Date of birth')} <span className="text-rose-500">*</span>
             </label>
             {/*
               這裡不傳 `storedBirthDate`：這張表單只在「還沒有孩子檔案」時出現
@@ -139,16 +143,16 @@ export default function ChildProfileForm({ currentChild, onSave }: ChildProfileF
               <div className="flex items-center gap-1.5 bg-brand-sage/10 rounded-xl p-2.5 border border-brand-stone/40 animate-fade-in">
                 <Sparkles size={12} className="text-brand-moss" />
                 <p className="text-xs text-brand-forest font-bold leading-none">
-                  年龄：
-                  <span className="text-brand-clay text-xs ml-0.5">{formatAge(calculatedAgeMonth)}</span>
-                  <span className="text-brand-charcoal/80 font-medium ml-1">({calculatedAgeMonth} 个月)</span>
+                  {tr('年龄：', 'Age: ')}
+                  <span className="text-brand-clay text-xs ml-0.5">{formatAgeIn(lang, calculatedAgeMonth)}</span>
+                  <span className="text-brand-charcoal/80 font-medium ml-1">{tr(`(${calculatedAgeMonth} 个月)`, `(${calculatedAgeMonth} months)`)}</span>
                 </p>
               </div>
             )}
             {birthDate && calculatedAgeMonth === null && (
               <div className="flex items-center gap-1.5 bg-rose-50 rounded-xl p-2.5 border border-rose-100 animate-fade-in">
                 <AlertCircle size={12} className="text-rose-500 shrink-0" />
-                <p className="text-xs text-rose-700 font-bold leading-none">这个出生日期无法识别，请重新选择</p>
+                <p className="text-xs text-rose-700 font-bold leading-none">{tr('这个出生日期无法识别，请重新选择', 'That date of birth can’t be read. Please choose again.')}</p>
               </div>
             )}
             {/* 1022：不寫適用範圍（範圍外的孩子由評估面板另外說明，issue #82）。 */}
@@ -159,7 +163,7 @@ export default function ChildProfileForm({ currentChild, onSave }: ChildProfileF
         </div>
 
         <div className="space-y-2 text-left">
-          <label className="text-xs font-semibold text-brand-charcoal block">儿童性别</label>
+          <label className="text-xs font-semibold text-brand-charcoal block">{tr('儿童性别', 'Sex')}</label>
           <div className="grid grid-cols-2 gap-3">
             <button
               id="gender-btn-boy"
@@ -171,7 +175,7 @@ export default function ChildProfileForm({ currentChild, onSave }: ChildProfileF
                   : 'border-brand-stone/30 bg-brand-cream/20 hover:bg-brand-cream/50 text-brand-charcoal/80'
               }`}
             >
-              <span>👦 男孩</span>
+              <span>👦 {tr('男孩', 'Boy')}</span>
             </button>
             <button
               id="gender-btn-girl"
@@ -183,7 +187,7 @@ export default function ChildProfileForm({ currentChild, onSave }: ChildProfileF
                   : 'border-brand-stone/30 bg-brand-cream/20 hover:bg-brand-cream/50 text-brand-charcoal/80'
               }`}
             >
-              <span>👧 女孩</span>
+              <span>👧 {tr('女孩', 'Girl')}</span>
             </button>
           </div>
         </div>
@@ -196,7 +200,7 @@ export default function ChildProfileForm({ currentChild, onSave }: ChildProfileF
           type="submit"
           className="w-full py-3.5 bg-brand-forest hover:bg-brand-forest/90 text-white rounded-2xl text-sm font-semibold active:scale-[0.98] transition shadow-md shadow-brand-forest/10"
         >
-          确认登记并开始评估
+          {tr('确认登记并开始评估', 'Save and start')}
         </button>
       </form>
 

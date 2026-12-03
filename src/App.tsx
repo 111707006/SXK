@@ -87,6 +87,10 @@ import { readHandoffLink } from './handoff/fragment';
 import { HANDOFF_INVITE, HANDOFF_LANDING } from './handoff/handoffCopy';
 import { clearT1Draft } from './utils/t1Draft';
 import { applyT2Verdicts, t2VerdictsFrom } from './t2/t2Verdicts';
+import { trFor, useLang } from './i18n/lang';
+import LangToggle from './i18n/LangToggle';
+import { formatAgeIn, statusWordingIn } from './i18n/common';
+import { dimensionNameIn } from './i18n/t1En';
 
 /** App 的主畫面（`currentView`）。返回鍵的歷史記的就是這幾個名字（`useViewHistory`）。 */
 const APP_VIEWS = ['home', 'offline_service', 'dashboard', 't1_screening', 'assessment', 'report', 'mall', 'language_special', 'specialized_report', 'paywall', 't2_assessment', 't2_report', 'training', 'training_plan'] as const;
@@ -96,6 +100,9 @@ function isAppView(v: string): v is AppView {
 }
 
 export default function App() {
+  // 雙語（`T1_BILINGUAL`）：開關關著 `lang` 一律是 'zh'，`tr` 回中文那一半 —— 畫面一字不變。
+  const lang = useLang();
+  const tr = trFor(lang);
   /** 孩子檔案，**照存下來的樣子**。上面的 `ageMonth` 是寫入當下的值，會過期。 */
   const [childProfile, setChildProfile] = useState<Child | null>(null);
 
@@ -1108,12 +1115,12 @@ export default function App() {
         }]
       : []),
     {
-      key: 'dashboard', id: 'nav-dashboard-btn', label: '评估面板 (9维)', short: '评估', icon: BarChart3,
+      key: 'dashboard', id: 'nav-dashboard-btn', label: tr('评估面板 (9维)', 'Assessment'), short: tr('评估', 'Assess'), icon: BarChart3,
       active: currentView === 'dashboard' || currentView === 'assessment',
       onClick: () => { dashboardChosenRef.current = true; setCurrentView('dashboard'); setSelectedDimensionId(null); },
     },
     {
-      key: 'report', id: 'nav-report-btn', label: '评估报告', short: '报告', icon: FileText,
+      key: 'report', id: 'nav-report-btn', label: tr('评估报告', 'Reports'), short: tr('报告', 'Reports'), icon: FileText,
       active: currentView === 'report', disabled: completedScores.length === 0,
       onClick: () => {
         setCurrentView('report');
@@ -1221,7 +1228,7 @@ export default function App() {
   const desktopNextStep: DesktopNextStep | null = !PRODUCT.features.ui1022
     ? null
     : desktopT1.length === 0
-      ? { title: WORDING_1022.t1Name, action: WORDING_1022.buttons.startAssess, onClick: startT1Screening }
+      ? { title: tr(WORDING_1022.t1Name, 'T1 Child Development Screening'), action: tr(WORDING_1022.buttons.startAssess, 'Start screening'), onClick: startT1Screening }
       : desktopFlagged.length > 0 && PRODUCT.features.tier2And3
         ? { title: PRODUCT.nextStep.actionLabelHigh, detail: desktopFlagged.join('、'), action: WORDING_1022.buttons.deepAssess, onClick: goToT2Entrance }
         : null;
@@ -1238,7 +1245,7 @@ export default function App() {
       className={inSidebar ? DESKTOP_CHILD_BUTTON : "flex items-center gap-1.5 px-3.5 py-2 bg-brand-sage/20 hover:bg-brand-sage/35 border border-brand-stone/60 rounded-xl text-xs font-extrabold text-brand-forest transition shadow-sm cursor-pointer select-none"}
     >
       <User size={12} className="shrink-0 text-brand-moss" />
-      <span className={inSidebar ? "min-w-0 flex-1 truncate text-left" : "truncate max-w-[90px]"}>{child.name} ({formatAge(child.ageMonth)})</span>
+      <span className={inSidebar ? "min-w-0 flex-1 truncate text-left" : "truncate max-w-[90px]"}>{child.name} ({formatAgeIn(lang, child.ageMonth)})</span>
       <ChevronDown size={11} className={`text-brand-moss transition-transform duration-200 ${isCustomerDropdownOpen ? 'rotate-180' : ''}`} />
     </button>
 
@@ -1254,10 +1261,10 @@ export default function App() {
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-extrabold text-brand-forest flex items-center gap-1.5">
                 <UserCheck size={14} className="text-brand-moss" />
-                {PRODUCT.features.ui1022 ? '孩子档案' : '客户服务中心'}
+                {PRODUCT.features.ui1022 ? tr('孩子档案', 'Child profile') : '客户服务中心'}
               </h3>
               <span className="text-xs px-2 py-0.5 bg-brand-sage/20 rounded-md text-brand-forest font-bold">
-                {PRODUCT.features.ui1022 ? '成长档案' : '儿童健康档案'}
+                {PRODUCT.features.ui1022 ? tr('成长档案', 'Growth record') : '儿童健康档案'}
               </span>
             </div>
             
@@ -1266,13 +1273,13 @@ export default function App() {
                 <div className="font-bold text-brand-forest text-sm flex items-center gap-1.5">
                   <span>{child.name}</span>
                   <span className="text-xs px-1.5 py-0.5 rounded-full font-black tracking-wider bg-white text-brand-clay border border-brand-stone/30">
-                    {child.gender === 'boy' ? '男童 👦' : '女童 👧'}
+                    {child.gender === 'boy' ? tr('男童 👦', 'Boy 👦') : tr('女童 👧', 'Girl 👧')}
                   </span>
                 </div>
                 <div className="text-xs text-brand-charcoal/80 space-x-2">
-                  <span>年龄: {formatAge(child.ageMonth)}</span>
+                  <span>{tr('年龄', 'Age')}: {formatAgeIn(lang, child.ageMonth)}</span>
                   <span>•</span>
-                  <span>月龄: {child.ageMonth} 个月</span>
+                  <span>{tr(`月龄: ${child.ageMonth} 个月`, `${child.ageMonth} months old`)}</span>
                 </div>
               </div>
               
@@ -1282,17 +1289,17 @@ export default function App() {
                   setIsCustomerDropdownOpen(false);
                 }}
                 className="px-2.5 py-1 bg-white hover:bg-brand-sage/20 border border-brand-stone/40 text-brand-forest rounded-lg text-xs font-bold flex items-center gap-1 transition shadow-sm cursor-pointer"
-                title="修改受评少儿成长档案"
+                title={tr('修改受评少儿成长档案', 'Edit child profile')}
               >
                 <User size={10} className="text-brand-moss" />
-                修改档案
+                {tr('修改档案', 'Edit')}
               </button>
             </div>
 
             {/* Screening progress */}
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs text-brand-charcoal/80 font-semibold">
-                <span>{PRODUCT.features.ui1022 ? `T1 评估进度（${completedScores.length}/9 个方面）` : `脑功能评估进度 (${completedScores.length}/9 维度)`}</span>
+                <span>{PRODUCT.features.ui1022 ? tr(`T1 评估进度（${completedScores.length}/9 个方面）`, `T1 progress (${completedScores.length}/9 areas)`) : `脑功能评估进度 (${completedScores.length}/9 维度)`}</span>
                 <span>{Math.round((completedScores.length / 9) * 100)}%</span>
               </div>
               <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
@@ -1344,19 +1351,19 @@ export default function App() {
           <div className="pt-3.5 space-y-2.5">
             <h4 className="font-extrabold text-brand-forest flex items-center gap-1.5">
               <FileText size={13} className="text-brand-moss" />
-              {PRODUCT.features.ui1022 ? '已完成的评估' : '已完成的评估成绩'}
+              {PRODUCT.features.ui1022 ? tr('已完成的评估', 'Completed assessments') : '已完成的评估成绩'}
             </h4>
             
             {completedScores.length === 0 ? (
               <div className="text-center py-4 text-xs text-brand-charcoal/80">
-                {PRODUCT.features.ui1022 ? '还没有完成评估' : '尚未完成任何康复测评'}
+                {PRODUCT.features.ui1022 ? tr('还没有完成评估', 'No assessments yet') : '尚未完成任何康复测评'}
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-1.5 max-h-[140px] overflow-y-auto pr-1">
                 {(PRODUCT.features.ui1022 ? panelScores : completedScores).map((score) => (
                   <div key={`${score.dimensionId}-${score.tierId}`} className="p-1.5 bg-brand-sage/10 rounded-lg border border-brand-stone/20 flex flex-col justify-between">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="font-bold text-brand-forest truncate text-xs">{score.dimensionName}</span>
+                      <span className="font-bold text-brand-forest truncate text-xs">{dimensionNameIn(lang, score.dimensionId, score.dimensionName)}</span>
                       {/* 1022：不出「T1层」與分數 —— 報告的「关注分」是越高越需要支持，這裡的得分是越高越好，
                           同一個方面兩頁的數字方向相反（2026-11-10 實際走一遍清單第 4 條）。家長端只留判定。 */}
                       {!PRODUCT.features.ui1022 && (
@@ -1369,7 +1376,7 @@ export default function App() {
                         score.status === 'delay' ? 'text-rose-600' :
                         score.status === 'borderline' ? 'text-amber-600' : 'text-emerald-600'
                       }`}>
-                        {STATUS_WORDING[score.status].label}
+                        {statusWordingIn(lang, score.status).label}
                       </span>
                     </div>
                   </div>
@@ -1389,7 +1396,7 @@ export default function App() {
               className="w-full py-2.5 px-4 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 hover:text-rose-800 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition duration-200 active:scale-[0.98] shadow-sm cursor-pointer"
             >
               <LogOut size={13} className="shrink-0 text-rose-600" />
-              <span>{PRODUCT.features.ui1022 ? '退出登录' : '登出账户'}</span>
+              <span>{PRODUCT.features.ui1022 ? tr('退出登录', 'Log out') : '登出账户'}</span>
             </button>
           </div>
 
@@ -1419,12 +1426,12 @@ export default function App() {
           )}
           status={(syncing || syncError) ? (
             <div className="text-xs text-brand-charcoal/80 font-medium flex items-center gap-1.5">
-              {syncing && <span className="text-brand-moss animate-spin text-xs" title="正在云端保存中...">⏳</span>}
-              {syncError && <span className="text-red-500 text-xs font-bold" title={syncError}>⚠️ 同步失败</span>}
+              {syncing && <span className="text-brand-moss animate-spin text-xs" title={tr('正在云端保存中...', 'Saving...')}>⏳</span>}
+              {syncError && <span className="text-red-500 text-xs font-bold" title={syncError}>⚠️ {tr('同步失败', 'Sync failed')}</span>}
             </div>
           ) : undefined}
           items={navItems}
-          right={customerMenu(true, child)}
+          right={<div className="flex items-center gap-3"><LangToggle />{customerMenu(true, child)}</div>}
         />
       )}
       
@@ -1466,13 +1473,14 @@ export default function App() {
                     線上　開發者工具貼
                           document.getElementById('build-mode-badge').dataset.buildMode
                 */}
+                <LangToggle />
                 <span id="build-mode-badge" hidden data-build-mode={PRODUCT.mode} title={PRODUCT.buildBadge.title}>
                   {PRODUCT.buildBadge.label}
                 </span>
               </div>
               <div className="text-xs text-brand-charcoal/80 font-medium flex items-center gap-1.5 mt-0.5">
-                {syncing && <span className="text-brand-moss animate-spin text-xs" title="正在云端保存中...">⏳</span>}
-                {syncError && <span className="text-red-500 text-xs font-bold" title={syncError}>⚠️ 同步失败</span>}
+                {syncing && <span className="text-brand-moss animate-spin text-xs" title={tr('正在云端保存中...', 'Saving...')}>⏳</span>}
+                {syncError && <span className="text-red-500 text-xs font-bold" title={syncError}>⚠️ {tr('同步失败', 'Sync failed')}</span>}
               </div>
             </div>
           </div>
@@ -1565,7 +1573,7 @@ export default function App() {
         {desktopLayout && child && (
           <DesktopContext
             childName={child.name}
-            childAge={formatAge(child.ageMonth)}
+            childAge={formatAgeIn(lang, child.ageMonth)}
             childGender={child.gender}
             scores={panelScores}
             showStatus={currentView !== 'home' && currentView !== 'dashboard'}
@@ -1645,14 +1653,14 @@ export default function App() {
             <h2 className="text-2xl md:text-3xl font-black text-brand-forest tracking-tight max-w-lg mx-auto leading-tight mb-4">
               {/* 專案 B 的 welcomeName 是 null —— 整個強調 span 不渲染，不是留一個空的。1022 只寫平台名稱。 */}
               {PRODUCT.features.ui1022
-                ? WORDING_1022.profile.title
+                ? tr(WORDING_1022.profile.title, 'T1 Child Development Screening')
                 : <>欢迎使用{PRODUCT.brand.welcomeName && <> <span className="text-brand-moss">{PRODUCT.brand.welcomeName}</span> </>}儿少综合发展评估</>}
             </h2>
             {/* 1022：建檔頁標題是「T1 儿少综合发展评估」、說明一句（issue #83）；歡迎語放在標題上面一行。 */}
             {PRODUCT.features.ui1022 ? (
               <p className="text-xs text-brand-charcoal/80 max-w-md mx-auto mb-10 leading-relaxed">
                 {/* 系統名照各產品自己的（A 1022＝平台名稱；B＝儿少综合发展评估系统，2026-11-19） */}
-                欢迎使用{PRODUCT.brand.headerTitle}。{WORDING_1022.profile.intro}
+                {tr(`欢迎使用${PRODUCT.brand.headerTitle}。${WORDING_1022.profile.intro}`, 'Welcome. Please start by filling in your child’s basic details.')}
               </p>
             ) : (
             <p className="text-xs text-brand-charcoal/80 max-w-md mx-auto mb-10 leading-relaxed">
@@ -2170,9 +2178,9 @@ export default function App() {
         <div className={PRODUCT.features.ui1022 ? 'max-w-7xl mx-auto px-4 flex flex-wrap justify-center items-center gap-x-3 gap-y-0.5 [&>div]:contents [&_div]:pt-0' : 'max-w-7xl mx-auto px-4 space-y-2'}>
           <p>{PRODUCT.brand.copyright}</p>
           <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs">
-            <button onClick={() => setShowServiceModal(true)} className="whitespace-nowrap hover:text-brand-forest transition-colors cursor-pointer">服务及免责条款</button>
+            <button onClick={() => setShowServiceModal(true)} className="whitespace-nowrap hover:text-brand-forest transition-colors cursor-pointer">{tr('服务及免责条款', 'Terms of Service')}</button>
             <span>•</span>
-            <button onClick={() => setShowPrivacyModal(true)} className="whitespace-nowrap hover:text-brand-forest transition-colors cursor-pointer">隐私保护条款</button>
+            <button onClick={() => setShowPrivacyModal(true)} className="whitespace-nowrap hover:text-brand-forest transition-colors cursor-pointer">{tr('隐私保护条款', 'Privacy Policy')}</button>
             {/* 1022：頁尾只留版權、兩個條款、備案號（暫採：歸檔聲明從頁尾拿掉；它連的 `#specs` 站上本來就沒有這個錨點）。 */}
             {!PRODUCT.features.ui1022 && (<>
             <span>•</span>
@@ -2209,7 +2217,7 @@ export default function App() {
                 <div className="w-8 h-8 bg-brand-moss rounded-xl flex items-center justify-center">
                   <ShieldCheck size={16} className="text-white" />
                 </div>
-                <h2 className="text-base font-black text-brand-forest">隐私保护条款</h2>
+                <h2 className="text-base font-black text-brand-forest">{tr('隐私保护条款', 'Privacy Policy')}</h2>
               </div>
               <button
                 onClick={() => setShowPrivacyModal(false)}
@@ -2221,6 +2229,11 @@ export default function App() {
 
             {/* 内容区 */}
             <div className="overflow-y-auto px-6 py-5 space-y-5 text-xs text-brand-charcoal/80 leading-relaxed">
+              {lang === 'en' && (
+                <p lang="en" className="rounded-xl bg-brand-sage/20 px-3 py-2 font-bold text-brand-forest">
+                  This document is available in Chinese only. The Chinese text below is the binding version.
+                </p>
+              )}
               <PrivacyTerms />
               <LegalFooterLine docs={['privacy']} />
             </div>
@@ -2242,7 +2255,7 @@ export default function App() {
                 <div className="w-8 h-8 bg-brand-moss rounded-xl flex items-center justify-center">
                   <FileText size={16} className="text-white" />
                 </div>
-                <h2 className="text-base font-black text-brand-forest">服务及免责条款</h2>
+                <h2 className="text-base font-black text-brand-forest">{tr('服务及免责条款', 'Terms of Service')}</h2>
               </div>
               <button
                 onClick={() => setShowServiceModal(false)}
@@ -2254,6 +2267,11 @@ export default function App() {
 
             {/* 内容区 */}
             <div className="overflow-y-auto px-6 py-5 space-y-5 text-xs text-brand-charcoal/80 leading-relaxed">
+              {lang === 'en' && (
+                <p lang="en" className="rounded-xl bg-brand-sage/20 px-3 py-2 font-bold text-brand-forest">
+                  This document is available in Chinese only. The Chinese text below is the binding version.
+                </p>
+              )}
               <ServiceTerms />
               <LegalFooterLine docs={['service']} />
             </div>

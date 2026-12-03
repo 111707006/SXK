@@ -33,7 +33,7 @@ describe('沒設（預設關）', () => {
     it('回 noWeeklyPlan: false，不需登入', async () => {
       const res = await client().get('/api/report-config');
       expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({ noWeeklyPlan: false });
+      expect(await res.json()).toEqual({ noWeeklyPlan: false, bilingual: false });
     });
   });
 });
@@ -41,7 +41,7 @@ describe('沒設（預設關）', () => {
 describe('T1_NO_WEEKLY_PLAN=1（專案 A）', () => {
   withServer({ T1_NO_WEEKLY_PLAN: '1' }, client => {
     it('回 noWeeklyPlan: true', async () => {
-      expect(await (await client().get('/api/report-config')).json()).toEqual({ noWeeklyPlan: true });
+      expect(await (await client().get('/api/report-config')).json()).toEqual({ noWeeklyPlan: true, bilingual: false });
     });
   });
 });
@@ -49,7 +49,7 @@ describe('T1_NO_WEEKLY_PLAN=1（專案 A）', () => {
 describe('T1_NO_WEEKLY_PLAN=1（專案 B 也適用）', () => {
   withServer({ T1_NO_WEEKLY_PLAN: '1', APP_MODE: 't1only' }, client => {
     it('回 noWeeklyPlan: true', async () => {
-      expect(await (await client().get('/api/report-config')).json()).toEqual({ noWeeklyPlan: true });
+      expect(await (await client().get('/api/report-config')).json()).toEqual({ noWeeklyPlan: true, bilingual: false });
     });
   });
 });

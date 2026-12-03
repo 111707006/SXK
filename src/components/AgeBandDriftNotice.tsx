@@ -1,6 +1,9 @@
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import type { AgeBandDrift } from '../utils/ageBandDrift';
 import { formatAge } from '../utils/dateUtils';
+import { useLang } from '../i18n/lang';
+import { bandNameIn } from '../i18n/t1En';
+import { formatAgeIn } from '../i18n/common';
 
 interface AgeBandDriftNoticeProps {
   /** `null` 代表沒跨段（或資料不足以判斷）—— 此時整個提示不渲染。 */
@@ -19,7 +22,35 @@ interface AgeBandDriftNoticeProps {
  * 就是「我之前那份不算了」—— 而他會來問紀錄是不是不見了。
  */
 export default function AgeBandDriftNotice({ drift, onStartT1Screening }: AgeBandDriftNoticeProps) {
+  const lang = useLang();
   if (!drift) return null;
+  if (lang === 'en') {
+    return (
+      <div role="status" lang="en" className="bg-amber-50 border border-amber-200 rounded-3xl px-5 py-4 md:px-6 md:py-5 flex flex-col md:flex-row md:items-center gap-4 text-left">
+        <div className="flex-1 space-y-1.5">
+          <h3 className="text-sm font-black text-amber-900 flex items-center gap-1.5">
+            <AlertTriangle size={14} className="shrink-0 text-amber-600" />
+            These results are from a different age band
+          </h3>
+          <p className="text-xs leading-relaxed text-amber-900/80">
+            Your child is now <span className="font-bold">{formatAgeIn('en', drift.currentAgeMonth)}</span> ({drift.currentAgeMonth} months),
+            which is <span className="font-bold">{bandNameIn('en', drift.currentBand)}</span>. The results shown were measured at{' '}
+            <span className="font-bold">{drift.assessedAgeMonth} months</span>, in <span className="font-bold">{bandNameIn('en', drift.assessedBand)}</span>.
+            The two bands use different questions and cut-offs, so we suggest screening again.
+          </p>
+          <p className="text-xs text-amber-900/55">Earlier reports stay valid and are always available under “Reports”.</p>
+        </div>
+        <button
+          type="button"
+          onClick={onStartT1Screening}
+          className="shrink-0 px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition shadow-sm active:scale-[0.98] cursor-pointer"
+        >
+          <RefreshCw size={12} className="shrink-0" />
+          Screen again
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div

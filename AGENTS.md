@@ -79,7 +79,8 @@
 │   ├── developmentIndex/  # 发育指数（#68）：passRates.ts 180 题通过率表（丹佛 II-Jimma／CDC／AI）＋ developmentIndex.ts（同龄估算）＋ attainment.ts（达成率）＋ basis.ts（开关 `DEV_INDEX_BASIS`）；**只给伺服器**，家长端 import 不到（结构测试）
 │   ├── home/              # 专案 A 新版首页（`HOME_V2`，#72）：HomePage、OfflineServicePage、homeNav（去向与字的纯函式）
 │   ├── home/              # 新版首页（`HOME_V2`，#72，只在专案 A）：homeNav.ts 三张卡的去向、登入后停哪（纯函式）；HomePage.tsx banner＋三张卡；OfflineServicePage.tsx 线下服务点（医院名称、占位照、「即将开放」）
-│   ├── t1report/          # 新版 T1 报告（`T1_REPORT_REAL`，只在专案 A）
+│   ├── i18n/              # T1 中英双语（`T1_BILINGUAL`，docs/specs/t1-bilingual.md）：lang.ts 语言（localStorage、开关关着一律中文）、LangToggle.tsx 切换钮、common.ts 判定用语／年龄英文、t1En.ts 180 题英文（取自客户英文版 App）与方面名
+│   ├── t1report/          # 新版 T1 报告（`T1_REPORT_REAL`，只在专案 A）；en.ts 英文报告（模板、验证器、提示，快照带 `lang: 'en'`）
 │   │   ├── answers.ts     # 逐题作答对到题目、三种作答各几题、历次报告的关注分（前端与伺服器共用；读不到回 null，不补数字）
 │   │   ├── shape.ts       # 快照形状 `version: 't1-real-1'`、`perDimension`；画面看它换版（`isRealT1Report`）
 │   │   ├── report.ts      # 模板（照这个孩子的作答组）、验证器、「呼叫模型 → 验证 → 不过退模板」
@@ -292,7 +293,7 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 | `/api/ali-language-eval` | POST | 语言专项评估 | `audioData`, `context` |
 | `/api/asr` | POST | 语音识别 | `audioData` |
 | `/api/db/status` | GET | 数据库状态 | 无 |
-| `/api/report-config` | GET | 报告版面的伺服器开关（#71）：回 `{noWeeklyPlan}`（`T1_NO_WEEKLY_PLAN`）。家长端、后台、扫码页画同一个 `ReportBody`，都读这一支，所以**公开、不需登入**，只带开关 | 无 |
+| `/api/report-config` | GET | 报告版面的伺服器开关（#71）：回 `{noWeeklyPlan, bilingual}`（`T1_NO_WEEKLY_PLAN`、`T1_BILINGUAL`）。家长端、后台、扫码页画同一个 `ReportBody`，都读这一支，所以**公开、不需登入**，只带开关 | 无 |
 | `/api/auth/sms/request` | POST | 索取登录验证码 | `phone`, `companySlug`（选填） |
 | `/api/auth/sms/verify` | POST | 核对验证码并登录 | `phone`, `code`, `companySlug`（选填） |
 | `/api/db/load` | GET | 加载用户数据 | 已登录：`Authorization: Bearer <token>`；未登录：`deviceId` (query) |
@@ -529,6 +530,7 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 | `REPORT_SCAN_SPA` | 扫码报告页改走 SPA（客户 10/17 第 1 项，#65，规格 `docs/specs/client-changes-2026-10-17.md` §2，A、B 都适用）：`1` ＝ `/r/:token` 交给 SPA、注册 `GET /api/r/:token`，扫码页画与 App 同一个 `ReportBody`（只读、没有插槽、历次对照不画）。不设或 `0` ＝ 一行不动（伺服器拼的 HTML，`/api/r/*` 是 404）。只收 `1`/`true`/`0`/`false`，认不得的值起不来 | 否 |
 | `T2_RATER_V2` | T2 填表人 v2（客户 10/17 第 5 项，#70，规格 `docs/specs/client-changes-2026-10-17.md` §6，只有专案 A 有 T2）：`1` ＝ 作答画面拿掉「老师」、选「其他」出选填输入框（最多 10 字、去头尾空白，`src/t2/raterV2.ts`）；`POST /api/t2/tool-results` 两条路都不收新的 `teacher`、`raterNote` 超过 10 字或不是「其他」却带了 400 `RATER_NOTE_INVALID`，存 `t2_tool_results.rater_note`（有说明才写）与 `result.raterNote`；`GET /api/t2/plan` 带 `raterV2: true`（画面据此换选项）；新生成的报告快照带 `raterV2: true`，作答回顾每支那一行写「填表人：其他（阿姨）」（旧的老师照写「老师」）。不设或 `0` ＝ 一行不动。只收 `1`/`true`/`0`/`false`，认不得的值起不来。**要先跑 `2026-10-18-t2-rater-note.sql`** | 否 |
 | `T1_NO_WEEKLY_PLAN` | T1 报告拿掉周计划图（客户 10/17 第 6 项，#71，规格 `docs/specs/client-changes-2026-10-17.md` §7、D19、D20，A、B 都适用）：`1` ＝ `ReportBody` 不画「多维感官康复与训练周计划图」（新旧快照都不画；AI 的 `rehabSuggestions`／`homeGuidance` 照存、快照形状不变），T2 付费区（B 是交接卡，同一个 `t2Slot`）移到二维码卡下面、专家预约上面，旧版「发育进度对比」最低那一段不再指向「7 日居家活动安排」。前端由 `GET /api/report-config` 读（`src/utils/reportLayout.ts`，一进站就问；问完才捲到 T2 卡、后台列印问完才印）。不设或 `0` ＝ 一行不动。只收 `1`/`true`/`0`/`false`，认不得的值起不来 | 否 |
+| `T1_BILINGUAL` | T1 中英双语（使用者 2026-12-03，规格 `docs/specs/t1-bilingual.md`，A、B 都适用）：`1` ＝ 家长端头部多「中文｜EN」切换钮，T1 作答与报告可以是英文（题目取自客户英文版 App）；画面英文时 `POST /api/report` 带 `lang: 'en'`，伺服器走 `src/t1report/en.ts`，快照带 `lang: 'en'`；报告页版面字跟着快照的语言。存的资料一律照旧是中文。`GET /api/report-config` 带 `bilingual`。T2、线上干预、商城、条款本文不翻。不设或 `0` ＝ 一律中文、没有切换钮。**要同时开 `T1_REPORT_REAL`**，否则起不来。只收 `1`/`true`/`0`/`false` | 否 |
 | `HOME_V2` | 新版首页（客户 10/17 第 4 项，issue #72，规格 `docs/specs/client-changes-2026-10-17.md` §5，**只在专案 A**）：`1` ＝ 家长端登入前后都先停首页（`src/home/`：banner 用示范片 A012、三张卡 → 线上干预／评估面板／线下服务点介绍页，人物与医院照先放占位），导览列最前面多「首页」；未登入点卡先登入、登入后带到那一页。前端读 `GET /api/home/config`（`{enabled}`，不需登入，掛在 `tier2Only`，B 是 404、前端也不问——`PRODUCT.features.home`）。不设或 `0` ＝ 画面一行不动。只收 `1`/`true`/`0`/`false`，认不得的值起不来 | 否 |
 | `DEV_INDEX_BASIS` | 后台汇总与导出的「发育指数」怎么算（使用者 2026-10-18：「两个都做，用开关来调整」，规格 `docs/specs/client-changes-2026-10-17.md` D21、§3.2b，A、B 都适用）：不设／`peer` ＝ 同龄估算（#68，`src/developmentIndex/developmentIndex.ts`）；`attainment` ＝ 达成率（客户 SXK-ASQ3 HTML 的 85／70／55 参考带，55 以下以 40 切成 75／70 是暂采，`src/developmentIndex/attainment.ts`；不要逐题作答，旧成绩也有数字）。两种都只出 100／90／80／75／70，栏位不变。只收 `peer`/`attainment`，认不得的值起不来 | 否 |
 | `VITE_UI_1022` | **建置期**（客戶 10/22 修改，#78，規格 `docs/specs/client-changes-2026-10-22-1-ui.md`，**只在專案 A**）：`1` ＝ 家長端改叫「家庭评估与训练平台」（網頁標題、頁首、歡迎語、頁尾版權；頁首不畫「森」字方塊；頁尾只留版權、兩個條款、備案號），靜態頁寫新的 title／description 與視覺隱藏的歡迎句（給微信分享卡）；家長端的字從 `src/wording1022.ts` 取。法律文字不改。B 的建置不讀（開不開逐位元相同）。不設或 `0` ＝ 一行不動。只收 `1`/`0`，認不得的值建置失敗 | 否 |

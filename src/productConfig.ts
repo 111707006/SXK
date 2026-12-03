@@ -460,7 +460,8 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
       ipHolder: '本系统运营方',
       copyright: '© 2026 成人 ADHD 筛查',
       logoSource: 'company',
-      logoMark: '筛',
+      // 成人平台：沒有合作單位 LOGO 時整顆方塊透明、不寫字（使用者 2026-12-03，`BrandMark` 的 `box`）。
+      logoMark: '',
       bioClause: null,
       promptName: '本系统',
     },

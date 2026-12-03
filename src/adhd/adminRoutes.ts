@@ -44,6 +44,7 @@ export function registerAdhdAdminRoutes(router: express.Router, withScope: WithS
     try {
       const page = Number(req.query.page) || 1;
       const modules = modulesForRequest(await allowedModules(req), req.query.module);
+      if (!modules) return res.status(400).json({ error: '模组不对', code: 'BAD_MODULE' });
       res.setHeader('Cache-Control', 'no-store');
       res.json(await store.listAdhdAssessmentsPage(condition, page, modules));
     } catch (err: any) {
@@ -75,7 +76,9 @@ export function registerAdhdAdminRoutes(router: express.Router, withScope: WithS
     try {
       const allowed = await allowedModules(req);
       const requested = req.body?.module ?? 'adhd';
-      const [module] = modulesForRequest(allowed, requested);
+      const chosen = modulesForRequest(allowed, requested);
+      if (!chosen) return res.status(400).json({ error: '模组不对', code: 'BAD_MODULE' });
+      const [module] = chosen;
       if (!module) return res.status(403).json({ error: '这个帐号看不到这项筛查。', code: 'MODULE_FORBIDDEN' });
       const rows = await store.listAdhdAssessmentsForExport(condition, module);
       const file = await adhdWorkbook(rows, module);

@@ -33,7 +33,9 @@ export function serializeAdultModules(input: unknown): string | null | undefined
 /**
  * 這一次請求要看哪幾個模組：請求指定了就只看那一個（要在看得到的範圍內，否則是空的），沒指定就是全部看得到的。
  */
-export function modulesForRequest(allowed: readonly AdultModule[], requested: unknown): AdultModule[] {
+export function modulesForRequest(allowed: readonly AdultModule[], requested: unknown): AdultModule[] | null {
   if (requested === undefined || requested === '' || requested === null) return [...allowed];
+  // 認不得的值（拼錯、`?module=a&module=b` 變成陣列）回 null，呼叫端回 400：不要當成「沒有資料」（code review 2026-12-03）。
+  if (!(ADULT_MODULES as readonly unknown[]).includes(requested)) return null;
   return allowed.filter(m => m === requested);
 }

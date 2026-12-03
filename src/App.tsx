@@ -1224,13 +1224,13 @@ export default function App() {
    * 還沒做 T1 → 做 T1；T1 有需要支持的方面（而且有 T2）→ 深度評估；全部穩定 → 不畫。
    */
   const desktopT1 = panelScores.filter(s => s.tierId === 'T1');
-  const desktopFlagged = desktopT1.filter(s => s.status !== 'normal').map(s => s.dimensionName);
+  const desktopFlagged = desktopT1.filter(s => s.status !== 'normal').map(s => dimensionNameIn(lang, s.dimensionId, s.dimensionName));
   const desktopNextStep: DesktopNextStep | null = !PRODUCT.features.ui1022
     ? null
     : desktopT1.length === 0
       ? { title: tr(WORDING_1022.t1Name, 'T1 Child Development Screening'), action: tr(WORDING_1022.buttons.startAssess, 'Start screening'), onClick: startT1Screening }
       : desktopFlagged.length > 0 && PRODUCT.features.tier2And3
-        ? { title: PRODUCT.nextStep.actionLabelHigh, detail: desktopFlagged.join('、'), action: WORDING_1022.buttons.deepAssess, onClick: goToT2Entrance }
+        ? { title: PRODUCT.nextStep.actionLabelHigh, detail: lang === 'en' ? desktopFlagged.join(', ') : desktopFlagged.join('、'), action: WORDING_1022.buttons.deepAssess, onClick: goToT2Entrance }
         : null;
 
   /**

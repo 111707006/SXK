@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { PRODUCT } from '../productConfig';
 import { WORDING_1022 } from '../wording1022';
 import { useWecomQrSrc } from './useWecomQrSrc';
+import { trFor, useLang } from '../i18n/lang';
 
 /**
  * 1022（使用者 2026-10-24）：「预约 1 对 1 专家」一律改成企業微信二維碼 —— 家長掃碼加客服，
@@ -13,6 +14,7 @@ export const expertBookingIsQr = (): boolean => PRODUCT.features.ui1022 && Boole
 export function WecomQrBlock({ tone = 'light' }: { tone?: 'light' | 'dark' }) {
   // 後台「合作公司」分頁可以換（使用者 2026-11-10）；還在問（`undefined`）先畫空框，別先畫內建那張再換掉。
   const src = useWecomQrSrc();
+  const tr = trFor(useLang());
   if (src === null) return null;
   return (
     <div id="wecom-qr" className="flex flex-col items-center gap-2 text-center">
@@ -21,8 +23,8 @@ export function WecomQrBlock({ tone = 'light' }: { tone?: 'light' | 'dark' }) {
       ) : (
         <div className="w-44 h-44 rounded-2xl bg-white border border-brand-stone/60" aria-hidden="true" />
       )}
-      <p className={`text-sm font-bold ${tone === 'dark' ? 'text-white' : 'text-brand-forest'}`}>{WORDING_1022.expertQr.scan}</p>
-      <p className={`text-xs leading-relaxed ${tone === 'dark' ? 'text-white/80' : 'text-brand-charcoal/80'}`}>{WORDING_1022.expertQr.hint}</p>
+      <p className={`text-sm font-bold ${tone === 'dark' ? 'text-white' : 'text-brand-forest'}`}>{tr(WORDING_1022.expertQr.scan, 'Scan to add us on WeCom')}</p>
+      <p className={`text-xs leading-relaxed ${tone === 'dark' ? 'text-white/80' : 'text-brand-charcoal/80'}`}>{tr(WORDING_1022.expertQr.hint, 'In WeChat, long-press the QR code to scan it. After adding us, tell us what you’d like to ask and we’ll arrange it.')}</p>
     </div>
   );
 }

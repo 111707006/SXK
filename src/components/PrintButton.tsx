@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Printer } from 'lucide-react';
 import { isWeChatBrowser } from './training/device';
+import { trFor, useLang } from '../i18n/lang';
 
 /** 微信裡叫不出列印視窗時的那一句。 */
 export const PRINT_WECHAT_HINT = '微信里不能直接打印：请点右上角「…」，选「在浏览器打开」，再按一次「打印 / 存成 PDF」。';
@@ -13,7 +14,7 @@ export const PRINT_WECHAT_HINT = '微信里不能直接打印：请点右上角�
 export default function PrintButton({
   id,
   className = '',
-  label = '打印 / 存成 PDF',
+  label,
   onPrint,
 }: {
   id: string;
@@ -23,6 +24,7 @@ export default function PrintButton({
   onPrint?: () => void;
 }) {
   const [hint, setHint] = useState(false);
+  const tr = trFor(useLang());
   const onClick = () => {
     const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
     if (isWeChatBrowser(ua)) {
@@ -41,9 +43,9 @@ export default function PrintButton({
         className="px-3.5 py-2 rounded-xl border border-brand-moss/30 bg-brand-sage/10 hover:bg-brand-sage/30 text-brand-forest text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
       >
         <Printer size={13} />
-        {label}
+        {label ?? tr('打印 / 存成 PDF', 'Print / Save as PDF')}
       </button>
-      {hint && <p className="text-xs text-brand-charcoal/80 max-w-[16rem] leading-relaxed">{PRINT_WECHAT_HINT}</p>}
+      {hint && <p className="text-xs text-brand-charcoal/80 max-w-[16rem] leading-relaxed">{tr(PRINT_WECHAT_HINT, 'WeChat can’t print directly. Tap “…” at the top right, choose “Open in browser”, then tap “Print / Save as PDF” again.')}</p>}
     </div>
   );
 }

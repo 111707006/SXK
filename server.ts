@@ -111,6 +111,7 @@ import { DIMENSIONS_DATA } from './src/data';
 import type { UnlockScope } from './src/types';
 import { PARENT_WORDING_CLAUSE } from './src/utils/parentWording';
 import { assertT1ReportSwitches, generateT1Report, t1ReportInputOf } from './src/t1report/report';
+import { generateT1ReportEn } from './src/t1report/en';
 import { generateLegacyFallbackReport } from './src/t1report/legacy';
 import { BRAND_FONT_DIR, BRAND_FONT_LINK_TAG, BRAND_FONT_STACK } from './src/brandFont';
 import { createMediaProxy, resolveMediaUpstream } from './src/mediaProxy';
@@ -295,6 +296,10 @@ const T1_NO_WEEKLY_PLAN = resolvePaywallSwitch('T1_NO_WEEKLY_PLAN', process.env.
 // （`GET /api/report-config` 帶 `bilingual`），`POST /api/report` 收 `lang: 'en'` 產英文報告（`src/t1report/en/`）。
 // 關著＝畫面沒有切換鈕、`lang` 一律當中文。同一套 fail-closed 解析。
 const T1_BILINGUAL = resolvePaywallSwitch('T1_BILINGUAL', process.env.T1_BILINGUAL);
+// 英文報告只有新版（`src/t1report/en.ts`）：開了雙語沒開新版報告，英文家長會拿到中文的舊版 → 起不來。
+if (T1_BILINGUAL && !T1_REPORT_REAL) {
+  throw new Error('T1_BILINGUAL requires T1_REPORT_REAL=1: the English report only exists in the new T1 report (src/t1report/en.ts).');
+}
 
 // 後台匯總的發育指數用哪一種算法（使用者 2026-10-18：「兩個都做，用開關來調整」）：`peer`（預設）＝同齡估算（#68）、
 // `attainment`＝達成率（客戶 SXK-ASQ3 HTML 的 85／70／55 參考帶，`src/developmentIndex/attainment.ts`）。A、B 都適用；
@@ -1075,10 +1080,15 @@ app.post('/api/report', async (req: express.Request, res: express.Response) => {
     }
 
     if (T1_REPORT_REAL) {
-      const outcome = await generateT1Report(t1ReportInputOf(child, scores), t1ReportEngine, {
-        ...(T1_REPORT_1022 ? { writing: '1022' as const } : {}),
-        nextStep: APP_MODE === 't1only' ? 'expert' : 't2',
-      });
+      // 雙語（`T1_BILINGUAL`）：家長畫面是英文時前端帶 `lang: 'en'`，產英文報告（快照帶 `lang: 'en'`）；開關關著一律中文。
+      const english = T1_BILINGUAL && req.body?.lang === 'en';
+      const nextStep = APP_MODE === 't1only' ? 'expert' as const : 't2' as const;
+      const outcome = english
+        ? await generateT1ReportEn(t1ReportInputOf(child, scores), t1ReportEngine, { nextStep })
+        : await generateT1Report(t1ReportInputOf(child, scores), t1ReportEngine, {
+          ...(T1_REPORT_1022 ? { writing: '1022' as const } : {}),
+          nextStep,
+        });
       if (!outcome.isAiGenerated) {
         console.warn(`[T1 report] template (${outcome.aiEngine}):`, outcome.errors.slice(0, 8).join(' | '));
       }

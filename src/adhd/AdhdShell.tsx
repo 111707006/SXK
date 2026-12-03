@@ -149,9 +149,7 @@ export default function AdhdShell() {
     <div className="min-h-screen bg-brand-cream/40 text-brand-charcoal">
       <header className="bg-white border-b border-brand-stone/60">
         <div className="max-w-3xl mx-auto px-4 py-3 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-brand-forest text-white flex items-center justify-center font-extrabold overflow-hidden">
-            <BrandMark />
-          </div>
+          <BrandMark box="w-10 h-10 rounded-2xl bg-brand-forest text-white flex items-center justify-center font-extrabold overflow-hidden" />
           <h1 className="text-base font-black text-brand-forest flex-1">{title}</h1>
           {identity && <span className="text-xs text-brand-charcoal/70 hidden sm:inline">{identity}</span>}
           <button

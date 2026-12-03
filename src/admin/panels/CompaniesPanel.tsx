@@ -6,6 +6,8 @@
  * 兩家公司共用一個識別碼等於把家長送給錯的公司，而那件事沒有補救的方法。
  */
 import EntryLinkQr from '../EntryLinkQr';
+import { PRODUCT } from '../../productConfig';
+import { adultEntryLinks } from '../../adhd/page';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Plus, Save, Trash2, Upload } from 'lucide-react';
 import { AdminApiError, adminApi, type WecomQrList } from '../adminApi';
@@ -172,7 +174,19 @@ export default function CompaniesPanel({
                   <td className="py-2.5 pr-3 font-mono text-brand-charcoal/70">{c.slug}</td>
                   <td className="py-2.5 pr-3">
                     {/* 11/03 第 2 頁：連結旁加二維碼，可下載 PNG */}
+                    {PRODUCT.mode === 'adhd' ? (
+                      // 成人篩查平台：每個模組一條（ADHD／情绪），子網域決定家長進去看到哪一項（2026-12-03）
+                      <div className="space-y-3">
+                        {adultEntryLinks(origin, c.slug).map(link => (
+                          <div key={link.code}>
+                            <p className="text-[11px] font-bold text-brand-forest">{link.label}</p>
+                            <EntryLinkQr url={link.url} code={link.code} />
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
                     <EntryLinkQr url={`${origin}/?c=${c.slug}`} code={c.slug} />
+                    )}
                   </td>
                   <td className="py-2.5 pr-3">
                     {c.wecomWebhookUrl ? (

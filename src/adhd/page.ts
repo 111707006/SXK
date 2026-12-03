@@ -114,6 +114,35 @@ export const ADULT_PAGES: Record<AdultModule, AdultPage> = {
  */
 export const MODULE_SUBDOMAINS: Record<string, AdultModule> = { adhd: 'adhd', psy: 'psych' };
 
+export interface AdultEntryLink {
+  /** 給人看的名字（後台「进站连结」那一格）。 */
+  label: string;
+  url: string;
+  /** 下載二維碼的檔名用（只有英數與連字號）。 */
+  code: string;
+}
+
+/**
+ * 合作公司的進站連結，每個模組一條（使用者 2026-12-03：「没有得选 ADHD 还是情绪，产生的链接都是 ADHD 的」）。
+ * 後台開在哪個網址都一樣：`adhd.sxkscreen.com`／`psy.sxkscreen.com` 都換成兩條子網域連結；
+ * `arscreen.cn` 這種沒有子網域的在前面加。本機與 IP 沒有子網域可換，回總入口一條。
+ */
+export function adultEntryLinks(origin: string, slug: string): AdultEntryLink[] {
+  const u = new URL(origin);
+  const host = u.hostname.toLowerCase();
+  const port = u.port ? `:${u.port}` : '';
+  if (!host.includes('.') || /^[\d.]+$/.test(host) || host.includes(':') || host.endsWith('.localhost')) {
+    return [{ label: '成人筛查平台', url: `${u.protocol}//${u.host}/?c=${slug}`, code: slug }];
+  }
+  const [first, ...rest] = host.split('.');
+  const base = Object.hasOwn(MODULE_SUBDOMAINS, first) ? rest.join('.') : host;
+  return Object.entries(MODULE_SUBDOMAINS).map(([sub, module]) => ({
+    label: ADULT_PAGES[module].label,
+    url: `${u.protocol}//${sub}.${base}${port}/?c=${slug}`,
+    code: `${slug}-${sub}`,
+  }));
+}
+
 export function moduleForHost(hostname: string): AdultModule | null {
   const first = hostname.toLowerCase().split('.')[0];
   return Object.hasOwn(MODULE_SUBDOMAINS, first) ? MODULE_SUBDOMAINS[first] : null;

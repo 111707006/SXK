@@ -37,6 +37,7 @@ import HandoffCard from './HandoffCard';
 import type { DimensionAccess } from '../utils/access';
 import { useDesktopLayout } from '../desktop/useDesktopLayout';
 import { trFor, useLang } from '../i18n/lang';
+import { reportLangOf } from '../t1report/shape';
 import { formatAgeIn, genderIn } from '../i18n/common';
 
 /** 沒有照片時的替代標記 —— 合作公司多半不會有每位治療師的沙龍照。 */
@@ -955,6 +956,17 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
         報告本體 —— 與後台的家長詳情共用同一個元件（ADR-0007）。
         家長端專屬的三塊從插槽放回原位，順序與抽出去之前完全相同。
       */}
+      {/*
+        雙語：報告的字是生成那一刻寫好的（快照上的 `lang`）。畫面語言跟報告不同時說一聲 ——
+        不然家長切到 EN 卻看到一整份中文，會以為切換壞了。
+      */}
+      {aiReport && reportLangOf(aiReport) !== lang && (
+        <p id="report-lang-notice" lang={lang === 'en' ? 'en' : 'zh-CN'}
+          className="rounded-2xl border border-brand-stone/60 bg-brand-cream/60 px-4 py-3 text-xs text-brand-charcoal leading-relaxed">
+          {tr('这份报告是用英文生成的，所以内容是英文。用中文重新做一次筛查，就会得到中文的报告。',
+            'This report was written in Chinese when it was generated, so it stays in Chinese. Take the screening again in English to get an English report.')}
+        </p>
+      )}
       {aiReport && (
         <ReportBody
           ledoSummary={PRODUCT.features.ledo}

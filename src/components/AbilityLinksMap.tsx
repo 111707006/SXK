@@ -1,9 +1,11 @@
 import { useState, type KeyboardEvent } from 'react';
 import { Share2 } from 'lucide-react';
 import type { AssessmentStatus, DimensionScore } from '../types';
-import { STATUS_WORDING } from '../utils/statusWording';
+import { type Lang } from '../i18n/lang';
+import { statusWordingIn } from '../i18n/common';
 import {
-  ABILITY_MAP_COPY, ABILITY_RING, abilityLinksFor, abilityName, linkSentences, type AbilityLinkView,
+  ABILITY_MAP_COPY, ABILITY_MAP_COPY_EN, ABILITY_RING, abilityLinksFor, abilityName as abilityNameZh, abilityShortName,
+  linkSentences as linkSentencesIn, type AbilityLinkView,
 } from '../t1report/abilityLinks';
 import { STATUS_HEX } from './ReportRealBlocks';
 import { STATUS_CLASS } from './reportStatusClass';
@@ -43,7 +45,10 @@ function onActivate(fn: () => void) {
   };
 }
 
-export function AbilityLinksMap({ scores }: { scores: DimensionScore[] }) {
+export function AbilityLinksMap({ scores, lang = 'zh' }: { scores: DimensionScore[]; lang?: Lang }) {
+  const abilityName = (id: string) => abilityNameZh(id, lang);
+  const linkSentences = (l: AbilityLinkView) => linkSentencesIn(l, lang);
+  const copy = lang === 'en' ? ABILITY_MAP_COPY_EN : ABILITY_MAP_COPY;
   const statusOf = (id: string): AssessmentStatus | undefined => scores.find(s => s.dimensionId === id)?.status;
   const links = abilityLinksFor(statusOf);
   const boldLinks = links.filter(l => l.bold);
@@ -64,7 +69,7 @@ export function AbilityLinksMap({ scores }: { scores: DimensionScore[] }) {
   };
   const statusLabel = (id: string) => {
     const s = statusOf(id);
-    return s ? STATUS_WORDING[s].label : '这次没有结果';
+    return s ? statusWordingIn(lang, s).label : lang === 'en' ? 'No result this time' : '这次没有结果';
   };
 
   return (
@@ -72,18 +77,20 @@ export function AbilityLinksMap({ scores }: { scores: DimensionScore[] }) {
       <div className="border-b border-brand-cream pb-2.5">
         <h3 className="text-sm font-extrabold text-brand-forest flex items-center gap-1.5">
           <Share2 size={15} className="text-brand-moss" />
-          {ABILITY_MAP_COPY.title}
+          {copy.title}
         </h3>
-        <p className="text-xs text-brand-charcoal/80 mt-0.5">{ABILITY_MAP_COPY.subtitle}</p>
+        <p className="text-xs text-brand-charcoal/80 mt-0.5">{copy.subtitle}</p>
       </div>
 
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto max-w-md mx-auto block select-none" aria-label={ABILITY_MAP_COPY.title}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto max-w-md mx-auto block select-none" aria-label={copy.title}>
         {/* 線：淡灰在下、粗線在上；每一條另有一條透明的粗線當點擊範圍（手機手指點得到）。 */}
         {[...links].sort((x, y) => Number(x.bold) - Number(y.bold)).map(l => {
           const p = POS[l.a];
           const q = POS[l.b];
           const on = active(l);
-          const label = `${abilityName(l.a)}和${abilityName(l.b)}的关联${l.bold ? '（两项都需要支持）' : ''}`;
+          const label = lang === 'en'
+            ? `Link between ${abilityName(l.a)} and ${abilityName(l.b)}${l.bold ? ' (both could use support)' : ''}`
+            : `${abilityName(l.a)}和${abilityName(l.b)}的关联${l.bold ? '（两项都需要支持）' : ''}`;
           return (
             <g
               key={l.key}
@@ -121,7 +128,7 @@ export function AbilityLinksMap({ scores }: { scores: DimensionScore[] }) {
               key={id}
               role="button"
               tabIndex={0}
-              aria-label={`${name}：${statusLabel(id)}`}
+              aria-label={lang === 'en' ? `${name}: ${statusLabel(id)}` : `${name}：${statusLabel(id)}`}
               aria-pressed={picked}
               onClick={() => toggle({ kind: 'node', id })}
               onKeyDown={onActivate(() => toggle({ kind: 'node', id }))}
@@ -131,7 +138,7 @@ export function AbilityLinksMap({ scores }: { scores: DimensionScore[] }) {
               <circle cx={p.x} cy={p.y} r={NODE_R + 6} fill="transparent" />
               <circle cx={p.x} cy={p.y} r={NODE_R} fill="white" stroke={colorOf(id)} strokeWidth={picked ? 5 : 3.5} />
               <circle cx={p.x} cy={p.y} r={NODE_R - 7} fill={colorOf(id)} />
-              <text x={lx} y={ly} textAnchor={anchor} fontSize="13" fontWeight="bold" fill="#2f3a2f">{name}</text>
+              <text x={lx} y={ly} textAnchor={anchor} fontSize="13" fontWeight="bold" fill="#2f3a2f">{abilityShortName(id, lang)}</text>
             </g>
           );
         })}
@@ -140,7 +147,7 @@ export function AbilityLinksMap({ scores }: { scores: DimensionScore[] }) {
       <div className="flex justify-center flex-wrap gap-x-4 gap-y-1 text-xs text-brand-charcoal/80">
         {(['normal', 'borderline', 'delay'] as const).map(s => (
           <span key={s} className="flex items-center gap-1 whitespace-nowrap">
-            <span className="w-2.5 h-2.5 rounded-full" style={{ background: STATUS_HEX[s] }} /> {STATUS_WORDING[s].label}
+            <span className="w-2.5 h-2.5 rounded-full" style={{ background: STATUS_HEX[s] }} /> {statusWordingIn(lang, s).label}
           </span>
         ))}
       </div>
@@ -160,7 +167,7 @@ export function AbilityLinksMap({ scores }: { scores: DimensionScore[] }) {
                 </span>
               )}
             </p>
-            <p className="text-brand-charcoal/80">{ABILITY_MAP_COPY.linksOf(abilityName(selectedNode))}</p>
+            <p className="text-brand-charcoal/80">{copy.linksOf(abilityName(selectedNode))}</p>
             <ul className="space-y-1.5">
               {nodeLinks.map(l => (
                 <li key={l.key}>
@@ -172,7 +179,7 @@ export function AbilityLinksMap({ scores }: { scores: DimensionScore[] }) {
             </ul>
           </>
         ) : (
-          <p className="text-brand-charcoal/80">{ABILITY_MAP_COPY.hint}</p>
+          <p className="text-brand-charcoal/80">{copy.hint}</p>
         )}
       </div>
     </div>

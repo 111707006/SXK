@@ -216,6 +216,19 @@ export const DIMENSION_NAME_EN: Record<string, string> = {
   learning_ability: 'Learning skills',
 };
 
+/** 雷達圖軸上的短名（全名太長，會被報告外框削掉，見 `ReportBody` 的雷達圖說明）。 */
+export const DIMENSION_SHORT_EN: Record<string, string> = {
+  gross_motor: 'Motor',
+  sensory_processing: 'Sensory',
+  emotion_behavior: 'Emotions',
+  language: 'Language',
+  social_emotional: 'Social',
+  cognitive: 'Cognition',
+  attention: 'Attention',
+  self_care: 'Self-care',
+  learning_ability: 'Learning',
+};
+
 /** 三個選項（2／1／0），對著「可以做到／有时・部分／还不能」。題目是問句，所以第一個答 Yes。 */
 export const OPTION_LABEL_EN: Record<number, string> = {
   2: 'Yes, can do it',

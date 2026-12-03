@@ -17,7 +17,10 @@ import {
 import { AnswersOverview, RelatedProducts, ScreeningHistory } from './ReportRealBlocks';
 import { AbilityLinksMap } from './AbilityLinksMap';
 import { toConcernScore } from '../t1report/answers';
-import { isRealT1Report } from '../t1report/shape';
+import { isRealT1Report, reportLangOf } from '../t1report/shape';
+import { trFor, type Lang } from '../i18n/lang';
+import { ALL_CLEAR_SUMMARY_EN, STATUS_WORDING_EN, listEn, statusWordingIn } from '../i18n/common';
+import { DIMENSION_SHORT_EN, dimensionNameIn } from '../i18n/t1En';
 import { useDesktopLayout } from '../desktop/useDesktopLayout';
 
 /**
@@ -189,8 +192,15 @@ export default function ReportBody({
    * 「相关产品」仍只在有商城時（B 沒有）。
    */
   const real = isRealT1Report(aiReport);
-  const redNames = scores.filter(s => s.status === 'delay').map(s => s.dimensionName);
-  const yellowNames = scores.filter(s => s.status === 'borderline').map(s => s.dimensionName);
+  /**
+   * 雙語（`T1_BILINGUAL`）：版面字跟著**這份報告**的語言（快照上的 `lang`），不跟畫面的切換鈕 ——
+   * 報告文字是生成那一刻寫好的，一份報告從頭到尾同一種語言；後台與掃碼頁看到的也跟家長當時看到的一樣。
+   */
+  const rl = reportLangOf(aiReport);
+  const tr = trFor(rl);
+  const nameOf = (s: DimensionScore) => dimensionNameIn(rl, s.dimensionId, s.dimensionName);
+  const redNames = scores.filter(s => s.status === 'delay').map(nameOf);
+  const yellowNames = scores.filter(s => s.status === 'borderline').map(nameOf);
 
   const sourceLabel = reportSourceLabel(isAiGenerated);
   /**
@@ -223,9 +233,11 @@ export default function ReportBody({
               {sourceLabel}
             </div>
           )}
-          <h2 className="text-xl font-bold text-brand-forest mt-1">{ui1022 ? WORDING_1022.report.title : '儿少综合发展评估报告'}</h2>
+          <h2 className="text-xl font-bold text-brand-forest mt-1">{rl === 'en' ? 'Child Development Screening Report' : ui1022 ? WORDING_1022.report.title : '儿少综合发展评估报告'}</h2>
           {/* 對照表要求固定放在報告最上方的定位句，原句照抄（見 statusWording.ts）；1022 換客戶指定的那一句。 */}
-          <p id="report-disclaimer" className="text-xs text-brand-charcoal/80 mt-1.5">{ui1022 ? WORDING_1022.report.disclaimer : SCREENING_DISCLAIMER}</p>
+          <p id="report-disclaimer" className="text-xs text-brand-charcoal/80 mt-1.5">{rl === 'en'
+            ? 'This screening is for reference only. It is not a medical diagnosis and does not replace professional care.'
+            : ui1022 ? WORDING_1022.report.disclaimer : SCREENING_DISCLAIMER}</p>
         </div>
         {/*
           編號由報告 id 算出，同一份報告永遠同一號（ADR-0007）。先前這裡取的是
@@ -234,7 +246,7 @@ export default function ReportBody({
         */}
         {reportId && (
           <span className="text-xs text-brand-charcoal/80 text-right">
-            报告编号: {reportNumber(reportId)}
+            {tr('报告编号: ', 'Report no. ')}{reportNumber(reportId)}
           </span>
         )}
       </div>
@@ -244,7 +256,7 @@ export default function ReportBody({
       {/* AI One-Sentence Summary */}
       <div className="bg-brand-sage/35 p-4.5 rounded-2xl border border-brand-stone/40">
         <h4 className="text-xs font-bold text-brand-forest flex items-center gap-1.5 mb-1.5">
-          <Compass size={14} /> {ui1022 ? '首席专家结论' : '首席专家建议:'}
+          <Compass size={14} /> {rl === 'en' ? 'Summary' : ui1022 ? '首席专家结论' : '首席专家建议:'}
         </h4>
         <p className="text-xs text-brand-charcoal leading-relaxed font-semibold">
           {aiReport.summary}
@@ -257,7 +269,9 @@ export default function ReportBody({
         <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl flex items-start gap-3 text-xs font-semibold leading-relaxed">
           <CheckCircle2 className="text-emerald-600 shrink-0 mt-0.5" size={16} />
           <div>
-            {ALL_CLEAR_SUMMARY}{ui1022 ? '平时继续亲子共读、一起游戏就好。' : '请配合日常亲子共读与游戏互动继续保持。'}
+            {rl === 'en'
+              ? ALL_CLEAR_SUMMARY_EN
+              : <>{ALL_CLEAR_SUMMARY}{ui1022 ? '平时继续亲子共读、一起游戏就好。' : '请配合日常亲子共读与游戏互动继续保持。'}</>}
           </div>
         </div>
       ) : (
@@ -269,6 +283,18 @@ export default function ReportBody({
         <div className="p-4 bg-rose-50 border border-rose-200 text-rose-950 rounded-2xl flex items-start gap-3 text-xs leading-relaxed font-medium">
           <AlertTriangle className="text-rose-600 shrink-0 mt-0.5" size={16} />
           <div>
+            {rl === 'en' ? (
+              <>
+                {redNames.length > 0 && (
+                  <><span className="font-bold text-rose-600">{listEn(redNames)}</span>: <span className="font-bold text-rose-800">{STATUS_WORDING_EN.delay.tag.toLowerCase()}</span>. </>
+                )}
+                {yellowNames.length > 0 && (
+                  <><span className="font-bold text-amber-600">{listEn(yellowNames)}</span>: <span className="font-bold text-amber-700">{STATUS_WORDING_EN.borderline.tag.toLowerCase()}</span>. </>
+                )}
+                See the next step at the end of this report.
+              </>
+            ) : (
+              <>
             本次筛查提示：
             {redNames.length > 0 && (
               <>
@@ -284,6 +310,8 @@ export default function ReportBody({
               </>
             )}
             。{PRODUCT.nextStep.alertText}
+              </>
+            )}
           </div>
         </div>
       )}
@@ -350,7 +378,7 @@ export default function ReportBody({
       )}
 
       {/* SECTION 3: 重点问题标注 KEY FINDINGS - 雷达图（電腦版與下一塊並排） */}
-      {pair(<RadarSection scores={scores} />, <>
+      {pair(<RadarSection scores={scores} lang={rl} />, <>
 
       {/*
         語言專項評估的入口原本在這裡，2026-10-11 依使用者要求從 T1 報告拿掉（「这个板块不要在 T1 报告中体现」）。
@@ -361,7 +389,7 @@ export default function ReportBody({
         /*
           新版：作答分布與「接下来可以多练的」取代同齡比較條（沒有常模）與四個儀表（數字是編的）。
         */
-        <AnswersOverview scores={scores} notes={aiReport.perDimension ?? []} />
+        <AnswersOverview scores={scores} notes={aiReport.perDimension ?? []} lang={rl} />
       ) : (
         <>
           {/* New Visual Section 1: Overall Peer Development Level Comparison */}
@@ -390,7 +418,7 @@ export default function ReportBody({
         舊版報告照舊。
       */}
       {pair(<>{real ? (
-        <AbilityLinksMap scores={scores} />
+        <AbilityLinksMap scores={scores} lang={rl} />
       ) : (
         <div className="space-y-4">
           <NeuralNetworkTopology completedScores={scores} />
@@ -401,14 +429,14 @@ export default function ReportBody({
       <div className="space-y-4">
         {/* 新版：這位家長自己的歷次報告，取代三條每個孩子都一樣的預測曲線。 */}
         {real
-          ? (historyUnavailable ? null : <ScreeningHistory history={history} current={{ id: reportId, createdAt: reportCreatedAt, scores }} />)
+          ? (historyUnavailable ? null : <ScreeningHistory history={history} current={{ id: reportId, createdAt: reportCreatedAt, scores }} lang={rl} />)
           : <PrognosisTrajectoryChart completedScores={scores} />}
 
         <div className="bg-brand-sand/50 p-4 rounded-2xl border border-brand-stone/60 text-left">
           <span className="text-xs font-bold text-brand-clay uppercase tracking-wider flex items-center gap-1 mb-1.5">
             <Compass size={11} className="text-brand-clay" />
             {/* 新版這一段是「接下来怎么做」，不是預測（欄位名沿用 prognosisPrediction）。 */}
-            {real ? '接下来怎么做' : '后续发展预判与家长指引'}
+            {real ? tr('接下来怎么做', 'What to do next') : '后续发展预判与家长指引'}
           </span>
           <p className="text-xs text-brand-charcoal leading-relaxed font-semibold">
             {aiReport.prognosisPrediction}
@@ -449,7 +477,8 @@ export default function ReportBody({
         新版（A、有商城）才有：報告最底下另外一塊「相关产品」，照被標記的方面挑商城的產品（使用者 2026-10-08）。
         與評估內容分開 —— 產品不進提示、不進模型或模板寫的字。全綠不出現。B 沒有商城、也不會是新版。
       */}
-      {real && PRODUCT.features.mall && <RelatedProducts scores={scores} />}
+      {/* 英文報告不出：商城的產品名與說明只有中文。 */}
+      {real && PRODUCT.features.mall && rl === 'zh' && <RelatedProducts scores={scores} />}
     </div>
   );
 }
@@ -459,8 +488,9 @@ export default function ReportBody({
  *
  * **關注分決定每一角凸出去多遠，嚴重度決定它是什麼顏色。** 兩者分工，不互相取代。
  */
-function RadarSection({ scores }: { scores: DimensionScore[] }) {
+function RadarSection({ scores, lang = 'zh' }: { scores: DimensionScore[]; lang?: Lang }) {
   const ui1022 = PRODUCT.features.ui1022;
+  const tr = trFor(lang);
   const sortedScores = [...scores]
     .map(s => ({
       ...s,
@@ -526,10 +556,15 @@ function RadarSection({ scores }: { scores: DimensionScore[] }) {
         <h3 className="text-sm font-extrabold text-brand-forest flex items-center gap-1.5">
           <ClipboardCheck size={15} className="text-brand-moss" />
           {/* 客戶指定的字串，一字不動（issue #18 / p.12）：不加空格、破折號用兩個全形。 */}
-          9大维度结论——雷达图分析
+          {tr('9大维度结论——雷达图分析', 'Nine areas at a glance')}
         </h3>
         <p className="text-xs text-brand-charcoal/80 mt-0.5">
-          {ui1022 ? (
+          {lang === 'en' ? (
+            <>
+              9 areas screened: <span className="font-bold text-rose-600">{attentionCount}</span> worth a closer look
+              {' '}(<span className="font-bold text-rose-600">{redCount}</span> to talk over with a specialist first)
+            </>
+          ) : ui1022 ? (
             <>
               共评估 9 个方面，其中 <span className="font-bold text-rose-600">{attentionCount} 项</span>
               {STATUS_WORDING.borderline.tag}（含 <span className="font-bold text-rose-600">{redCount} 项</span>
@@ -623,7 +658,7 @@ function RadarSection({ scores }: { scores: DimensionScore[] }) {
                 fontWeight="600"
                 fill="#374151"
               >
-                {s.dimensionName}
+                {lang === 'en' ? DIMENSION_SHORT_EN[s.dimensionId] ?? s.dimensionName : s.dimensionName}
               </text>
             );
           })}
@@ -641,21 +676,21 @@ function RadarSection({ scores }: { scores: DimensionScore[] }) {
         {(['delay', 'borderline', 'normal'] as const).map(status => (
           <div key={status} className="flex items-center gap-1">
             <div className={`w-2.5 h-2.5 rounded-full ${look(status).fill}`} />
-            <span className="text-brand-charcoal/80">{STATUS_WORDING[status].label}</span>
+            <span className="text-brand-charcoal/80">{statusWordingIn(lang, status).label}</span>
           </div>
         ))}
       </div>
 
       {/* 详细列表 */}
       <div className="border-t border-brand-cream pt-3 space-y-2">
-        <p className="text-xs font-bold text-brand-charcoal/80 text-center">各维度关注分详情</p>
+        <p className="text-xs font-bold text-brand-charcoal/80 text-center">{tr('各维度关注分详情', 'Concern score by area (0–8)')}</p>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {sortedScores.map((item) => (
             <div
               key={`${item.dimensionId}-${item.tierId}`}
               className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs ${look(item.status).tint}`}
             >
-              <span className="font-medium text-brand-charcoal/80 min-w-0">{item.dimensionName}</span>
+              <span className="font-medium text-brand-charcoal/80 min-w-0">{dimensionNameIn(lang, item.dimensionId, item.dimensionName)}</span>
               <span className={`font-bold ml-1 shrink-0 ${look(item.status).text}`}>{item.concernScore}</span>
             </div>
           ))}

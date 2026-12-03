@@ -53,3 +53,12 @@ export function dimensionNotesOf(aiReport: unknown): T1DimensionNote[] {
     (n): n is T1DimensionNote => isRecord(n) && typeof n.dimensionId === 'string' && typeof n.note === 'string',
   ).map(n => ({ dimensionId: n.dimensionId, note: n.note }));
 }
+
+/**
+ * 這份報告是用哪一種語言寫的（雙語 `T1_BILINGUAL`）：快照帶 `lang: 'en'` 才是英文，其他一律中文。
+ * 報告頁的版面字（標題、圖例、段落名）跟著**報告**走，不跟著畫面切換鈕：一份報告從頭到尾同一種語言，
+ * 後台與掃碼頁看到的也跟家長當時看到的一樣。
+ */
+export function reportLangOf(aiReport: unknown): 'zh' | 'en' {
+  return isRecord(aiReport) && aiReport.lang === 'en' ? 'en' : 'zh';
+}

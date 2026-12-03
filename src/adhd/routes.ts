@@ -66,6 +66,9 @@ export function createAdhdRouter(deps: AdhdRouteDeps): express.Router {
       });
       res.json({ id });
     } catch (err) {
+      if (err instanceof Error && err.name === 'AdhdModuleMismatchError') {
+        return res.status(409).json({ error: '这份个案已存为另一项筛查', code: 'MODULE_MISMATCH' });
+      }
       console.error('[ADHD] save failed:', err);
       res.status(500).json({ error: '保存失败，请稍后再试。' });
     }

@@ -145,3 +145,84 @@ describe('bridge 換掉「不会自动保存或上传」', () => {
     });
   }
 });
+
+/**
+ * 交卷時登入已失效（code review 2026-12-03）：這份頁面沒有本機草稿，轉去登入不能把 35 題丟掉。
+ * bridge 先把這一份放進 sessionStorage，登入回來（同一個帳號）載回報告、照原本的 clientCaseId 再存。
+ */
+describe('交卷時登入失效：答案不丟', () => {
+  const bridge = readFileSync(join(ROOT, page.bridgeFile), 'utf8');
+  const tokenOf = (uid: number) => Buffer.from(JSON.stringify({ uid })).toString('base64url') + '.sig';
+  const answers = { schema: 'SXK-PSY-12', name: '测试', screen: {} };
+
+  function boot(opts: { token: string; status: number; session?: Record<string, string> }) {
+    const session: Record<string, string> = { ...(opts.session ?? {}) };
+    const calls = { replace: [] as string[], fetch: [] as any[], loaded: [] as string[] };
+    const win: Record<string, unknown> = {
+      location: { search: '', pathname: '/psych/', replace: (u: string) => calls.replace.push(u) },
+      localStorage: { getItem: () => opts.token },
+      sessionStorage: {
+        getItem: (k: string) => session[k] ?? null,
+        setItem: (k: string, v: string) => { session[k] = v; },
+        removeItem: (k: string) => { delete session[k]; },
+      },
+      document: {
+        documentElement: { style: {} },
+        querySelectorAll: () => [],
+        createElement: () => ({ style: {}, setAttribute() {}, appendChild() {} }),
+        head: { appendChild() {} },
+        body: { appendChild() {} },
+      },
+      URLSearchParams,
+      atob,
+      setTimeout: () => 0,
+      fetch: (_url: string, init: any) => {
+        calls.fetch.push(JSON.parse(init.body));
+        return Promise.resolve({ status: opts.status, ok: opts.status === 200 });
+      },
+      consentHtml: () => '',
+      view: 'form',
+      c: answers,
+      dirty: true,
+      finish() { win.view = 'report'; },
+      resetState() {},
+      load(text: string) { calls.loaded.push(text); win.view = 'report'; },
+    };
+    win.window = win;
+    runInNewContext(bridge, win);
+    return { win, session, calls };
+  }
+  const flush = () => new Promise(r => setTimeout(r, 0));
+
+  it('401：先暫存（記是誰的）、再轉去登入', async () => {
+    const { win, session, calls } = boot({ token: tokenOf(9), status: 401 });
+    (win.finish as () => void)();
+    await flush();
+    const stashed = JSON.parse(session.sxk_psych_pending);
+    expect(stashed.owner).toBe('9');
+    expect(stashed.caseId).toBe(calls.fetch[0].clientCaseId);
+    expect(stashed.payload).toMatchObject({ name: '测试', opened: true });
+    expect(calls.replace).toHaveLength(1);
+    expect(win.dirty).toBe(false);
+  });
+
+  it('同一個帳號登入回來：載回報告、照原本的 clientCaseId 再存，暫存清掉', async () => {
+    const pending = JSON.stringify({ owner: '9', caseId: 'case-keep-1', payload: { ...answers, opened: true } });
+    const { session, calls } = boot({ token: tokenOf(9), status: 200, session: { sxk_psych_pending: pending } });
+    await flush();
+    expect(calls.loaded).toHaveLength(1);
+    expect(JSON.parse(calls.loaded[0]).name).toBe('测试');
+    expect(calls.fetch).toHaveLength(1);
+    expect(calls.fetch[0].clientCaseId).toBe('case-keep-1');
+    expect(session.sxk_psych_pending).toBeUndefined();
+  });
+
+  it('登入回來的是另一個帳號：不還、不存，暫存清掉', async () => {
+    const pending = JSON.stringify({ owner: '9', caseId: 'case-keep-1', payload: { ...answers, opened: true } });
+    const { session, calls } = boot({ token: tokenOf(10), status: 200, session: { sxk_psych_pending: pending } });
+    await flush();
+    expect(calls.loaded).toHaveLength(0);
+    expect(calls.fetch).toHaveLength(0);
+    expect(session.sxk_psych_pending).toBeUndefined();
+  });
+});

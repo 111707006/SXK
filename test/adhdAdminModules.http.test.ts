@@ -192,6 +192,16 @@ describe('adminModules 純函式', () => {
     expect(modulesForRequest(['psych'], undefined)).toEqual(['psych']);
     expect(modulesForRequest(['psych'], 'adhd')).toEqual([]);
     expect(modulesForRequest(['adhd', 'psych'], 'psych')).toEqual(['psych']);
-    expect(modulesForRequest(['adhd', 'psych'], ['psych'])).toEqual([]);
+    // 認不得的值（陣列、拼錯）是 null：路由回 400，不當成「沒有資料」（code review 2026-12-03）。
+    expect(modulesForRequest(['adhd', 'psych'], ['psych'])).toBeNull();
+    expect(modulesForRequest(['adhd', 'psych'], 'psy')).toBeNull();
+  });
+
+  it('列表與導出：模組參數認不得 400', async () => {
+    const list = await client.get('/api/admin/adhd/assessments?module=adhd&module=psych', h('all'));
+    expect(list.status).toBe(400);
+    expect((await list.json()).code).toBe('BAD_MODULE');
+    const exp = await client.postJson('/api/admin/adhd/assessments/export', { module: 'nope' }, h('all'));
+    expect(exp.status).toBe(400);
   });
 });

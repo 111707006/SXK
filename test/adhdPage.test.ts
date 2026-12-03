@@ -113,7 +113,7 @@ describe('bridge 換掉「只存在你的设备」', () => {
 
     const note = text(report);
     fire([{ type: 'childList', addedNodes: [{ nodeType: 1, childNodes: [{ nodeType: 1, childNodes: [note] }] }] }]);
-    expect(note.nodeValue).toBe('结果会保存到您登录的账号；另存的个案档只存在你的设备，带去后续评估系统时导入即可。');
+    expect(note.nodeValue).toBe('完成作答后结果会保存到您登录的账号；另存的个案档只存在你的设备，带去后续评估系统时导入即可。');
 
     const changed = text(autosave);
     fire([{ type: 'characterData', target: changed, addedNodes: [] }]);
@@ -122,5 +122,15 @@ describe('bridge 換掉「只存在你的设备」', () => {
     const other = text('已保存：张三_量表评定.json');
     fire([{ type: 'childList', addedNodes: [other] }]);
     expect(other.nodeValue).toBe('已保存：张三_量表评定.json');
+  });
+
+  it('加進來的一整段沒有「设备」就不逐節點走（客戶頁面每次作答都整段重畫）', () => {
+    const fire = boot(text(''));
+    const big = {
+      nodeType: 1,
+      textContent: '第 3 题 · 经常',
+      get childNodes(): never { throw new Error('不該走進來'); },
+    };
+    expect(() => fire([{ type: 'childList', addedNodes: [big] }])).not.toThrow();
   });
 });

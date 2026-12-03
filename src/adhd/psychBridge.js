@@ -128,6 +128,30 @@
   var savedFor = '';
   var inFlight = false;
 
+  // 交卷時登入已經失效（過期、在別的分頁登出）：這份頁面沒有本機草稿，直接轉去登入會把 35 題全丟掉。
+  // 先把這一份放進 sessionStorage（同一個分頁、關掉就沒了），登入回來再載入、再存（code review 2026-12-03）。
+  // 只還給同一個帳號：登入回來的不是同一位就丟掉，不把別人的結果存進這個帳號。
+  var PENDING_KEY = 'sxk_psych_pending';
+  function uidOf(token) {
+    try {
+      var p = token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/');
+      return String(JSON.parse(atob(p)).uid || '');
+    } catch (_) { return ''; }
+  }
+  function stash(sending, payload) {
+    var owner = uidOf(get(USER_TOKEN_KEY) || '');
+    if (!owner) return false;
+    try {
+      window.sessionStorage.setItem(PENDING_KEY, JSON.stringify({ owner: owner, caseId: sending, payload: payload }));
+      return true;
+    } catch (_) { return false; }
+  }
+  var pending = null;
+  try {
+    pending = JSON.parse(window.sessionStorage.getItem(PENDING_KEY) || 'null');
+    window.sessionStorage.removeItem(PENDING_KEY);
+  } catch (_) { pending = null; }
+
   function save() {
     if (view !== 'report') return; // eslint-disable-line no-undef -- 客戶頁面的 let
     var payload = JSON.parse(JSON.stringify(c)); // eslint-disable-line no-undef -- 客戶頁面的 let
@@ -140,14 +164,22 @@
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + get(USER_TOKEN_KEY) },
       body: JSON.stringify({ module: MODULE, clientCaseId: sending, payload: payload }),
     }).then(function (r) {
-      if (r.status === 401) { toLogin(); return; }
+      if (r.status === 401) {
+        if (stash(sending, payload)) {
+          dirty = false; // eslint-disable-line no-undef -- 已經暫存，轉去登入不必再問「尚未保存」
+          toLogin();
+          return;
+        }
+        throw new Error('401');
+      }
       if (!r.ok) throw new Error(String(r.status));
       savedFor = sending;
       // 已經存到伺服器：離開頁面不必再跳「尚未保存」的確認。
       if (sending === caseId) dirty = false; // eslint-disable-line no-undef
       toast('结果已保存');
-    }).catch(function () {
-      toast('结果尚未保存', function () { save(); });
+    }).catch(function (e) {
+      var why = e && e.message === '401' ? '登录已失效，结果尚未保存。请在新分页重新登录后按重试' : '结果尚未保存';
+      toast(why, function () { save(); });
     }).then(function () {
       inFlight = false;
     });
@@ -175,4 +207,13 @@
     save(); // 讀進來的是完整的一份就直接是報告，存一筆
     return r;
   };
+
+  // 登入回來：把交卷時暫存的那一份載回報告、照原本的 clientCaseId 再存一次（同一帳號才還）。
+  if (pending && pending.payload && pending.caseId && pending.owner && pending.owner === uidOf(get(USER_TOKEN_KEY) || '')) {
+    try {
+      pageLoad(JSON.stringify(pending.payload));
+      caseId = pending.caseId;
+      save();
+    } catch (_) { /* 載不回來就照一般開新的一份 */ }
+  }
 })();

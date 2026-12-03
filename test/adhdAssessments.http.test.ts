@@ -21,6 +21,12 @@ vi.mock('../src/db/adhdAssessments', () => ({
   upsertAdhdAssessment: async (userId: number, input: any) => {
     const hit = rows.find(r => r.userId === userId && r.clientCaseId === input.clientCaseId);
     if (hit) {
+      // 與 src/db/adhdAssessments.ts 一樣：同一份個案已經是另一個模組就不覆蓋。
+      if (hit.input.module !== input.module) {
+        const e = new Error('mismatch');
+        e.name = 'AdhdModuleMismatchError';
+        throw e;
+      }
       hit.input = input;
       return hit.id;
     }
@@ -172,5 +178,14 @@ describe('成人心理：同一支 /api/adhd/assessments，帶 module: psych', (
     const res = await client.postJson('/api/adhd/assessments', body, bearer(ME));
     expect(res.status).toBe(400);
     expect(rows).toHaveLength(0);
+  });
+
+  it('同一份個案（clientCaseId）已經存成 ADHD，再用心理送：409、原本那一筆不動（code review 2026-12-03）', async () => {
+    expect((await client.postJson('/api/adhd/assessments', { clientCaseId: 'case-same', payload: payload() }, bearer(ME))).status).toBe(200);
+    const res = await client.postJson('/api/adhd/assessments', { module: 'psych', clientCaseId: 'case-same', payload: psych() }, bearer(ME));
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe('MODULE_MISMATCH');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].input.module).toBe('adhd');
   });
 });

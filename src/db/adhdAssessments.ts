@@ -35,19 +35,39 @@ function pool() {
 
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
 
+/** 同一份個案（帳號＋clientCaseId）已經存成另一個模組：不覆蓋，路由回 409。 */
+export class AdhdModuleMismatchError extends Error {
+  constructor() {
+    super('这份个案已存为另一项筛查');
+    this.name = 'AdhdModuleMismatchError';
+  }
+}
+
 /**
  * 同一位、同一份個案只有一列：有就更新，沒有就新增。回那一列的 id。
- * `module` 不在更新的欄位裡：同一份個案不會換模組（clientCaseId 是 bridge 各自產的亂數）。
+ * `module` 不在更新的欄位裡：同一份個案不能換模組。已經存成另一個模組 → `AdhdModuleMismatchError`
+ * （code review 2026-12-03：否則一列標著 adhd、裡面卻是成人心理的 JSON，只讀頁面打不開）。
+ * 先查一次給出清楚的錯誤；UPDATE 每一欄再帶模組條件，兩個請求同時到也不會跨模組覆蓋。
  */
 export async function upsertAdhdAssessment(userId: number, input: AdhdAssessmentUpsert): Promise<number> {
+  const [existing] = await pool().execute(
+    'SELECT module FROM adhd_assessments WHERE user_id = ? AND client_case_id = ? LIMIT 1',
+    [userId, input.clientCaseId],
+  );
+  const found = (existing as { module: string }[])[0];
+  if (found && String(found.module) !== input.module) throw new AdhdModuleMismatchError();
+  const same = 'module = VALUES(module)';
   const [res] = await pool().execute(
     `INSERT INTO adhd_assessments
        (user_id, module, client_case_id, page_version, payload, subject_name, conclusion_status, conclusion_title)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
-       id = LAST_INSERT_ID(id), page_version = VALUES(page_version), payload = VALUES(payload),
-       subject_name = VALUES(subject_name), conclusion_status = VALUES(conclusion_status),
-       conclusion_title = VALUES(conclusion_title)`,
+       id = LAST_INSERT_ID(id),
+       page_version = IF(${same}, VALUES(page_version), page_version),
+       payload = IF(${same}, VALUES(payload), payload),
+       subject_name = IF(${same}, VALUES(subject_name), subject_name),
+       conclusion_status = IF(${same}, VALUES(conclusion_status), conclusion_status),
+       conclusion_title = IF(${same}, VALUES(conclusion_title), conclusion_title)`,
     [
       userId,
       input.module,

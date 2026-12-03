@@ -153,3 +153,9 @@ export function greetingFor(now: Date): string {
   // 半夜 0–4 點不說「早上好」（2026-11-10 清單第 24 條）
   return h < 5 ? '晚上好' : h < 11 ? '早上好' : h < 18 ? '下午好' : '晚上好';
 }
+
+/** 英文的打招呼（雙語，`T1_BILINGUAL`）：時段同 `greetingFor`。 */
+export function greetingForEn(now: Date): string {
+  const h = now.getHours();
+  return h < 5 ? 'Good evening' : h < 11 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+}

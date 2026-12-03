@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ChevronLeft, X } from 'lucide-react';
 import type { T1Question } from '../../t1Data';
 import { useDesktopLayout } from '../../desktop/useDesktopLayout';
+import { useTr } from '../../i18n/lang';
 
 /**
  * Ledo 版 T1 作答（設計稿第 4 頁）：一屏一題。進度條、方面標籤、題目放大，答案是整排大按鈕。
@@ -26,6 +27,7 @@ export default function LedoT1Questions({ questions, answers, ageBandName, onSel
     return first < 0 ? questions.length - 1 : first;
   });
   const desk = useDesktopLayout();
+  const tr = useTr();
   const q = questions[at];
   if (!q) return null;
   const total = questions.length;
@@ -38,12 +40,12 @@ export default function LedoT1Questions({ questions, answers, ageBandName, onSel
   return (
     <div id="ledo-t1" className="mx-auto w-full max-w-xl space-y-4 rounded-[32px] bg-white p-4 text-left shadow-[0_22px_50px_-28px_rgba(36,51,44,0.45)] sm:p-6">
       <div className="grid grid-cols-[36px_1fr_36px] items-center gap-2">
-        <button type="button" aria-label="上一题" disabled={at === 0} onClick={() => setAt(i => i - 1)}
+        <button type="button" aria-label={tr('上一题', 'Previous question')} disabled={at === 0} onClick={() => setAt(i => i - 1)}
           className="grid h-9 w-9 place-items-center rounded-full border border-ledo-line text-ledo-ink disabled:opacity-30 cursor-pointer disabled:cursor-default">
           <ChevronLeft size={16} />
         </button>
         <b className="truncate text-center text-base font-black text-ledo-ink">{q.dimensionName}</b>
-        <button type="button" aria-label="离开作答" onClick={onExit}
+        <button type="button" aria-label={tr('离开作答', 'Leave the questions')} onClick={onExit}
           className="grid h-9 w-9 place-items-center rounded-full border border-ledo-line text-ledo-ink cursor-pointer">
           <X size={16} />
         </button>
@@ -53,14 +55,14 @@ export default function LedoT1Questions({ questions, answers, ageBandName, onSel
         <div className="h-full rounded-full bg-ledo-accent transition-all" style={{ width: `${((at + 1) / total) * 100}%` }} />
       </div>
       <div className="flex justify-between text-xs tabular-nums text-ledo-ink-2">
-        <span>第 {at + 1} 题 · 共 {total} 题</span>
+        <span>{tr(`第 ${at + 1} 题 · 共 ${total} 题`, `Question ${at + 1} of ${total}`)}</span>
         <span>{ageBandName}</span>
       </div>
 
       <div className="flex flex-col gap-2.5 rounded-3xl bg-ledo-accent-soft p-4">
         <span className="self-start rounded-full bg-white px-3 py-[5px] text-xs font-bold text-ledo-ink">{q.dimensionName}</span>
         <p className="text-lg font-bold leading-relaxed text-ledo-ink">{q.text}</p>
-        <span className="text-xs text-ledo-accent-soft-ink">想想孩子最近一个月在家或户外的表现</span>
+        <span className="text-xs text-ledo-accent-soft-ink">{tr('想想孩子最近一个月在家或户外的表现', 'Think about how your child has done at home or outdoors over the past month.')}</span>
       </div>
 
       <div className="flex flex-col gap-2" role="radiogroup" aria-label={q.text}>
@@ -88,7 +90,7 @@ export default function LedoT1Questions({ questions, answers, ageBandName, onSel
       <div className="grid grid-cols-2 gap-2.5">
         <button type="button" disabled={at === 0} onClick={() => setAt(i => i - 1)}
           className="rounded-full bg-ledo-accent-soft py-3.5 text-sm font-black text-ledo-accent-soft-ink disabled:opacity-40 cursor-pointer disabled:cursor-default">
-          上一题
+          {tr('上一题', 'Back')}
         </button>
         {last ? (
           <button type="button" id="ledo-t1-submit" disabled={!allAnswered} onClick={onSubmit}
@@ -98,7 +100,7 @@ export default function LedoT1Questions({ questions, answers, ageBandName, onSel
         ) : (
           <button type="button" id="ledo-t1-next" disabled={!answered} onClick={() => setAt(i => i + 1)}
             className="rounded-full bg-ledo-bar py-3.5 text-sm font-black text-white disabled:opacity-40 cursor-pointer disabled:cursor-default">
-            下一题
+            {tr('下一题', 'Next')}
           </button>
         )}
       </div>
@@ -124,6 +126,7 @@ function DeskT1({ questions, answers, ageBandName, onSelect, onSubmit, onExit, s
   answered: boolean;
   allAnswered: boolean;
 }) {
+  const tr = useTr();
   const q = questions[at];
   const total = questions.length;
   const done = questions.filter(x => answers[x.id] !== undefined).length;
@@ -145,16 +148,16 @@ function DeskT1({ questions, answers, ageBandName, onSelect, onSubmit, onExit, s
         <div className="flex items-end justify-between gap-4 px-1">
           <div>
             <p className="text-xs text-ledo-ink-2">{ageBandName}</p>
-            <h2 className="text-[22px] font-black text-ledo-ink">T1 作答</h2>
+            <h2 className="text-[22px] font-black text-ledo-ink">{tr('T1 作答', 'T1 questions')}</h2>
           </div>
           <button type="button" onClick={onExit} className="flex items-center gap-1.5 rounded-full border border-ledo-line bg-white px-4 py-2 text-sm font-bold text-ledo-ink cursor-pointer">
-            <X size={14} />离开作答
+            <X size={14} />{tr('离开作答', 'Leave')}
           </button>
         </div>
         <div className={`${card} p-4`}>
           <div className="mb-2 flex justify-between text-xs font-bold tabular-nums">
-            <span className="text-ledo-ink">已答 {done} / {total} 题</span>
-            <span className="text-ledo-ink-2">第 {at + 1} 题</span>
+            <span className="text-ledo-ink">{tr(`已答 ${done} / ${total} 题`, `Answered ${done} / ${total}`)}</span>
+            <span className="text-ledo-ink-2">{tr(`第 ${at + 1} 题`, `Question ${at + 1}`)}</span>
           </div>
           <div className="h-2.5 rounded-full bg-ledo-field" aria-hidden="true">
             <div className="h-full rounded-full bg-ledo-accent transition-all" style={{ width: `${(done / total) * 100}%` }} />
@@ -164,7 +167,7 @@ function DeskT1({ questions, answers, ageBandName, onSelect, onSubmit, onExit, s
           <div className="space-y-2">
             <span className="inline-block rounded-full bg-ledo-accent-soft px-3 py-[5px] text-xs font-bold text-ledo-accent-soft-ink">{q.dimensionName}</span>
             <p className="text-[22px] font-black leading-snug text-ledo-ink">{q.text}</p>
-            <p className="text-sm text-ledo-ink-2">想想孩子最近一个月在家或户外的表现</p>
+            <p className="text-sm text-ledo-ink-2">{tr('想想孩子最近一个月在家或户外的表现', 'Think about how your child has done at home or outdoors over the past month.')}</p>
           </div>
           <div className="grid gap-2.5 xl:grid-cols-3 xl:gap-3" role="radiogroup" aria-label={q.text}>
             {q.options.map(opt => {
@@ -190,7 +193,7 @@ function DeskT1({ questions, answers, ageBandName, onSelect, onSubmit, onExit, s
           <div className="flex items-center justify-between">
             <button type="button" disabled={at === 0} onClick={() => setAt(i => i - 1)}
               className="flex items-center gap-1.5 rounded-full border border-ledo-line bg-white px-6 py-3 text-sm font-black text-ledo-ink disabled:opacity-40 cursor-pointer disabled:cursor-default">
-              <ChevronLeft size={16} />上一题
+              <ChevronLeft size={16} />{tr('上一题', 'Back')}
             </button>
             {last ? (
               <button type="button" id="ledo-t1-submit" disabled={!allAnswered} onClick={onSubmit}
@@ -200,14 +203,14 @@ function DeskT1({ questions, answers, ageBandName, onSelect, onSubmit, onExit, s
             ) : (
               <button type="button" id="ledo-t1-next" disabled={!answered} onClick={() => setAt(i => i + 1)}
                 className="rounded-full bg-ledo-bar px-8 py-3 text-sm font-black text-white disabled:opacity-40 cursor-pointer disabled:cursor-default">
-                下一题
+                {tr('下一题', 'Next')}
               </button>
             )}
           </div>
         </section>
       </div>
       <aside id="ledo-t1-dims" className={`${card} p-5`}>
-        <p className="mb-3 text-sm font-black text-ledo-ink">{dims.length} 个方面</p>
+        <p className="mb-3 text-sm font-black text-ledo-ink">{tr(`${dims.length} 个方面`, `${dims.length} areas`)}</p>
         <ol className="space-y-1">
           {dims.map(d => {
             const current = d.id === q.dimensionId;

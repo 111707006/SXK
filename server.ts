@@ -295,6 +295,11 @@ const T2_RATER_V2 = resolvePaywallSwitch('T2_RATER_V2', process.env.T2_RATER_V2)
 // 畫面要知道 —— 舊快照沒有東西可看 —— 所以由 `GET /api/report-config` 帶到前端。A、B 都適用。同一套 fail-closed 解析。
 const T1_NO_WEEKLY_PLAN = resolvePaywallSwitch('T1_NO_WEEKLY_PLAN', process.env.T1_NO_WEEKLY_PLAN);
 
+// T1 中英雙語（客戶 2026-12-03，規格 docs/specs/t1-bilingual.md，A、B 都適用）：開著時家長端畫語言切換鈕
+// （`GET /api/report-config` 帶 `bilingual`），`POST /api/report` 收 `lang: 'en'` 產英文報告（`src/t1report/en/`）。
+// 關著＝畫面沒有切換鈕、`lang` 一律當中文。同一套 fail-closed 解析。
+const T1_BILINGUAL = resolvePaywallSwitch('T1_BILINGUAL', process.env.T1_BILINGUAL);
+
 // 後台匯總的發育指數用哪一種算法（使用者 2026-10-18：「兩個都做，用開關來調整」）：`peer`（預設）＝同齡估算（#68）、
 // `attainment`＝達成率（客戶 SXK-ASQ3 HTML 的 85／70／55 參考帶，`src/developmentIndex/attainment.ts`）。A、B 都適用；
 // 兩種都只出那五個值，欄位不變。認不得的值起不來。
@@ -3042,7 +3047,7 @@ app.get('/api/db/status', (req, res) => {
  * （`src/utils/reportLayout.ts`），所以公開、不需登入；只帶開關，不帶任何資料。
  */
 app.get('/api/report-config', (_req, res) => {
-  res.json({ noWeeklyPlan: T1_NO_WEEKLY_PLAN });
+  res.json({ noWeeklyPlan: T1_NO_WEEKLY_PLAN, bilingual: T1_BILINGUAL });
 });
 
 /**

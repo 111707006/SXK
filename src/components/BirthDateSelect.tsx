@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useLang } from '../i18n/lang';
 import { PROFILE_AGE_RANGE } from '../utils/profileAgeRange';
 import { ChevronDown } from 'lucide-react';
 import {
@@ -75,10 +76,12 @@ export default function BirthDateSelect({
     onChange(birthDate);
   };
 
+  // 雙語：英文的單位放在佔位那一格（Year／Month／Day），選項只寫數字。
+  const en = useLang() === 'en';
   const parts: { key: keyof BirthDateSelection; label: string; unit: string; options: number[] }[] = [
-    { key: 'year', label: '出生年份', unit: '年', options: yearOptions(dateWindow) },
-    { key: 'month', label: '出生月份', unit: '月', options: monthOptions(dateWindow, selection.year) },
-    { key: 'day', label: '出生日', unit: '日', options: dayOptions(dateWindow, selection.year, selection.month) },
+    { key: 'year', label: en ? 'Birth year' : '出生年份', unit: en ? 'Year' : '年', options: yearOptions(dateWindow) },
+    { key: 'month', label: en ? 'Birth month' : '出生月份', unit: en ? 'Month' : '月', options: monthOptions(dateWindow, selection.year) },
+    { key: 'day', label: en ? 'Birth day' : '出生日', unit: en ? 'Day' : '日', options: dayOptions(dateWindow, selection.year, selection.month) },
   ];
 
   return (
@@ -97,7 +100,7 @@ export default function BirthDateSelect({
             <option value="">{unit}</option>
             {options.map((n) => (
               <option key={n} value={n}>
-                {n} {unit}
+                {en ? n : `${n} ${unit}`}
               </option>
             ))}
           </select>

@@ -179,9 +179,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false }
           <div className="mt-2 space-y-2">
             {/* 專案 B：合作公司的 LOGO（`BrandMark`；2026-11-19 B 開 Ledo 時補上，原本只有非 Ledo 那一版畫）。A 不畫。 */}
             {PRODUCT.brand.logoSource === 'company' && (
-              <div className="mb-3 inline-flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl bg-ledo-accent text-lg font-extrabold text-white">
-                <BrandMark />
-              </div>
+              <BrandMark box="mb-3 inline-flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl bg-ledo-accent text-lg font-extrabold text-white" />
             )}
             <p className="text-xs text-ledo-ink-2">{tr(PRODUCT.brand.headerTitle, PRODUCT.brand.headerTitleEn)}</p>
             <h2 className="text-[22px] font-black leading-snug text-ledo-ink">{tr('欢迎，用手机号登录', 'Welcome! Log in with your phone')}</h2>
@@ -193,9 +191,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false }
         <div className="text-center space-y-2">
           {/* 1022：不畫「森」字方塊（規格「品牌」）。 */}
           {!PRODUCT.features.ui1022 && (
-          <div className="inline-flex w-12 h-12 bg-brand-forest text-white rounded-2xl items-center justify-center font-extrabold shadow-lg shadow-brand-forest/15 text-lg mb-1">
-            <BrandMark />
-          </div>
+          <BrandMark box="inline-flex w-12 h-12 bg-brand-forest text-white rounded-2xl items-center justify-center font-extrabold shadow-lg shadow-brand-forest/15 text-lg mb-1" />
           )}
           <h2 className="text-xl font-black text-brand-forest tracking-tight">
             {tr(PRODUCT.brand.headerTitle, PRODUCT.brand.headerTitleEn)}

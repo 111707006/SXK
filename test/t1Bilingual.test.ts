@@ -204,7 +204,8 @@ describe('英文不用彎引號（思源黑体的 ’ “ ” 是全形寬，「
 
 describe('頁首的系統名有英文（使用者 2026-12-04：EN 時頁首、帳號、登出一起換）', () => {
   it('兩個產品都有 headerTitleEn；B 不帶品牌名', () => {
-    const src = fs.readFileSync(path.resolve(__dirname, '../src/productConfig.ts'), 'utf8');
+    // Windows 簽出是 CRLF：先換成 LF 再比（不然本機一定紅）。
+    const src = fs.readFileSync(path.resolve(__dirname, '../src/productConfig.ts'), 'utf8').replace(/\r\n/g, '\n');
     const values = [...src.matchAll(/\n\s*headerTitleEn: (.+),\n/g)].map(m => m[1]);
     expect(values).toHaveLength(2);
     expect(values[1]).toBe("'Child Development Assessment System'");

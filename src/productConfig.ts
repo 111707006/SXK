@@ -387,7 +387,8 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
       copyright: '© 2026 儿少综合发展评估系统',
       // 各合作公司可在「本機構設定」掛自己的 LOGO；沒設定就用下面那個字標。
       logoSource: 'company',
-      logoMark: '评',
+      // 沒有合作公司 LOGO 時整顆方塊透明、不寫字（使用者 2026-12-04，同成人平台；原本是「评」）。
+      logoMark: '',
       bioClause: null,
       promptName: '本系统',
     },

@@ -1420,9 +1420,7 @@ export default function App() {
           title={homeV2 && !PRODUCT.features.ui1022 ? HOME_COPY.siteTitle : tr(PRODUCT.brand.headerTitle, PRODUCT.brand.headerTitleEn)}
           badge={PRODUCT.mode === 'full' ? <CompanyBadge enabled={companiesOn} identity={userIdentity} /> : (
             // 專案 B：合作公司的 LOGO（2026-11-19 B 開電腦版時補上）
-            <span className="inline-flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg bg-brand-moss text-sm font-extrabold text-white">
-              <BrandMark />
-            </span>
+            <BrandMark box="inline-flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg bg-brand-moss text-sm font-extrabold text-white" />
           )}
           status={(syncing || syncError) ? (
             <div className="text-xs text-brand-charcoal/80 font-medium flex items-center gap-1.5">
@@ -1446,9 +1444,7 @@ export default function App() {
           <div className="flex items-center gap-2.5">
             {/* 1022：頁首不畫「森」字方塊，只留平台名稱（規格「品牌」）。專案 B 那一塊是合作公司的 LOGO，照畫（2026-11-19）。 */}
             {(!PRODUCT.features.ui1022 || PRODUCT.brand.logoSource === 'company') && (
-            <div className="w-10 h-10 bg-brand-moss rounded-xl flex items-center justify-center text-white font-extrabold shadow-md shadow-brand-moss/10 scale-105">
-              <BrandMark />
-            </div>
+            <BrandMark box="w-10 h-10 bg-brand-moss rounded-xl flex items-center justify-center text-white font-extrabold shadow-md shadow-brand-moss/10 scale-105" />
             )}
             <div className="text-left">
               <div className="flex flex-wrap items-center gap-2">

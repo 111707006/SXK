@@ -411,8 +411,8 @@ export default function App() {
    * 不該出現「森心康」。
    */
   useEffect(() => {
-    document.title = PRODUCT.brand.documentTitle;
-  }, []);
+    document.title = lang === 'en' ? PRODUCT.brand.headerTitleEn : PRODUCT.brand.documentTitle;
+  }, [lang]);
 
   /**
    * 新版首頁開了沒（只有 A 問；B 沒有這支端點）。讀不到當成關著 —— 關著就是現在的畫面。
@@ -818,7 +818,7 @@ export default function App() {
   };
 
   const handleLogout = () => {
-    if (confirm(PRODUCT.features.ui1022 ? '确定要退出登录吗？您的资料已保存在云端，下次登录就能看到。' : '确认登出当前账户并返回登录首页吗？您的数据安全保存在云端。')) {
+    if (confirm(PRODUCT.features.ui1022 ? tr('确定要退出登录吗？您的资料已保存在云端，下次登录就能看到。', 'Log out now? Your data is saved in the cloud and will be here next time you log in.') : '确认登出当前账户并返回登录首页吗？您的数据安全保存在云端。')) {
       clearLocalSession();
       setSyncError(null);
       // 自己按的登出不需要那條橫幅 —— 他知道剛剛發生了什麼。
@@ -1417,7 +1417,7 @@ export default function App() {
       {/* 電腦版分屏導覽（版型 C）：導覽、孩子按鈕與個人中心都是頁首那一份，換成電腦版的頂欄；這時不畫手機頁首。 */}
       {desktopLayout && child && (
         <DesktopTopBar
-          title={homeV2 && !PRODUCT.features.ui1022 ? HOME_COPY.siteTitle : PRODUCT.brand.headerTitle}
+          title={homeV2 && !PRODUCT.features.ui1022 ? HOME_COPY.siteTitle : tr(PRODUCT.brand.headerTitle, PRODUCT.brand.headerTitleEn)}
           badge={PRODUCT.mode === 'full' ? <CompanyBadge enabled={companiesOn} identity={userIdentity} /> : (
             // 專案 B：合作公司的 LOGO（2026-11-19 B 開電腦版時補上）
             <span className="inline-flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg bg-brand-moss text-sm font-extrabold text-white">
@@ -1453,7 +1453,7 @@ export default function App() {
             <div className="text-left">
               <div className="flex flex-wrap items-center gap-2">
                 {/* 新版首頁開著時頁首寫客戶示意圖上那一行（規格 §5.1）；關著照舊是系統名。 */}
-                <h1 className={`text-base font-extrabold font-sans text-brand-forest tracking-tight${LEDO_TAB_BAR && child ? ' max-sm:sr-only' : ''}`}>{homeV2 && !PRODUCT.features.ui1022 ? HOME_COPY.siteTitle : PRODUCT.brand.headerTitle}</h1>
+                <h1 className={`text-base font-extrabold font-sans text-brand-forest tracking-tight${LEDO_TAB_BAR && child ? ' max-sm:sr-only' : ''}`}>{homeV2 && !PRODUCT.features.ui1022 ? HOME_COPY.siteTitle : tr(PRODUCT.brand.headerTitle, PRODUCT.brand.headerTitleEn)}</h1>
                 {/* A 的合作公司（#90）：家長歸屬某家醫院時，平台名稱旁畫那家的 LOGO 與名稱。 */}
                 {PRODUCT.mode === 'full' && <CompanyBadge enabled={companiesOn} identity={userIdentity} />}
                 {/*
@@ -1553,14 +1553,14 @@ export default function App() {
           ) : userIdentity ? (
             <div className="flex items-center gap-3">
               <span className="text-xs text-brand-charcoal/80 font-medium">
-                当前账户: <span className="font-bold text-brand-forest">{userIdentity}</span>
+                {tr('当前账户', 'Account')}: <span className="font-bold text-brand-forest">{userIdentity}</span>
               </span>
               <button
                 onClick={handleLogout}
                 className="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-extrabold transition flex items-center gap-1.5 cursor-pointer shadow-sm"
               >
                 <LogOut size={12} className="text-rose-600" />
-                <span>退出登录</span>
+                <span>{tr('退出登录', 'Log out')}</span>
               </button>
             </div>
           ) : null}
@@ -1660,7 +1660,7 @@ export default function App() {
             {PRODUCT.features.ui1022 ? (
               <p className="text-xs text-brand-charcoal/80 max-w-md mx-auto mb-10 leading-relaxed">
                 {/* 系統名照各產品自己的（A 1022＝平台名稱；B＝儿少综合发展评估系统，2026-11-19） */}
-                {tr(`欢迎使用${PRODUCT.brand.headerTitle}。${WORDING_1022.profile.intro}`, 'Welcome. Please start by filling in your child’s basic details.')}
+                {tr(`欢迎使用${PRODUCT.brand.headerTitle}。${WORDING_1022.profile.intro}`, "Welcome. Please start by filling in your child's basic details.")}
               </p>
             ) : (
             <p className="text-xs text-brand-charcoal/80 max-w-md mx-auto mb-10 leading-relaxed">
@@ -2176,7 +2176,7 @@ export default function App() {
       {/* 1022（簡報 10/22 第 3、6 頁、11/03 第 4 頁「缩小 1/2」）：字已是最小的 12px，改縮留白與行距、版權與條款併成一行。 */}
       <footer className={`bg-white border-t border-brand-stone/60 ${PRODUCT.features.ui1022 ? 'py-2.5 mt-8 leading-snug' : 'py-6 mt-16'}${LEDO_TAB_BAR && child ? ' max-lg:pb-28' : ''} text-center text-xs text-brand-charcoal/80 font-medium relative z-10`}>
         <div className={PRODUCT.features.ui1022 ? 'max-w-7xl mx-auto px-4 flex flex-wrap justify-center items-center gap-x-3 gap-y-0.5 [&>div]:contents [&_div]:pt-0' : 'max-w-7xl mx-auto px-4 space-y-2'}>
-          <p>{PRODUCT.brand.copyright}</p>
+          <p>{tr(PRODUCT.brand.copyright, `© 2026 ${PRODUCT.brand.headerTitleEn}`)}</p>
           <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs">
             <button onClick={() => setShowServiceModal(true)} className="whitespace-nowrap hover:text-brand-forest transition-colors cursor-pointer">{tr('服务及免责条款', 'Terms of Service')}</button>
             <span>•</span>

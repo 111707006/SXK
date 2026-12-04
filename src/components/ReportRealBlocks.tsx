@@ -233,7 +233,7 @@ export function ScreeningHistory({ history, current, lang = 'zh' }: {
         </h3>
         <p className="text-xs text-brand-charcoal/80 mt-0.5">
           {tr('每个点是一次筛查里这一方面的「关注分」（0–8，分数越高，越建议进一步了解）；图上只有您自己做过的筛查。',
-            'Each dot is this area’s concern score in one screening (0–8; higher means it is worth a closer look). Only your own screenings are shown.')}
+            "Each dot is this area's concern score in one screening (0–8; higher means it is worth a closer look). Only your own screenings are shown.")}
         </p>
       </div>
 

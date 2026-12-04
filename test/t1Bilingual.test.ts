@@ -1,4 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import fs from 'fs';
+import path from 'path';
 import { T1_AGE_BANDS, getT1AgeBand } from '../src/t1Data';
 import { DIMENSIONS_DATA } from '../src/data';
 import {
@@ -163,9 +165,57 @@ describe('英文驗證器擋得住', () => {
     expect(errorsOf({ ...good(), extra: 'x' }).join('\n')).toMatch(/unknown fields/);
   });
 
+  it('模型寫回來的彎引號換成直的（思源黑体的彎引號是全形寬）', () => {
+    const v = good();
+    v.summary = v.summary.replace(/'/g, '’');
+    v.homeGuidance = v.homeGuidance.map((t: string) => `${t} Try “one more”.`.replace(/'/g, '’'));
+    const r = validateT1ReportEn(v, input);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(JSON.stringify(r.report)).not.toMatch(/[‘’“”]/);
+  });
+
   it('禁字掃描不算題目原文', () => {
     const q = 'Does your child show a delay in walking?';
     expect(findT1ReportViolationsEn(`For “${q}”, the answer was “Not yet”.`, [q])).toEqual([]);
+  });
+});
+
+describe('英文不用彎引號（思源黑体的 ’ “ ” 是全形寬，「Child’ s」會空一格）', () => {
+  it('題目、模板、關聯圖的英文都是直引號', () => {
+    for (const [id, text] of Object.entries(T1_QUESTION_TEXT_EN)) expect(text, id).not.toMatch(/[‘’“”]/);
+    for (const c of baselineCases()) expect(JSON.stringify(templateT1ReportEn(c.input)), c.key).not.toMatch(/[‘’“”]/);
+    expect(JSON.stringify({ ABILITY_LINK_WHY_EN, ABILITY_MAP_COPY_EN })).not.toMatch(/[‘’“”]/);
+  });
+
+  it('畫面上 tr() 的英文那一半是直引號', () => {
+    const files = [
+      'src/App.tsx', 'src/components/AuthScreen.tsx', 'src/components/ChildProfileForm.tsx', 'src/components/T1Screening.tsx',
+      'src/components/T1SupplementStep.tsx', 'src/components/OutOfRangeCard.tsx', 'src/components/AgeBandDriftNotice.tsx',
+      'src/components/PrintButton.tsx', 'src/components/WecomQr.tsx', 'src/components/ReportRealBlocks.tsx',
+      'src/components/AnalysisReport.tsx', 'src/components/ledo/LedoDashboard.tsx', 'src/components/ledo/LedoReportLibrary.tsx',
+    ];
+    for (const f of files) {
+      const src = fs.readFileSync(path.resolve(__dirname, '..', f), 'utf8');
+      // 英文字中間的 ’ 一定是英文（中文不會這樣用）
+      expect(src.match(/[A-Za-z]’[A-Za-z]/g), f).toBeNull();
+    }
+  });
+});
+
+describe('頁首的系統名有英文（使用者 2026-12-04：EN 時頁首、帳號、登出一起換）', () => {
+  it('兩個產品都有 headerTitleEn；B 不帶品牌名', () => {
+    const src = fs.readFileSync(path.resolve(__dirname, '../src/productConfig.ts'), 'utf8');
+    const values = [...src.matchAll(/\n\s*headerTitleEn: (.+),\n/g)].map(m => m[1]);
+    expect(values).toHaveLength(2);
+    expect(values[1]).toBe("'Child Development Assessment System'");
+    expect(values[1]).not.toMatch(/SenXinKang|森心康/);
+  });
+
+  it('頁首的帳號與登出走 tr()', () => {
+    const app = fs.readFileSync(path.resolve(__dirname, '../src/App.tsx'), 'utf8');
+    expect(app).toContain("tr('当前账户', 'Account')");
+    expect(app).toContain("tr('退出登录', 'Log out')");
+    expect(app).toContain('tr(PRODUCT.brand.headerTitle, PRODUCT.brand.headerTitleEn)');
   });
 });
 

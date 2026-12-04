@@ -55,6 +55,11 @@ export interface ProductProfile {
     /** 頁首與登入頁的大標題 */
     headerTitle: string;
     /**
+     * 系統名的英文（`T1_BILINGUAL` 開著、家長切到 EN 時）：頁首、分頁、頁尾版權都用這一個，
+     * 與中文那三處同一個約定 —— 一個名字。B 照舊不帶品牌名。
+     */
+    headerTitleEn: string;
+    /**
      * 歡迎頁裡被強調的品牌詞。`null` 代表不顯示那一段強調
      * ——不是顯示空字串，是整個 `<span>` 不渲染。
      */
@@ -293,6 +298,7 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
       // 系統名三處（documentTitle、headerTitle、copyright）在 1022 開著時一起換成平台名稱。
       documentTitle: UI_1022_A ? WORDING_1022.documentTitle : '森心康 - 儿少综合发展评估系统',
       headerTitle: UI_1022_A ? WORDING_1022.platformName : '森心康儿少综合发展评估系统',
+      headerTitleEn: UI_1022_A ? 'Family Assessment & Training Platform' : 'SenXinKang Child Development Assessment System',
       welcomeName: UI_1022_A ? WORDING_1022.platformName : '森心康',
       reportTitle: '森心康 AI 神经网络分层评估报告生成器',
       systemName: '森心康（SenXinKang）儿童数字测听与康复分层评估系统',
@@ -369,6 +375,7 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
       // 1022 開著也不換成 A 的平台名稱（2026-11-19 使用者：名字改回去）。
       documentTitle: '儿少综合发展评估系统',
       headerTitle: '儿少综合发展评估系统',
+      headerTitleEn: 'Child Development Assessment System',
       welcomeName: null,
       reportTitle: 'AI 神经网络分层评估报告生成器',
       systemName: '本儿童数字测听与康复分层评估系统',

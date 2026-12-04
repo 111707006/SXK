@@ -183,7 +183,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false }
                 <BrandMark />
               </div>
             )}
-            <p className="text-xs text-ledo-ink-2">{PRODUCT.brand.headerTitle}</p>
+            <p className="text-xs text-ledo-ink-2">{tr(PRODUCT.brand.headerTitle, PRODUCT.brand.headerTitleEn)}</p>
             <h2 className="text-[22px] font-black leading-snug text-ledo-ink">{tr('欢迎，用手机号登录', 'Welcome! Log in with your phone')}</h2>
             <p className="text-[13px] leading-relaxed text-ledo-ink-2">{tr('首次验证成功即为您创建账户，无需单独注册，也不需要设置密码。', 'Your account is created the first time you verify. No separate sign-up and no password needed.')}</p>
           </div>
@@ -198,7 +198,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false }
           </div>
           )}
           <h2 className="text-xl font-black text-brand-forest tracking-tight">
-            {PRODUCT.brand.headerTitle}
+            {tr(PRODUCT.brand.headerTitle, PRODUCT.brand.headerTitleEn)}
           </h2>
         </div>
 

@@ -21,7 +21,7 @@ export default function OutOfRangeCard({ childName, onBook, onOpenTraining }: {
         {tr(WORDING_1022.outOfRange.title, 'We suggest seeing a professional')}
       </p>
       <p className="text-sm leading-relaxed text-rose-950">
-        {tr(WORDING_1022.outOfRange.body(childName), `${childName}’s age is outside what the T1 screening questions cover. We suggest having a professional look at your child’s development in person.`)}
+        {tr(WORDING_1022.outOfRange.body(childName), `${childName}'s age is outside what the T1 screening questions cover. We suggest having a professional look at your child's development in person.`)}
       </p>
       <div className="grid grid-cols-1 gap-2">
         {serviceChoices({ book: onBook, openTraining: onOpenTraining }).map(c => (

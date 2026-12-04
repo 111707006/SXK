@@ -64,7 +64,7 @@ export const ABILITY_LINK_WHY_EN: Record<string, string> = {
   'cognitive--learning_ability': 'Reasoning and memory are the groundwork for learning',
   'cognitive--self_care': 'Remembering steps and understanding rules make everyday tasks doable',
   'social_emotional--emotion_behavior': 'When feelings settle, getting along with others comes more easily',
-  'emotion_behavior--attention': 'Holding back an impulse and calming a feeling use the same kind of “brakes”',
+  'emotion_behavior--attention': 'Holding back an impulse and calming a feeling use the same kind of "brakes"',
   'attention--learning_ability': 'Focus and doing things in order shape how well a child learns',
   'sensory_processing--attention': 'Being very sensitive, or barely noticing, sounds and touch can make it hard to sit still and stay focused',
   'sensory_processing--emotion_behavior': 'When something feels uncomfortable, children often show it by getting upset or pulling away',
@@ -131,5 +131,5 @@ export const ABILITY_MAP_COPY_EN = {
   title: 'How the nine abilities connect',
   subtitle: 'Abilities help each other grow. Colours show this result; a line is thicker when both ends could use support. Tap an ability or a line to read more.',
   hint: 'Tap an ability or a line above to see how they affect each other.',
-  linksOf: (name: string) => `Abilities connected to “${name}”:`,
+  linksOf: (name: string) => `Abilities connected to "${name}":`,
 } as const;

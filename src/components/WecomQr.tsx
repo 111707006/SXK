@@ -24,7 +24,7 @@ export function WecomQrBlock({ tone = 'light' }: { tone?: 'light' | 'dark' }) {
         <div className="w-44 h-44 rounded-2xl bg-white border border-brand-stone/60" aria-hidden="true" />
       )}
       <p className={`text-sm font-bold ${tone === 'dark' ? 'text-white' : 'text-brand-forest'}`}>{tr(WORDING_1022.expertQr.scan, 'Scan to add us on WeCom')}</p>
-      <p className={`text-xs leading-relaxed ${tone === 'dark' ? 'text-white/80' : 'text-brand-charcoal/80'}`}>{tr(WORDING_1022.expertQr.hint, 'In WeChat, long-press the QR code to scan it. After adding us, tell us what you’d like to ask and we’ll arrange it.')}</p>
+      <p className={`text-xs leading-relaxed ${tone === 'dark' ? 'text-white/80' : 'text-brand-charcoal/80'}`}>{tr(WORDING_1022.expertQr.hint, "In WeChat, long-press the QR code to scan it. After adding us, tell us what you'd like to ask and we'll arrange it.")}</p>
     </div>
   );
 }

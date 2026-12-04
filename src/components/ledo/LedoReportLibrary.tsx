@@ -78,7 +78,7 @@ export default function LedoReportLibrary({ childName, t1Count, history, onOpenL
     // 電腦版：左邊「这次的报告」大卡，右邊歷次報告清單。
     return (
       <div id="ledo-report-library" className="mx-auto w-full max-w-6xl space-y-5 text-left animate-fade-in">
-        <div className="px-1"><Greeting small={tr(`${childName}的报告`, `${childName}’s reports`)} title={tr('评估报告', 'Reports')} /></div>
+        <div className="px-1"><Greeting small={tr(`${childName}的报告`, `${childName}'s reports`)} title={tr('评估报告', 'Reports')} /></div>
         <div className="grid grid-cols-12 items-start gap-5">
           {liveCard && <div className="col-span-7 min-w-0">{liveCard}</div>}
           <section className={`${liveCard ? 'col-span-5' : 'col-span-12'} min-w-0 space-y-3 rounded-[32px] bg-white p-6 shadow-[0_14px_34px_-26px_rgba(36,51,44,0.5)]`}>
@@ -91,7 +91,7 @@ export default function LedoReportLibrary({ childName, t1Count, history, onOpenL
 
   return (
     <div id="ledo-report-library" className="mx-auto w-full max-w-xl space-y-4 rounded-[32px] bg-white p-4 text-left shadow-[0_22px_50px_-28px_rgba(36,51,44,0.45)] sm:p-6 animate-fade-in">
-      <Greeting small={tr(`${childName}的报告`, `${childName}’s reports`)} title={tr('评估报告', 'Reports')} />
+      <Greeting small={tr(`${childName}的报告`, `${childName}'s reports`)} title={tr('评估报告', 'Reports')} />
 
       {liveCard}
 

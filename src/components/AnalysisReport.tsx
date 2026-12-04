@@ -476,7 +476,7 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
       });
 
       if (!response.ok) {
-        throw new Error(tr('网络应答异常，请重试', 'The network didn’t respond properly. Please try again.'));
+        throw new Error(tr('网络应答异常，请重试', "The network didn't respond properly. Please try again."));
       }
 
       const ct = response.headers.get('content-type');

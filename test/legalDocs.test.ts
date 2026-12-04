@@ -145,6 +145,9 @@ describe('成人 ADHD 站的內建條款（客戶 12/02 簡報第 9 頁）', () 
       const md = adhdLegalMarkdown(key, brand);
       expect(readLegalMarkdown(md).ok).toBe(true);
       expect(md).not.toMatch(/儿童|儿少|综合发展|监护人|商城|AI评估|9维3层|发育/);
+      // adhd.／psy. 兩個子網域共用：不能只寫成人 ADHD。
+      expect(md).not.toContain('本成人 ADHD 筛查系统');
+      expect(md).toContain('本成人筛查平台');
     }
   });
 });

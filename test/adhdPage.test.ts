@@ -60,6 +60,11 @@ describe('客戶 12/02 簡報的改字（20261202 版）', () => {
     expect(original).not.toContain("'<p>' + html(cp.text) + ' 分数越高");
   });
 
+  it('功能評量：「分数越高……」移到標題下那一行（取代「已完成 N 项」），摺起來的說明不再重複', () => {
+    expect(original).toContain("(cp.complete ? '' : compact + '；') + '分数越高，代表表现越好／满意度越高；单次结果不代表改善。</p>'");
+    expect(original.split('分数越高，代表表现越好').length - 1).toBe(1);
+  });
+
   it('沒答齐／年齡待確認時，那張卡仍留「继续填写／核对年龄」的按鈕', () => {
     expect(original).toContain("(result.status === 'incomplete' || result.status === 'adult-unknown' ? '<section class=\"sr-followup\"");
   });

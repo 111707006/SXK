@@ -14,6 +14,8 @@ interface AuthScreenProps {
   dbConfigured: boolean | null;
   /** 電腦版（≥1024px、`VITE_DESKTOP_LAYOUT`，App 給）：左邊插畫、右邊表單；手機一字不改 */
   wide?: boolean;
+  /** 標題換掉產品名（成人篩查的子網域，`src/adhd/AdhdShell.tsx`）；不給＝`PRODUCT.brand.headerTitle`。 */
+  title?: string;
 }
 
 /**
@@ -27,7 +29,7 @@ interface AuthScreenProps {
 /** 與後端 `PHONE_PATTERN` 相同。 */
 const PHONE_PATTERN = /^1[3-9]\d{9}$/;
 
-export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false }: AuthScreenProps) {
+export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, title = PRODUCT.brand.headerTitle }: AuthScreenProps) {
   const [phone, setPhone] = useState<string>('');
   const [smsCode, setSmsCode] = useState<string>('');
   const [codeSent, setCodeSent] = useState<boolean>(false);
@@ -167,11 +169,9 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false }
           <div className="mt-2 space-y-2">
             {/* 專案 B：合作公司的 LOGO（`BrandMark`；2026-11-19 B 開 Ledo 時補上，原本只有非 Ledo 那一版畫）。A 不畫。 */}
             {PRODUCT.brand.logoSource === 'company' && (
-              <div className="mb-3 inline-flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl bg-ledo-accent text-lg font-extrabold text-white">
-                <BrandMark />
-              </div>
+              <BrandMark box="mb-3 inline-flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl bg-ledo-accent text-lg font-extrabold text-white" />
             )}
-            <p className="text-xs text-ledo-ink-2">{PRODUCT.brand.headerTitle}</p>
+            <p className="text-xs text-ledo-ink-2">{title}</p>
             <h2 className="text-[22px] font-black leading-snug text-ledo-ink">欢迎，用手机号登录</h2>
             <p className="text-[13px] leading-relaxed text-ledo-ink-2">首次验证成功即为您创建账户，无需单独注册，也不需要设置密码。</p>
           </div>
@@ -181,12 +181,10 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false }
         <div className="text-center space-y-2">
           {/* 1022：不畫「森」字方塊（規格「品牌」）。 */}
           {!PRODUCT.features.ui1022 && (
-          <div className="inline-flex w-12 h-12 bg-brand-forest text-white rounded-2xl items-center justify-center font-extrabold shadow-lg shadow-brand-forest/15 text-lg mb-1">
-            <BrandMark />
-          </div>
+          <BrandMark box="inline-flex w-12 h-12 bg-brand-forest text-white rounded-2xl items-center justify-center font-extrabold shadow-lg shadow-brand-forest/15 text-lg mb-1" />
           )}
           <h2 className="text-xl font-black text-brand-forest tracking-tight">
-            {PRODUCT.brand.headerTitle}
+            {title}
           </h2>
         </div>
 

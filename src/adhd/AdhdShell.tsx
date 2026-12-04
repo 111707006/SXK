@@ -1,6 +1,7 @@
 /**
- * 成人 ADHD（`VITE_APP_MODE=adhd`）的受評者端外殼：登入（沿用 B 的 `AuthScreen`，`?c=` 照舊）、歷次結果、
- * 開始新的評估。作答與報告不在這裡 —— 是客戶的 HTML（`/assess/`，`src/adhd/bridge.js`）。
+ * 成人篩查平台（`VITE_APP_MODE=adhd`）的受評者端外殼：登入（沿用 B 的 `AuthScreen`，`?c=` 照舊）、歷次結果、
+ * 開始新的評估。作答與報告不在這裡 —— 是客戶的 HTML，一個模組一份（`ADULT_PAGES`：成人 ADHD 在 `/assess/`、
+ * 成人心理在 `/psych/`，2026-12-02）。
  * 設計：`docs/specs/adhd-product-design.md` 第 2.2 節。
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -8,8 +9,7 @@ import { ClipboardList, FileText, LogOut, Plus } from 'lucide-react';
 import AuthScreen from '../components/AuthScreen';
 import { BrandMark } from '../components/BrandMark';
 import { BeianFooter } from '../components/BeianFooter';
-import { PRODUCT } from '../productConfig';
-import { ASSESS_PATH } from './page';
+import { ADULT_MODULES, ADULT_PAGES, ASSESS_PATH, moduleForHost, type AdultModule } from './page';
 
 /** 這幾個鍵 `bridge.js` 也用（`test/adhdShell.structure.test.ts` 比對兩邊一致）。 */
 export const USER_TOKEN_KEY = 'senxinkang_token';
@@ -20,17 +20,23 @@ export const CASE_KEY = 'sxk_adhd_case';
 
 interface ListItem {
   id: number;
+  module: string;
   subjectName: string;
   conclusionTitle: string;
   createdAt: string;
   updatedAt: string;
 }
 
-/** 登入後要回去的地方：只收 `/assess/` 底下（不做開放轉址）。 */
+/** 登入後要回去的地方：只收各模組頁面底下（不做開放轉址）。 */
 export function safeNext(search: string): string | null {
   const next = new URLSearchParams(search).get('next');
-  if (!next || !next.startsWith(ASSESS_PATH) || next.includes('//') || next.includes('\\')) return null;
-  return next;
+  if (!next || next.includes('//') || next.includes('\\')) return null;
+  return Object.values(ADULT_PAGES).some(p => next.startsWith(p.path)) ? next : null;
+}
+
+/** 一筆結果開哪一頁看（舊資料沒有模組＝ADHD）。 */
+function pageOf(module: string) {
+  return ADULT_PAGES[(Object.hasOwn(ADULT_PAGES, module) ? module : 'adhd') as AdultModule];
 }
 
 function read(k: string): string | null {
@@ -64,15 +70,25 @@ const when = (iso: string) => {
     : d.toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 };
 
+/** 總入口的名字（`arscreen.cn`、本機）。 */
+export const PLATFORM_TITLE = '成人筛查平台';
+
 export default function AdhdShell() {
+  // 子網域只顯示一個模組（`moduleForHost`）；總入口全部都列。
+  const hostModule = moduleForHost(window.location.hostname);
+  const shown: readonly AdultModule[] = hostModule ? [hostModule] : ADULT_MODULES;
+  // 子網域叫那一項筛查的名字；總入口叫平台（2026-12-02）。
+  const title = hostModule ? ADULT_PAGES[hostModule].label : PLATFORM_TITLE;
   const [token, setToken] = useState<string | null>(() => read(USER_TOKEN_KEY));
   const [identity, setIdentity] = useState<string | null>(() => read(IDENTITY_KEY));
-  const [items, setItems] = useState<ListItem[] | null>(null);
+  const [allItems, setItems] = useState<ListItem[] | null>(null);
+  // 子網域只列那一個模組的結果（同一個帳號在總入口看得到全部）。
+  const items = allItems && allItems.filter(it => (shown as readonly string[]).includes(pageOf(it.module).module));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    document.title = PRODUCT.brand.documentTitle;
-  }, []);
+    document.title = title;
+  }, [title]);
 
   const logout = useCallback(() => {
     clearSession();
@@ -105,6 +121,7 @@ export default function AdhdShell() {
     return (
       <div className="min-h-screen bg-brand-cream/40 flex flex-col items-center justify-center gap-4 p-4">
         <AuthScreen
+          title={title}
           dbConfigured={null}
           onAuthSuccess={(phone, newToken) => {
             if (!newToken) return;
@@ -132,10 +149,8 @@ export default function AdhdShell() {
     <div className="min-h-screen bg-brand-cream/40 text-brand-charcoal">
       <header className="bg-white border-b border-brand-stone/60">
         <div className="max-w-3xl mx-auto px-4 py-3 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-brand-forest text-white flex items-center justify-center font-extrabold overflow-hidden">
-            <BrandMark />
-          </div>
-          <h1 className="text-base font-black text-brand-forest flex-1">{PRODUCT.brand.headerTitle}</h1>
+          <BrandMark box="w-10 h-10 rounded-2xl bg-brand-forest text-white flex items-center justify-center font-extrabold overflow-hidden" />
+          <h1 className="text-base font-black text-brand-forest flex-1">{title}</h1>
           {identity && <span className="text-xs text-brand-charcoal/70 hidden sm:inline">{identity}</span>}
           <button
             type="button"
@@ -149,8 +164,9 @@ export default function AdhdShell() {
       </header>
 
       <main className="max-w-3xl mx-auto px-4 py-6 space-y-5">
+        {shown.includes('adhd') && (
         <section className="bg-white rounded-3xl border border-brand-stone/60 p-5 space-y-3">
-          <h2 className="text-sm font-black text-brand-forest">开始评估</h2>
+          <h2 className="text-sm font-black text-brand-forest">{ADULT_PAGES.adhd.label}</h2>
           <p className="text-xs leading-relaxed text-brand-charcoal/80">
             依序填写基本信息与四页量表，完成后查看筛查结果。结果会保存在您的账户里，之后可以在这里再次查看。
           </p>
@@ -171,6 +187,25 @@ export default function AdhdShell() {
             </a>
           </div>
         </section>
+        )}
+
+        {shown.includes('psych') && (
+        <section className="bg-white rounded-3xl border border-brand-stone/60 p-5 space-y-3">
+          <h2 className="text-sm font-black text-brand-forest">{ADULT_PAGES.psych.label}</h2>
+          <p className="text-xs leading-relaxed text-brand-charcoal/80">
+            了解最近 14 天的情绪与行为状况，共 35 题，约 5–10 分钟。完成后查看结果，结果会保存在您的账户里。
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={ADULT_PAGES.psych.path}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-brand-forest text-white text-xs font-extrabold hover:bg-brand-forest-dark"
+            >
+              <Plus size={14} />
+              开始新的评估
+            </a>
+          </div>
+        </section>
+        )}
 
         <section className="bg-white rounded-3xl border border-brand-stone/60 p-5 space-y-3">
           <h2 className="text-sm font-black text-brand-forest">我的结果</h2>
@@ -184,11 +219,11 @@ export default function AdhdShell() {
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-bold text-brand-charcoal truncate">{it.conclusionTitle}</p>
                     <p className="text-xs text-brand-charcoal/60">
-                      {it.subjectName} · {when(it.updatedAt || it.createdAt)}
+                      {pageOf(it.module).label} · {it.subjectName} · {when(it.updatedAt || it.createdAt)}
                     </p>
                   </div>
                   <a
-                    href={`${ASSESS_PATH}?view=${it.id}`}
+                    href={`${pageOf(it.module).path}?view=${it.id}`}
                     className="inline-flex items-center gap-1 text-xs font-extrabold text-brand-forest hover:underline"
                   >
                     <FileText size={13} />
@@ -202,7 +237,7 @@ export default function AdhdShell() {
       </main>
 
       <footer className="max-w-3xl mx-auto px-4 pb-8 text-center text-[11px] text-brand-charcoal/50">
-        {PRODUCT.brand.copyright}
+        © 2026 {title}
         <BeianFooter />
       </footer>
     </div>

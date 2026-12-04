@@ -101,16 +101,31 @@ function useCompanyLogo(): string | null {
   return url;
 }
 
-export function BrandMark() {
+/**
+ * 外框的 class 拿掉底色與陰影：字標是空字串（成人平台）而且這一輪沒有 LOGO 時，
+ * 整顆方塊透明（使用者 2026-12-03：「预设是透明无字」），只留位置、版面不跳。
+ */
+export function transparentBox(className: string): string {
+  return className
+    .split(/\s+/)
+    .filter(c => c && !/^(bg|shadow)-/.test(c))
+    .join(' ');
+}
+
+/**
+ * `box` 給了就連外框一起畫（class 照呼叫端給的），沒給只畫裡面（舊用法）。
+ * 外框在這裡畫，才知道「沒有 LOGO、或圖載不進來退回空白字標」那一刻要把底色拿掉。
+ */
+export function BrandMark({ box }: { box?: string } = {}) {
   const logoUrl = useCompanyLogo();
   // 圖載不進來時翻成 true，這一輪退回字標。**用狀態而不是隱藏那張 img**：
   // 隱藏起來的話方塊裡什麼都沒有，而字標是我們本來就有的退路。
   const [broken, setBroken] = useState(false);
+  const showLogo = Boolean(logoUrl) && !broken;
 
-  if (logoUrl && !broken) {
-    return (
+  const inner = showLogo ? (
       <img
-        src={logoUrl}
+        src={logoUrl ?? undefined}
         alt=""
         /*
           `object-contain`：格子是正方形的，非正方形的圖要完整顯示而不被裁掉。
@@ -130,8 +145,11 @@ export function BrandMark() {
         className="h-full w-full rounded-[inherit] bg-white object-contain p-1"
         onError={() => setBroken(true)}
       />
-    );
-  }
+  ) : (
+    <span>{PRODUCT.brand.logoMark}</span>
+  );
 
-  return <span>{PRODUCT.brand.logoMark}</span>;
+  if (box === undefined) return inner;
+  const blank = !showLogo && PRODUCT.brand.logoMark === '';
+  return <div className={blank ? transparentBox(box) : box}>{inner}</div>;
 }

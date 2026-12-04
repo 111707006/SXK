@@ -1,5 +1,6 @@
 /**
- * 成人 ADHD（`APP_MODE=adhd`）的作答與報告頁：客戶的單頁 HTML 原樣，只在 `</body>` 前插一行 script。
+ * 成人 ADHD（`APP_MODE=adhd`）的作答與報告頁：客戶的單頁 HTML，換成我們的主色（`recolor.ts`，客戶 2026-12-02），
+ * 再在 `</body>` 前插一行 script。
  *
  * 設計：`docs/specs/adhd-product-design.md` 第 3 節（2026-11-23）。客戶原檔放在 `ADHD/`，一個位元組都不改；
  * 我們加的東西全部在 `src/adhd/bridge.js`（登入、存檔、只讀檢視），這裡只負責把那一行插進去。
@@ -9,6 +10,8 @@
  *
  * 純函式，不碰檔案系統：建置（`vite.config.ts`）與伺服器（`server.ts`，開發模式）各自讀檔再叫它。
  */
+
+import { recolorPage } from './recolor';
 
 /**
  * 客戶頁面的版本。每一筆存檔都記這個值。
@@ -41,26 +44,139 @@ export const PAGE_PROBES: readonly { name: string; text: string }[] = [
   { name: 'resetCase（開新個案）', text: 'resetCase=function(){' },
   { name: '個案 JSON 的 system 標記', text: "system:'SXK-ADHD-SCREEN'" },
   { name: '報告頁區塊', text: 'id="st_s2"' },
+  // bridge 換掉的兩句「只存在你的设备」（2026-12-02）：客戶換版改了這兩句，要重看新的字還對不對。
+  { name: '報告「个案档只存在你的设备」', text: '个案档只存在你的设备；带去后续评估系统时导入即可。' },
+  { name: '自動保存「仅保存在当前浏览器与设备」', text: '仅保存在当前浏览器与设备，请勿在共用设备上留存个人资料。' },
 ];
 
+/**
+ * 成人篩查平台的模組（使用者 2026-12-02：成人 ADHD 擴充成成人篩查平台，成人心理是第二個模組）。
+ * 每個模組是一份客戶頁面＋自己的 bridge，掛在自己的路徑；存檔進同一張 `adhd_assessments`，以 `module` 欄分。
+ */
+export const ADULT_MODULES = ['adhd', 'psych'] as const;
+export type AdultModule = (typeof ADULT_MODULES)[number];
+
+export interface AdultPage {
+  module: AdultModule;
+  /** 給人看的名字（外殼、後台）。 */
+  label: string;
+  /** 客戶原檔，相對於 repo 根目錄。 */
+  file: string;
+  /** 客戶頁面的版本，每一筆存檔都記這個值。 */
+  version: string;
+  bridgeFile: string;
+  path: string;
+  bridgePath: string;
+  /** 建置時寫到 `dist/<distDir>/`。 */
+  distDir: string;
+  probes: readonly { name: string; text: string }[];
+}
+
+export const ADULT_PAGES: Record<AdultModule, AdultPage> = {
+  adhd: {
+    module: 'adhd',
+    label: '成人 ADHD 筛查',
+    file: ADHD_PAGE_FILE,
+    version: ADHD_PAGE_VERSION,
+    bridgeFile: ADHD_BRIDGE_FILE,
+    path: ASSESS_PATH,
+    bridgePath: BRIDGE_PATH,
+    distDir: 'assess',
+    probes: PAGE_PROBES,
+  },
+  // 情緒行為綜合篩查量表（成人版），客戶 2026-12-02 給的第 4 版。
+  psych: {
+    module: 'psych',
+    label: '情绪行为综合筛查',
+    file: 'PSY/情绪行为综合筛查量表_成人版_4.html',
+    version: 'SXK-PSY-12-v2-4',
+    bridgeFile: 'src/adhd/psychBridge.js',
+    path: '/psych/',
+    bridgePath: '/psych/bridge.js',
+    distDir: 'psych',
+    probes: [
+      { name: 'c（目前的個案）', text: 'let c,birthParts' },
+      { name: 'finish（交卷、切到報告）', text: 'function finish(){' },
+      { name: 'load（載入個案 JSON）', text: 'function load(text){' },
+      { name: 'resetState（開新個案）', text: 'function resetState(){' },
+      { name: 'renderAll', text: 'function renderAll(' },
+      { name: '個案 JSON 的 schema 標記', text: "schema:'SXK-PSY-12'" },
+      { name: '成人版題本', text: '"kind":"adult"' },
+      { name: '報告區塊', text: 'id="s-report"' },
+      // bridge 換掉的兩句「不会自动保存或上传」（2026-12-02，§9.1）：客戶換版改了這兩句，要重看新的字還對不對。
+      { name: 'consentHtml（知情同意書）', text: 'function consentHtml(){' },
+      { name: '頁尾「资料不会自动保存或上传」', text: '资料不会自动保存或上传；档案含个人与健康相关资料，请妥善保管。' },
+      { name: '同意書「本页面不会自动保存或上传资料」', text: '本页面不会自动保存或上传资料。只有按下「保存档案」时才会在本机生成文件，' },
+    ],
+  },
+};
+
+/**
+ * 子網域 → 這個入口只顯示哪一個模組（使用者 2026-12-02：「子網域你決定」）。看網址的第一段：
+ * - `adhd.` 開頭 → 成人 ADHD（`adhd.sxkscreen.com`、之後的 `adhd.arscreen.cn`）
+ * - `psy.` 開頭 → 成人心理（`psy.sxkscreen.com`、之後的 `psy.arscreen.cn`）
+ * - 其他（`arscreen.cn`、本機）→ `null`：成人篩查平台總入口，全部模組都列。
+ * 只決定外殼先給哪一張卡；帳號、資料、後台在每個網址都一樣。
+ */
+export const MODULE_SUBDOMAINS: Record<string, AdultModule> = { adhd: 'adhd', psy: 'psych' };
+
+export interface AdultEntryLink {
+  /** 給人看的名字（後台「进站连结」那一格）。 */
+  label: string;
+  url: string;
+  /** 下載二維碼的檔名用（只有英數與連字號）。 */
+  code: string;
+}
+
+/**
+ * 合作公司的進站連結，每個模組一條（使用者 2026-12-03：「没有得选 ADHD 还是情绪，产生的链接都是 ADHD 的」）。
+ * 後台開在哪個網址都一樣：`adhd.sxkscreen.com`／`psy.sxkscreen.com` 都換成兩條子網域連結；
+ * `arscreen.cn` 這種沒有子網域的在前面加。本機與 IP 沒有子網域可換，回總入口一條。
+ */
+export function adultEntryLinks(origin: string, slug: string): AdultEntryLink[] {
+  const u = new URL(origin);
+  const host = u.hostname.toLowerCase();
+  const port = u.port ? `:${u.port}` : '';
+  if (!host.includes('.') || /^[\d.]+$/.test(host) || host.includes(':') || host.endsWith('.localhost')) {
+    return [{ label: '成人筛查平台', url: `${u.protocol}//${u.host}/?c=${slug}`, code: slug }];
+  }
+  const [first, ...rest] = host.split('.');
+  const base = Object.hasOwn(MODULE_SUBDOMAINS, first) ? rest.join('.') : host;
+  return Object.entries(MODULE_SUBDOMAINS).map(([sub, module]) => ({
+    label: ADULT_PAGES[module].label,
+    url: `${u.protocol}//${sub}.${base}${port}/?c=${slug}`,
+    code: `${slug}-${sub}`,
+  }));
+}
+
+export function moduleForHost(hostname: string): AdultModule | null {
+  const first = hostname.toLowerCase().split('.')[0];
+  return Object.hasOwn(MODULE_SUBDOMAINS, first) ? MODULE_SUBDOMAINS[first] : null;
+}
+
 /** 插進去的那一段（前後各一個換行，原檔其他位元組不動）。 */
-export function bridgeTag(bridgeVersion: string): string {
+export function bridgeTag(bridgeVersion: string, bridgePath: string = BRIDGE_PATH): string {
   if (!/^[0-9a-f]{8,64}$/.test(bridgeVersion)) throw new Error(`bridge 版本格式不對：${bridgeVersion}`);
   return (
-    `<!-- SXK 2026-11-23：登入與存檔（src/adhd/bridge.js）；客戶原檔其餘不改 -->\n` +
-    `<script src="${BRIDGE_PATH}?v=${bridgeVersion}"></script>\n`
+    `<!-- SXK：登入與存檔（bridge）；客戶原檔除了換色其餘不改 -->\n` +
+    `<script src="${bridgePath}?v=${bridgeVersion}"></script>\n`
   );
 }
 
-/** 原檔 → 站上那一份。探針少一個、`</body>` 不是恰好一個都丟錯。 */
-export function patchAdhdPage(html: string, bridgeVersion: string): string {
-  const missing = PAGE_PROBES.filter(p => !html.includes(p.text)).map(p => p.name);
+/** 原檔 → 站上那一份（換色＋bridge 那一行）。探針少一個、`</body>` 不是恰好一個都丟錯。 */
+export function patchPage(page: AdultPage, original: string, bridgeVersion: string): string {
+  const missing = page.probes.filter(p => !original.includes(p.text)).map(p => p.name);
   if (missing.length) {
-    throw new Error(`客戶 ADHD 頁面少了 bridge 依賴的東西：${missing.join('、')}。客戶換版了？先看 src/adhd/bridge.js。`);
+    throw new Error(`客戶${page.label}頁面少了 bridge 依賴的東西：${missing.join('、')}。客戶換版了？先看 ${page.bridgeFile}。`);
   }
+  const html = recolorPage(original);
   const at = html.indexOf('</body>');
   if (at < 0 || html.indexOf('</body>', at + 1) >= 0) {
-    throw new Error('客戶 ADHD 頁面的 </body> 不是恰好一個，不知道插在哪裡。');
+    throw new Error(`客戶${page.label}頁面的 </body> 不是恰好一個，不知道插在哪裡。`);
   }
-  return html.slice(0, at) + bridgeTag(bridgeVersion) + html.slice(at);
+  return html.slice(0, at) + bridgeTag(bridgeVersion, page.bridgePath) + html.slice(at);
+}
+
+export function patchAdhdPage(original: string, bridgeVersion: string): string {
+  return patchPage(ADULT_PAGES.adhd, original, bridgeVersion);
 }

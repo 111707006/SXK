@@ -357,7 +357,7 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
     return result.condition;
   }
 
-  if (hooks.adhd) registerAdhdAdminRoutes(router, withScope);
+  if (hooks.adhd) registerAdhdAdminRoutes(router, withScope, requireGlobal);
 
   // ── 家長列表 ──
   router.get('/parents', async (req: AuthedRequest, res) => {

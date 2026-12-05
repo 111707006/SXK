@@ -90,6 +90,17 @@ describe('兩個產品共用的條款內文', () => {
     expect(code).toContain('PRODUCT.brand.operatorClause');
     expect(code).toContain('PRODUCT.brand.ipHolder');
   });
+
+  // 英文譯本（2026-12-05）同一條規矩：品牌名走 PRODUCT.brand.en，不寫死。
+  const enCode = stripComments(read('src/legal/EnglishTerms.tsx'));
+  it.each(BRAND_WORDS)('英文條款沒有寫死「%s」', word => {
+    expect(enCode).not.toContain(word);
+  });
+  it('英文條款的運營方與解釋權歸屬也走 PRODUCT.brand.en', () => {
+    expect(enCode).toContain('brand.operatorClause');
+    expect(enCode).toContain('brand.ipHolder');
+    expect(enCode).toContain('PRODUCT.brand.en');
+  });
 });
 
 /**

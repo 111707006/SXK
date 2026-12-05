@@ -30,9 +30,13 @@ import { PRODUCT } from '../productConfig';
 import LegalMarkdownView from '../legal/LegalMarkdownView';
 import { useLegalDocs } from '../legal/legalClient';
 import { latestLegalDate, type LegalDocKey } from '../legal/shape';
+import { PrivacyTermsEn, ServiceTermsEn } from '../legal/EnglishTerms';
+import { useLang, trFor } from '../i18n/lang';
 
 /** 兩份條款共同的最後修訂日。改條款內容時記得一起改。 */
 export const LEGAL_LAST_UPDATED = '2026年9月4日';
+/** 同一天的英文寫法（英文畫面的落款）。 */
+export const LEGAL_LAST_UPDATED_EN = 'September 4, 2026';
 
 /** 段落標題。兩個呼叫端的層級不同（頁尾彈窗是 h3，登入頁彈窗在 h3 底下），統一用這個。 */
 function Heading({ children }: { children: React.ReactNode }) {
@@ -56,18 +60,41 @@ function Bullets({ items }: { items: React.ReactNode[] }) {
  * 標題列，登入頁彈窗把兩份併在一個捲動區裡），外框留給呼叫端。
  */
 export function ServiceTerms() {
-  return <EditableOr docKey="service" builtin={<BuiltinServiceTerms />} />;
+  return <EditableOr docKey="service" builtin={<BuiltinServiceTerms />} builtinEn={<ServiceTermsEn />} />;
 }
 
 /**
  * 後台編輯過的那一份（11/03 第 14 頁，`LEGAL_DOCS`，只在專案 A）有就畫它，沒存過畫內建的。
  * 讀到之前畫一行「载入中」—— 不先閃一份內建條款再換掉（家長可能正在讀）。B 不問，直接畫內建的。
+ *
+ * 英文畫面（2026-12-05）：沒存過就畫內建條款的英文譯本，上面一行說以中文為準；後台存過的那一份只有中文
+ * （沒有人翻），照畫中文、上面一行說只有中文。
  */
-function EditableOr({ docKey, builtin }: { docKey: LegalDocKey; builtin: React.ReactNode }) {
+function EditableOr({ docKey, builtin, builtinEn }: { docKey: LegalDocKey; builtin: React.ReactNode; builtinEn: React.ReactNode }) {
   const docs = useLegalDocs();
-  if (!docs) return <p className="text-xs text-brand-charcoal/80">条款载入中…</p>;
+  const lang = useLang();
+  if (!docs) return <p className="text-xs text-brand-charcoal/80">{trFor(lang)('条款载入中…', 'Loading…')}</p>;
   const doc = docs[docKey];
+  if (lang === 'en') {
+    return (
+      <>
+        <LegalLangNote translated={!doc} />
+        {doc ? <LegalMarkdownView markdown={doc.markdown} /> : builtinEn}
+      </>
+    );
+  }
   return doc ? <LegalMarkdownView markdown={doc.markdown} /> : <>{builtin}</>;
+}
+
+/** 英文畫面在條款上方那一行：譯本以中文為準／這一份只有中文。 */
+function LegalLangNote({ translated }: { translated: boolean }) {
+  return (
+    <p lang="en" className="mb-3 rounded-xl bg-brand-sage/20 px-3 py-2 font-bold text-brand-forest">
+      {translated
+        ? 'This English translation is provided for reference. If it differs from the Chinese version, the Chinese version prevails.'
+        : 'This document is available in Chinese only. The Chinese text below is the binding version.'}
+    </p>
+  );
 }
 
 function BuiltinServiceTerms() {
@@ -168,7 +195,7 @@ function BuiltinServiceTerms() {
 
 /** 隱私保護條款。同上，只有內文，外框留給呼叫端。 */
 export function PrivacyTerms() {
-  return <EditableOr docKey="privacy" builtin={<BuiltinPrivacyTerms />} />;
+  return <EditableOr docKey="privacy" builtin={<BuiltinPrivacyTerms />} builtinEn={<PrivacyTermsEn />} />;
 }
 
 /** 內建的兩份（後台沒存過時家長看到的；`test/legalDocs.test.ts` 對 `src/legal/defaultMarkdown.ts` 逐句比對）。 */
@@ -310,13 +337,31 @@ function BuiltinPrivacyTerms() {
  */
 export function LegalFooterLine({ docs: keys = ['service', 'privacy'] }: { docs?: LegalDocKey[] } = {}) {
   const docs = useLegalDocs();
+  const lang = useLang();
   const edited = docs ? latestLegalDate(keys.map(k => docs[k])) : null;
+  if (lang === 'en') {
+    // 英文：後台存過的日期是中文寫法（YYYY年M月D日），換成英文的月日年。
+    const date = edited ? englishDate(edited) : LEGAL_LAST_UPDATED_EN;
+    return (
+      <div lang="en" className="pt-3 mt-4 border-t border-brand-stone/30 text-xs text-brand-charcoal/80 text-center">
+        Last updated: {date}{PRODUCT.features.ui1022 ? null : <> · {PRODUCT.brand.en.legalEntity}</>}
+      </div>
+    );
+  }
   return (
     <div className="pt-3 mt-4 border-t border-brand-stone/30 text-xs text-brand-charcoal/80 text-center">
       {/* 1022（簡報 11/03 第 14 頁）：落款只留更新日期，不寫「森心康（SenXinKang）技术实验室」。 */}
       最后更新日期：{edited ?? LEGAL_LAST_UPDATED}{PRODUCT.features.ui1022 ? null : <> · {PRODUCT.brand.legalEntity}</>}
     </div>
   );
+}
+
+const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** 「2026年9月4日」→「September 4, 2026」；認不得照原樣。 */
+export function englishDate(zh: string): string {
+  const m = /^(\d{4})年(\d{1,2})月(\d{1,2})日$/.exec(zh);
+  return m ? `${EN_MONTHS[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : zh;
 }
 
 /**
@@ -326,12 +371,13 @@ export function LegalFooterLine({ docs: keys = ['service', 'privacy'] }: { docs?
  * 並同意」，給他看一份刪節版而讓他同意完整版，那個同意就站不住。
  */
 export function CombinedLegalBody() {
+  const tr = trFor(useLang());
   return (
     <>
       <section>
         <div className="flex items-center gap-2 mb-3 pb-2 border-b border-brand-stone/30">
           <FileText size={14} className="text-brand-moss" />
-          <h3 className="font-black text-brand-forest text-sm">服务及免责条款</h3>
+          <h3 className="font-black text-brand-forest text-sm">{tr('服务及免责条款', 'Terms of Service')}</h3>
         </div>
         <ServiceTerms />
       </section>
@@ -339,7 +385,7 @@ export function CombinedLegalBody() {
       <section>
         <div className="flex items-center gap-2 mb-3 pb-2 border-b border-brand-stone/30">
           <ShieldCheck size={14} className="text-brand-moss" />
-          <h3 className="font-black text-brand-forest text-sm">隐私保护条款</h3>
+          <h3 className="font-black text-brand-forest text-sm">{tr('隐私保护条款', 'Privacy Policy')}</h3>
         </div>
         <PrivacyTerms />
       </section>

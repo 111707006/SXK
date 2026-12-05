@@ -367,11 +367,6 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false }
 
               {/* 内容区 */}
               <div className="overflow-y-auto px-6 py-5 space-y-6 text-xs text-brand-charcoal/80 leading-relaxed">
-                {lang === 'en' && (
-                  <p lang="en" className="rounded-xl bg-brand-sage/20 px-3 py-2 font-bold text-brand-forest">
-                    These documents are available in Chinese only. The Chinese text below is the binding version.
-                  </p>
-                )}
                 <CombinedLegalBody />
               </div>
             </div>

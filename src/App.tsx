@@ -2225,11 +2225,6 @@ export default function App() {
 
             {/* 内容区 */}
             <div className="overflow-y-auto px-6 py-5 space-y-5 text-xs text-brand-charcoal/80 leading-relaxed">
-              {lang === 'en' && (
-                <p lang="en" className="rounded-xl bg-brand-sage/20 px-3 py-2 font-bold text-brand-forest">
-                  This document is available in Chinese only. The Chinese text below is the binding version.
-                </p>
-              )}
               <PrivacyTerms />
               <LegalFooterLine docs={['privacy']} />
             </div>
@@ -2263,11 +2258,6 @@ export default function App() {
 
             {/* 内容区 */}
             <div className="overflow-y-auto px-6 py-5 space-y-5 text-xs text-brand-charcoal/80 leading-relaxed">
-              {lang === 'en' && (
-                <p lang="en" className="rounded-xl bg-brand-sage/20 px-3 py-2 font-bold text-brand-forest">
-                  This document is available in Chinese only. The Chinese text below is the binding version.
-                </p>
-              )}
               <ServiceTerms />
               <LegalFooterLine docs={['service']} />
             </div>

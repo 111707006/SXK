@@ -86,6 +86,17 @@ export interface ProductProfile {
      * 所以另立一個欄位而不是共用 —— 硬套過去會讓頁尾的版權列也跟著改掉。
      */
     ipHolder: string;
+    /**
+     * 英文畫面（`T1_BILINGUAL`）的條款用的四個稱呼，對應上面同名的中文欄位（2026-12-05 使用者：條款要英文）。
+     * B 一樣不得出現品牌名（`test/brandIsolation.test.ts` 也擋 `SenXinKang`）。
+     */
+    en: {
+      systemName: string;
+      legalEntity: string;
+      /** 接在「("this System")」後面；含開頭的空白或逗號，B 與 A 句型不同。 */
+      operatorClause: string;
+      ipHolder: string;
+    };
     /** 頁尾版權列 */
     copyright: string;
     /**
@@ -306,6 +317,13 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
       // 兩句都照抄客戶 2026-09-04 修訂版的原文。
       operatorClause: '由森心康品牌运营（以下简称“运营方”），',
       ipHolder: '森跃诺动健康科技有限公司',
+      // 英文條款：公司沒有給英文登記名，照中文全名寫（待客戶確認）。
+      en: {
+        systemName: 'SenXinKang Children\'s Digital Hearing Testing and Rehabilitation Tiered Assessment System',
+        legalEntity: 'SenXinKang Technology Lab',
+        operatorClause: ', operated by the SenXinKang brand (the "Operator"),',
+        ipHolder: '森跃诺动健康科技有限公司',
+      },
       copyright: UI_1022_A ? WORDING_1022.copyright : '© 2026 森心康儿少综合发展评估系统',
       // A 一家合作公司都沒有，沒有人可以問。
       logoSource: 'builtin',
@@ -384,6 +402,12 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
       // 畫面上。改成不指名的講法 —— 條款後面整份都在說「运营方」，得先把它定義出來。
       operatorClause: '及其运营方（以下简称“运营方”）',
       ipHolder: '本系统运营方',
+      en: {
+        systemName: 'This Children\'s Digital Hearing Testing and Rehabilitation Tiered Assessment System',
+        legalEntity: 'the operator of this System',
+        operatorClause: ' and its operator (the "Operator")',
+        ipHolder: 'the operator of this System',
+      },
       copyright: '© 2026 儿少综合发展评估系统',
       // 各合作公司可在「本機構設定」掛自己的 LOGO；沒設定就用下面那個字標。
       logoSource: 'company',

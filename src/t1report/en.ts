@@ -159,7 +159,7 @@ const GENERAL_PRACTICE_EN: Record<AgeGroup, string[]> = {
 
 const HOME_GENERAL_EN: Record<AgeGroup, string[]> = {
   young: [
-    'Mealtimes, bath time, and going out are all chances to practise: slow down a little and let your child try one more step.',
+    'Mealtimes, bath time, and going out are all chances to practice: slow down a little and let your child try one more step.',
     "Spend 10 to 15 minutes of focused play each day with your phone put away, following your child's lead.",
     'Praise small wins right away and say what your child did ("You put your shoes away by yourself").',
   ],
@@ -183,8 +183,8 @@ function practiceOf(group: AgeGroup, dimensionId: string): string {
 function nextStepSentenceEn(nextStep: T1ReportOptions['nextStep'], flagged: number): string {
   const which = flagged === 1 ? 'this area' : 'these areas';
   return nextStep === 'expert'
-    ? `As a next step, we suggest a one-on-one talk with a specialist to look at ${which} more closely before deciding how to practise at home.`
-    : `As a next step, we suggest the T2 in-depth assessment to look at ${which} more closely before deciding how to practise at home.`;
+    ? `As a next step, we suggest a one-on-one talk with a specialist to look at ${which} more closely before deciding how to practice at home.`
+    : `As a next step, we suggest the T2 in-depth assessment to look at ${which} more closely before deciding how to practice at home.`;
 }
 
 function templateNoteEn(d: T1DimensionAnswers, group: AgeGroup): string {
@@ -197,7 +197,7 @@ function templateNoteEn(d: T1DimensionAnswers, group: AgeGroup): string {
     if (partly.length) return `for ${q(partly)}, the answer was "${OPTION_LABEL_EN[1]}", so it isn't steady yet.`;
     return `this area ${STATUS_WORDING_EN[d.status].describe}.`;
   };
-  const noteOf = (n: number) => `${NOTE_OPENING_EN} ${seen(n)} How to practise: ${practiceOf(group, d.dimensionId)}`;
+  const noteOf = (n: number) => `${NOTE_OPENING_EN} ${seen(n)} How to practice: ${practiceOf(group, d.dimensionId)}`;
   const two = noteOf(2);
   return wordCount(two) <= T1_REPORT_LIMITS_EN.note.max ? two : noteOf(1);
 }
@@ -286,13 +286,13 @@ export function buildT1ReportPromptEn(input: T1ReportInput, options: T1ReportOpt
   const expert = options.nextStep === 'expert';
   const system = [
     "You write the parent-facing version of a child development screening report, in plain, warm English. The readers are the child's parents, not doctors.",
-    'Your job: from how each question was answered, describe what was seen and how parents can practise with their child at home.',
+    'Your job: from how each question was answered, describe what was seen and how parents can practice with their child at home.',
     '',
     'MOST IMPORTANT RULES',
     '- The result for each area (developing steadily / needs a little support / needs more support) has already been decided. Do not change it or give your own judgement.',
     `- Write "${DELAY_ADVICE_EN.toLowerCase()}" only for areas that need more support. For areas that need a little support, write "${STATUS_WORDING_EN.borderline.tag.toLowerCase()}". Never put both kinds of area in the same piece of advice.`,
     '- Only use what is in the material: which questions were answered "Yes, can do it", "Sometimes / partly", or "Not yet". When quoting a question, copy its text exactly inside " ".',
-    '- Describe everyday behaviour parents can see. Do not explain brain mechanisms.',
+    '- Describe everyday behavior parents can see. Do not explain brain mechanisms.',
     `- This screening is a checklist for an age band; it does not compare the child with other children. If you mention any prediction (what will happen in a number of weeks or months, a percentage of progress), add "${PREDICTION_DISCLAIMER_TEXT_EN}" right after that sentence. If unsure, do not predict.`,
     '- Do not invent any index or score, and do not count questions (no "3 of 4 questions", no totals).',
     '- Do not recommend anything that has to be bought.',
@@ -305,7 +305,7 @@ export function buildT1ReportPromptEn(input: T1ReportInput, options: T1ReportOpt
     `  second, which areas to focus on first — areas needing more support first, each named, followed by "${DELAY_ADVICE_EN.toLowerCase()}"; then areas needing a little support, followed by "${STATUS_WORDING_EN.borderline.tag.toLowerCase()}", separated by a semicolon;`,
     `  third, the next step: if any area is marked, ${expert ? 'suggest a one-on-one talk with a specialist' : 'suggest the "T2 in-depth assessment"'} to look at those areas more closely; if every area is steady, suggest screening again in three months to compare.${expert ? ' Do not mention "T2" or an in-depth assessment.' : ''}`,
     '  If every area is steady, the first sentence says the child is developing steadily in every area, which makes a good baseline for later comparison.',
-    `- perDimension: an array of { dimensionId, note }. Write exactly the areas listed under "Areas that need a note", no more and no fewer, copying dimensionId. Each note ${r(L.note)}, starting with "${NOTE_OPENING_EN}": first one sentence on what was seen in this area (from the questions answered "Not yet" or "Sometimes / partly"), then how to practise at home (what, how long, how to join in).`,
+    `- perDimension: an array of { dimensionId, note }. Write exactly the areas listed under "Areas that need a note", no more and no fewer, copying dimensionId. Each note ${r(L.note)}, starting with "${NOTE_OPENING_EN}": first one sentence on what was seen in this area (from the questions answered "Not yet" or "Sometimes / partly"), then how to practice at home (what, how long, how to join in).`,
     `- rehabSuggestions: ${L.rehabCount.min}–${L.rehabCount.max} items, each ${r(L.listItem)}. How to arrange practice for the marked areas at home; nothing to buy.`,
     `- homeGuidance: ${L.homeCount.min}–${L.homeCount.max} items, each ${r(L.listItem)}. Ways to fit practice into meals, bath time, going out, and bedtime.`,
     `- nextSteps: ${r(L.nextSteps)}. What to do next: which small things to start with${expert ? '' : ''}, for areas needing more support "${DELAY_ADVICE_EN.toLowerCase()}", and screen again in three months to see the change.`,

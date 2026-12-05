@@ -106,7 +106,7 @@ export function abilityLinksFor(statusOf: (id: string) => AssessmentStatus | und
 /** 兩端都被標記時多的那一句。 */
 export function pairSupportSentence(a: string, b: string, lang: 'zh' | 'en' = 'zh'): string {
   if (lang === 'en') {
-    return `${abilityName(a, 'en')} and ${abilityName(b, 'en')} could both use some support. These two often grow together, so practising one helps the other.`;
+    return `${abilityName(a, 'en')} and ${abilityName(b, 'en')} could both use some support. These two often grow together, so practicing one helps the other.`;
   }
   return `${abilityName(a)}和${abilityName(b)}都需要支持，这两项常常一起进步，练其中一项也会带动另一项。`;
 }
@@ -129,7 +129,7 @@ export const ABILITY_MAP_COPY = {
 
 export const ABILITY_MAP_COPY_EN = {
   title: 'How the nine abilities connect',
-  subtitle: 'Abilities help each other grow. Colours show this result; a line is thicker when both ends could use support. Tap an ability or a line to read more.',
+  subtitle: 'Abilities help each other grow. Colors show this result; a line is thicker when both ends could use support. Tap an ability or a line to read more.',
   hint: 'Tap an ability or a line above to see how they affect each other.',
   linksOf: (name: string) => `Abilities connected to "${name}":`,
 } as const;

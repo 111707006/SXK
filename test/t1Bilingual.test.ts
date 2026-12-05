@@ -69,7 +69,9 @@ describe('語言開關', () => {
     expect(formatAgeIn('en', 24)).toBe('2 yr');
     expect(formatAgeIn('en', 5)).toBe('5 mo');
     expect(listEn(['A'])).toBe('A');
-    expect(listEn(['A', 'B', 'C'])).toBe('A, B and C');
+    expect(listEn(['A', 'B', 'C'])).toBe('A, B, and C');
+    expect(listEn(['A', 'B'])).toBe('A and B');
+    expect(listEn(['Emotions and behavior', 'Self-care and adaptation'])).toBe('Emotions and behavior as well as Self-care and adaptation');
   });
 });
 

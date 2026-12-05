@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { useTr } from '../i18n/lang';
 
 /**
  * `React.lazy` 元件的載入邊界 —— Suspense（載入中）+ ErrorBoundary（載入失敗）。
@@ -43,30 +44,37 @@ class LazyErrorBoundary extends React.Component<Props, State> {
   render() {
     if (!this.state.hasError) return this.props.children;
 
-    return (
+    return <LoadFailed />;
+  }
+}
+
+/** 載入失敗的畫面（雙語：`T1_BILINGUAL`；class 元件用不了 hook，拆出來）。 */
+function LoadFailed() {
+  const tr = useTr();
+  return (
       <div className="py-12 bg-white rounded-3xl border border-brand-stone p-8 text-center space-y-3">
         <AlertTriangle className="mx-auto text-amber-500" size={28} />
-        <p className="text-xs font-bold text-brand-forest">本页面加载失败</p>
+        <p className="text-xs font-bold text-brand-forest">{tr('本页面加载失败', "This page couldn't load")}</p>
         <p className="text-xs text-brand-charcoal/80 leading-relaxed">
-          可能是网络不稳定，或系统刚完成更新。请重新载入页面；若仍无法加载，请稍后再试。
+          {tr('可能是网络不稳定，或系统刚完成更新。请重新载入页面；若仍无法加载，请稍后再试。', "The network may be unstable, or the site was just updated. Please reload the page. If it still won't load, try again later.")}
         </p>
         <button
           onClick={() => window.location.reload()}
           className="mt-1 px-4 py-2 bg-brand-forest text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 active:scale-[0.98] transition"
         >
           <RefreshCw size={12} />
-          重新载入
+          {tr('重新载入', 'Reload')}
         </button>
       </div>
-    );
-  }
+  );
 }
 
 /** lazy 元件載入中的佔位畫面 */
 function LazyFallback() {
+  const tr = useTr();
   return (
     <div className="py-16 bg-white rounded-3xl border border-brand-stone p-8 text-center text-brand-charcoal/80">
-      <p className="text-xs font-medium">载入中…</p>
+      <p className="text-xs font-medium">{tr('载入中…', 'Loading…')}</p>
     </div>
   );
 }

@@ -19,7 +19,7 @@ export function WecomQrBlock({ tone = 'light' }: { tone?: 'light' | 'dark' }) {
   return (
     <div id="wecom-qr" className="flex flex-col items-center gap-2 text-center">
       {src ? (
-        <img src={src} alt={WORDING_1022.expertQr.alt} className="w-44 h-44 rounded-2xl bg-white p-2 border border-brand-stone/60" />
+        <img src={src} alt={tr(WORDING_1022.expertQr.alt, 'WeCom customer service QR code')} className="w-44 h-44 rounded-2xl bg-white p-2 border border-brand-stone/60" />
       ) : (
         <div className="w-44 h-44 rounded-2xl bg-white border border-brand-stone/60" aria-hidden="true" />
       )}

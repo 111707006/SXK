@@ -112,7 +112,7 @@ export function AnswersOverview({ scores, notes, lang = 'zh' }: { scores: Dimens
       <div className="border-t border-brand-cream pt-3 space-y-3">
         <p className="text-xs font-extrabold text-brand-forest flex items-center gap-1.5">
           <Sprout size={14} className="text-brand-moss" />
-          {tr('接下来可以多练的', 'What to practise next')}
+          {tr('接下来可以多练的', 'What to practice next')}
         </p>
         {flagged.length === 0 ? (
           <p className="text-xs text-brand-charcoal/80 leading-relaxed">

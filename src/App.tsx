@@ -321,7 +321,7 @@ export default function App() {
   const handleSessionExpired = () => {
     clearLocalSession();
     setSyncError(null);
-    setSessionNotice('登录状态已失效，请重新登录。您已完成的评估已保存在云端，重新登录后即可看到。');
+    setSessionNotice(tr('登录状态已失效，请重新登录。您已完成的评估已保存在云端，重新登录后即可看到。', "You've been logged out. Please log in again. Your completed screenings are saved in the cloud and will be here when you do."));
     setCurrentView('dashboard');
     // 新版首頁開著時：那句話叫他重新登入，就直接給登入頁，不先停首頁。
     setHomeLoginOpen(true);
@@ -377,7 +377,7 @@ export default function App() {
       }
       const ct = resp.headers.get('content-type');
       if (!ct || !ct.includes('application/json')) {
-        throw new Error('服务器响应格式不正确(期望JSON格式)');
+        throw new Error(tr('服务器响应格式不正确(期望JSON格式)', 'The server response was not in the expected format.'));
       }
       const data = await resp.json();
       if (data.success) {
@@ -399,7 +399,7 @@ export default function App() {
       }
     } catch (err: any) {
       console.warn('Sync Error:', err.message);
-      setSyncError(err.message || '网络连接异常');
+      setSyncError(err.message || tr('网络连接异常', 'Network error'));
     } finally {
       setSyncing(false);
     }
@@ -800,7 +800,7 @@ export default function App() {
   const handleClearProfile = () => {
     // 專案 B 沒有 T2 與訓練（2026-11-19 B 開 1022 時補上）：只說評估結果會清空。
     if (confirm(!PRODUCT.features.tier2And3
-      ? '确定要清除孩子的档案并重新开始吗？已保存的评估结果会清空。'
+      ? tr('确定要清除孩子的档案并重新开始吗？已保存的评估结果会清空。', "Delete your child's profile and start over? All saved results will be cleared.")
       : PRODUCT.features.ui1022
       ? `确定要清除孩子的档案并重新开始吗？已保存的评估结果会清空，T2 深度评估与${TRAINING_NAME}也会从头开始。`
       : `确认清除当前受评少儿档案并重启评测？已保存的成绩和物流状态将会复位，深度评估与${TRAINING_NAME}也会从头开始！`)) {

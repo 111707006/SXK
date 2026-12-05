@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
+import { useTr } from '../../i18n/lang';
 
 /** 導覽列的一個去處（`App.tsx` 的 `navItems`：頁首那一排與這條底欄共用）。 */
 export interface NavItem {
@@ -21,9 +22,10 @@ export interface NavItem {
  * 停用的那幾顆（還沒做過篩查時的報告、線上干預）照樣畫出來、淡一點，跟頁首一樣。
  */
 export default function LedoTabBar({ items }: { items: NavItem[] }) {
+  const tr = useTr();
   return (
     <nav
-      aria-label="导览"
+      aria-label={tr('导览', 'Navigation')}
       className="lg:hidden fixed inset-x-0 bottom-0 z-40 px-4 pt-2 pb-[max(12px,env(safe-area-inset-bottom))] pointer-events-none"
     >
       <div className="pointer-events-auto mx-auto flex h-16 max-w-md items-center justify-around rounded-[26px] bg-ledo-bar px-1 shadow-[0_12px_30px_-12px_rgba(18,23,20,0.6)]">

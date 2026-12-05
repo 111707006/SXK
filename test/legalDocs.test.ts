@@ -136,3 +136,18 @@ describe('schema 與遷移', () => {
     expect(migration).not.toMatch(/ALTER TABLE|DROP /);
   });
 });
+
+describe('成人 ADHD 站的內建條款（客戶 12/02 簡報第 9 頁）', () => {
+  it('兩份都沒有「儿童／综合发展／监护人」，也沒有 ADHD 站沒有的商城、AI 报告', async () => {
+    const { adhdLegalMarkdown } = await import('../src/legal/adhdMarkdown');
+    const brand = { systemName: '本成人 ADHD 筛查系统', operatorClause: '及其运营方（以下简称“运营方”）', ipHolder: '本系统运营方' };
+    for (const key of ['service', 'privacy'] as const) {
+      const md = adhdLegalMarkdown(key, brand);
+      expect(readLegalMarkdown(md).ok).toBe(true);
+      expect(md).not.toMatch(/儿童|儿少|综合发展|监护人|商城|AI评估|9维3层|发育/);
+      // adhd.／psy. 兩個子網域共用：不能只寫成人 ADHD。
+      expect(md).not.toContain('本成人 ADHD 筛查系统');
+      expect(md).toContain('本成人筛查平台');
+    }
+  });
+});

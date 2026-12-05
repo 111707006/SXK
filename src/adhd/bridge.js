@@ -1,5 +1,5 @@
 /*
- * SXK 2026-11-23 加：成人 ADHD 頁面（客戶原檔 ADHD/成人ADHD筛查版_20261111.html）的橋接腳本。
+ * SXK 2026-11-23 加：成人 ADHD 頁面（ADHD/成人ADHD筛查版_20261202.html，客戶 20261111 原檔照 12/02 簡報改字）的橋接腳本。
  * 客戶原檔一個位元組都不改；我們加的行為全部在這一檔（設計：docs/specs/adhd-product-design.md 第 3 節）。
  * 由 src/adhd/page.ts 插在 </body> 前。
  *

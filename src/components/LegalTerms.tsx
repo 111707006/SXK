@@ -29,6 +29,7 @@ import { FileText, ShieldCheck } from 'lucide-react';
 import { PRODUCT } from '../productConfig';
 import LegalMarkdownView from '../legal/LegalMarkdownView';
 import { useLegalDocs } from '../legal/legalClient';
+import { adhdLegalMarkdown } from '../legal/adhdMarkdown';
 import { latestLegalDate, type LegalDocKey } from '../legal/shape';
 
 /** 兩份條款共同的最後修訂日。改條款內容時記得一起改。 */
@@ -71,6 +72,8 @@ function EditableOr({ docKey, builtin }: { docKey: LegalDocKey; builtin: React.R
 }
 
 function BuiltinServiceTerms() {
+  // 成人 ADHD 站：沒有兒童、綜合發展的那一份（客戶 12/02 簡報第 9 頁，`src/legal/adhdMarkdown.ts`）。
+  if (PRODUCT.mode === 'adhd') return <LegalMarkdownView markdown={adhdLegalMarkdown('service', PRODUCT.brand)} />;
   return (
     <div>
       <p>
@@ -178,6 +181,7 @@ export const BUILTIN_LEGAL_TERMS = {
 };
 
 function BuiltinPrivacyTerms() {
+  if (PRODUCT.mode === 'adhd') return <LegalMarkdownView markdown={adhdLegalMarkdown('privacy', PRODUCT.brand)} />;
   return (
     <div>
       <p>本条款是《儿少综合发展评估系统服务协议》的组成部分，与前述服务协议具有同等法律效力。</p>

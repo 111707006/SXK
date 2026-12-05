@@ -64,15 +64,12 @@
     if (!retry) setTimeout(function () { if (toastEl) toastEl.style.display = 'none'; }, 2500);
   }
 
-  // ───────────────────── 資料與隱私的字（2026-12-02） ─────────────────────
-  // 客戶原檔的頁尾與知情同意書寫「不会自动保存或上传」，接上平台以後結果會存到伺服器，這兩句不對。
-  // 使用者 2026-12-02 選由 bridge 換成我們的版本（設計文件 §9.1）。只換這兩句；原句找不到（客戶換版）
-  // 就不動，探針（src/adhd/page.ts）會先讓建置失敗。三種模式都換：只讀檢視也看得到頁尾。
+  // ───────────────────── 頁尾的字（2026-12-02） ─────────────────────
+  // 客戶原檔的頁尾寫「不会自动保存或上传」，接上平台以後結果會存到伺服器，這句不對。使用者 2026-12-02 選由
+  // bridge 換成我們的版本（設計文件 §9.1）。原句找不到（客戶換版）就不動，探針（src/adhd/page.ts）會先讓建置失敗。
+  // 三種模式都換：只讀檢視也看得到頁尾。2026-12-05 拿掉「保存档案」之後，不再提「另存的档案」。
   var OLD_FOOTER = '资料不会自动保存或上传；档案含个人与健康相关资料，请妥善保管。';
-  var NEW_FOOTER = '完成作答后，结果会保存到您登录的账号；另存的档案含个人与健康相关资料，请妥善保管。';
-  var OLD_PRIVACY = '本页面不会自动保存或上传资料。只有按下「保存档案」时才会在本机生成文件，';
-  var NEW_PRIVACY = '完成作答、生成报告时，您的作答与结果会保存到您登录的账号，之后登录可以再次查看；' +
-    '提供本量表的机构与平台的管理人员可以在管理后台查看。按下「保存档案」时，另会在本机生成一份文件，';
+  var NEW_FOOTER = '完成作答后，结果会保存到您登录的账号，登录后可以再次查看。';
 
   var footers = document.querySelectorAll('footer');
   for (var i = 0; i < footers.length; i++) {
@@ -80,10 +77,85 @@
       footers[i].textContent = footers[i].textContent.split(OLD_FOOTER).join(NEW_FOOTER);
     }
   }
-  var pageConsentHtml = window.consentHtml;
-  if (typeof pageConsentHtml === 'function') {
-    window.consentHtml = function () {
-      return String(pageConsentHtml.apply(this, arguments)).split(OLD_PRIVACY).join(NEW_PRIVACY);
+
+  // ───────────────────── 知情同意書（2026-12-05） ─────────────────────
+  // 客戶 2026-12-05 給的《心理自评知情同意书（成人版）》（docx）整份取代客戶原檔的 consentHtml，字一個都不改。
+  // 外框照原檔：標題、條列、「我已阅读并同意」與「关闭」兩顆鈕（data-action 由客戶頁面的點擊處理接）。
+  // 原檔最後那一行危機提示（CRISIS）不另外畫：新同意書第七段就是。
+  var CONSENT_TITLE = '心理自评知情同意书（成人版）';
+  var CONSENT_INTRO = '本量表仅为个人自我状态筛查工具，本平台不提供诊断、治疗、心理咨询、心理危机干预服务，' +
+    '测评结果不能作为任何情事判定依据。请仔细阅读全部内容，确认理解后再继续。';
+  var CONSENT_SECTIONS = [
+    ['一、测评目的', [
+      '本量表用于帮助您了解近 14 天自身情绪与行为状况，仅供个人自我参考，协助您自行判断是否有必要另行寻求外部专业协助，不具备诊断效力。',
+    ]],
+    ['二、测评内容与耗时', [
+      '原则上由本人独立阅读、自主填写；仅在本人客观上无法自主作答时，才可由家属协助填写。共 35 题，预计耗时 5–10 分钟，请依照您真实情况作答。',
+    ]],
+    ['三、自愿参与', [
+      '参与完全自愿。您可以在填写过程中随时停止、退出，不会因此受到任何不利影响。提交测评后，您有权撤回本次同意，' +
+        '并通过平台公示渠道申请删除本次测评记录；撤回同意前已经依法完成的数据处理仍然有效。',
+    ]],
+    ['四、可能带来的不适', [
+      '部分题目可能唤起负面感受，造成不安、难受等情绪。如过程中难以承受，您可以随时暂停或退出。' +
+        '本平台无工作人员实时跟进您的状态，有需要请自行联系信任的亲友或外部专业人员。',
+    ]],
+    ['五、个人信息与隐私保护', [
+      '本次测评会收集您的账号信息、作答内容、测评结果；如您主动填写姓名、出生日期，则一并收集。' +
+        '以上属于健康相关敏感个人信息，仅用于生成自评报告、供您登录后回看本次测评结果。',
+      '数据留存：测评数据保存于您的账号下；您可以按平台找寻客服进行申请查询、更正、删除。',
+      '后台访问：仅限本平台内已授权、最小必要权限的工作人员，在留有访问日志的前提下访问数据；' +
+        '不会未经您许可向第三方出售、转让您的测评信息。合作机构（如有）查看权限需要另行单独告知并取得您同意。',
+      '统计与研究使用：平台可能将您的作答数据经去标识化、汇总处理后（去除姓名、账号、联系方式等可直接或间接识别到您个人的信息），' +
+        '用于量表质量评估、统计分析与学术 / 产品研究，以及对外发布不含任何可识别个人身份信息的汇总结果。' +
+        '该等使用不会用于对您个人作出任何决定，也不会以可识别到您个人的形式对外提供。',
+      '下载评估结果：点击时，会在您自己的设备本地生成文件，文件可能包含姓名、出生日期、自评结果等信息。' +
+        '本地文件不受平台管控，设备遗失、外泄带来的风险由您自行承担，请妥善保管。',
+      '保密例外：依据国家《个人信息保护法》第十三条第（三）项、第十三条第（四）项、第十八条等要求，' +
+        '或发生可能危及您本人或他人生命安全的紧急情形时，平台可依法向公安、医疗机构、相关人员披露必要信息，目的是保护人身安全。',
+    ]],
+    ['六、结果使用与责任边界', [
+      '本自评结果仅为个人参考，不是医学诊断，也不属于专业心理评估意见，不能替代精神科医师、心理治疗师或其他专业人员的评估与干预。' +
+        '是否就医、寻求专业帮助，由您本人独立决定。在平台已经完整履行本知情告知、平台不存在过错的前提下，' +
+        '您依据自评结果自行做出的各类决定及其后果，由您自行承担。本平台不承担因自行解读结果、拒绝寻求专业协助而产生的损害责任。',
+    ]],
+    ['七、紧急危机提示', [
+      '如果您当下存在伤害自己、伤害他人的想法，或是正处在危险状态，请立刻拨打 110、120，或直接前往就近医院急诊；' +
+        '也可以拨打全国统一心理援助热线 12356。本平台不提供实时危机干预，无法主动感知和介入您的危险状态。',
+    ]],
+    ['八、其他说明', [
+      '本知情同意书如有版本更新，平台将在页面公示新版本；您继续使用自评服务，视为知悉并接受更新后的内容。',
+    ]],
+  ];
+
+  window.consentHtml = function () {
+    var body = '';
+    for (var s = 0; s < CONSENT_SECTIONS.length; s++) {
+      var paras = CONSENT_SECTIONS[s][1];
+      var ps = '';
+      for (var j = 0; j < paras.length; j++) ps += '<p style="margin:0 0 4px">' + paras[j] + '</p>';
+      body += '<li><b>' + CONSENT_SECTIONS[s][0] + '</b>' + ps + '</li>';
+    }
+    return '<h3>' + CONSENT_TITLE + '</h3><p style="font-size:14px;margin:0 0 10px">' + CONSENT_INTRO + '</p>' +
+      '<ol style="list-style:none;padding-left:0">' + body + '</ol>' +
+      '<div class="actions">' +
+      '<button type="button" data-action="consentYes" data-value="" class="primary">我已阅读并同意</button>' +
+      '<button type="button" data-action="consentClose" data-value="" class="">关闭</button></div>';
+  };
+
+  // ───────────────────── 拿掉讀檔與保存檔案（2026-12-05） ─────────────────────
+  // 使用者 2026-12-05：基本資料下的「读取已保存的档案」、報告最後的「保存档案」都拿掉（結果已經存到帳號）。
+  // 三種模式都藏；客戶頁面會整塊重畫，所以用 CSS 藏，不刪節點。「开始新的填写」的確認原本叫人先「保存档案」，換掉那一句。
+  var hideStyle = document.createElement('style');
+  hideStyle.textContent = '[data-action="load"],[data-action="save"],#s-info .minor{display:none!important}';
+  document.head.appendChild(hideStyle);
+
+  var OLD_NEW_CONFIRM = '开始新的填写会清空本页内容。需要保留请先「保存档案」。继续？';
+  var NEW_NEW_CONFIRM = '开始新的填写会清空本页内容，继续？';
+  var pageConfirm = window.confirm;
+  if (typeof pageConfirm === 'function') {
+    window.confirm = function (msg) {
+      return pageConfirm.call(window, msg === OLD_NEW_CONFIRM ? NEW_NEW_CONFIRM : msg);
     };
   }
 
@@ -97,9 +169,9 @@
       toLogin();
       return;
     }
-    // 只讀：開新填寫、讀檔、保存檔案、上方的步驟都藏起來（報告本身與「列印」照留）。
+    // 只讀：開新填寫、上方的步驟都藏起來（讀檔、保存檔案上面已經藏了；報告本身與「列印」照留）。
     var style = document.createElement('style');
-    style.textContent = '#top .steps,[data-action="new"],[data-action="load"],[data-action="save"]{display:none!important}';
+    style.textContent = '#top .steps,[data-action="new"]{display:none!important}';
     document.head.appendChild(style);
     hidePage();
     fetch((admin ? '/api/admin/adhd/assessments/' : SAVE_URL + '/') + encodeURIComponent(id), {

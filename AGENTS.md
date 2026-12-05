@@ -152,7 +152,7 @@
 │       ├── activitySteps.ts # 分解步骤怎么读：指令必填、图选填（ADR-0008）、最多 20 步
 │       ├── activityGuide.ts # 影片导引脚本（ActivityGuide）怎么读：后台送的 readGuide、资料库读回的 guideFromStored、编辑画面的草稿
 │       └── reportLayout.ts # 报告版面的伺服器开关（`T1_NO_WEEKLY_PLAN`，#71）：`GET /api/report-config`，整个分页问一次；逾时或失败照关画、下次再问
-├── ADHD/                  # 成人 ADHD 客戶單頁原檔（取自正式站 /var/www/arscreen/，一個位元組不改；.gitattributes 不轉換行）
+├── ADHD/                  # 成人 ADHD 客戶單頁：20261111 原檔（取自正式站 /var/www/arscreen/，一個位元組不改）；20261202＝照客戶 12/02 簡報改字的那一份（站上用它，`src/adhd/page.ts`）；.gitattributes 不轉換行
 ├── NEWT2/                 # 客户 2026-09-08 评估工具包 zip 与 09-10 纸本版 zip（题库的来源）；
 │                          # 09-23 活动内容包里的两份 docx（手册总册、模组一脚本，原封不动取出；zip 与 mp4 不进 git）；
 │                          # 10-06 的《影片导引脚本·总册·300 支》（取代模组一单册当抽取来源）

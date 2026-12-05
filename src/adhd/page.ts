@@ -103,10 +103,16 @@ export const ADULT_PAGES: Record<AdultModule, AdultPage> = {
       { name: '個案 JSON 的 schema 標記', text: "schema:'SXK-PSY-12'" },
       { name: '成人版題本', text: '"kind":"adult"' },
       { name: '報告區塊', text: 'id="s-report"' },
-      // bridge 換掉的兩句「不会自动保存或上传」（2026-12-02，§9.1）：客戶換版改了這兩句，要重看新的字還對不對。
-      { name: 'consentHtml（知情同意書）', text: 'function consentHtml(){' },
+      // bridge 換掉的頁尾「不会自动保存或上传」（2026-12-02，§9.1）：客戶換版改了這句，要重看新的字還對不對。
       { name: '頁尾「资料不会自动保存或上传」', text: '资料不会自动保存或上传；档案含个人与健康相关资料，请妥善保管。' },
-      { name: '同意書「本页面不会自动保存或上传资料」', text: '本页面不会自动保存或上传资料。只有按下「保存档案」时才会在本机生成文件，' },
+      // 知情同意書整份換成客戶 2026-12-05 的成人版（§9.1 第 4 項）：bridge 換掉 consentHtml，對話框與兩顆鈕照原檔的接法。
+      { name: 'consentHtml（知情同意書）', text: 'function consentHtml(){' },
+      { name: '打開同意書的對話框', text: "$('dlg').innerHTML=consentHtml()" },
+      { name: '同意書的兩顆鈕', text: "if(a==='consentYes')" },
+      // 藏起來的兩顆鈕（2026-12-05）：CSS 認 data-action，客戶換了動作名就藏不住。
+      { name: '「读取已保存的档案」', text: "<div class=\"minor\">'+btn('load','读取已保存的档案','textlink')+'</div>" },
+      { name: '報告最後的「保存档案」', text: "btn('save','保存档案','primary')" },
+      { name: '「开始新的填写」的確認（bridge 換掉「先保存档案」那一句）', text: "confirm('开始新的填写会清空本页内容。需要保留请先「保存档案」。继续？')" },
     ],
   },
 };

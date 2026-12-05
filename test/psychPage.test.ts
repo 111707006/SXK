@@ -96,16 +96,19 @@ describe('子網域 → 只顯示哪一個模組（2026-12-02）', () => {
 });
 
 /**
- * 客戶原檔的頁尾與知情同意書寫「不会自动保存或上传」，結果其實會存到伺服器；bridge 換成我們的字（2026-12-02，§9.1）。
- * 在 vm 裡跑真的 bridge，頁尾與 consentHtml 用客戶原檔裡的原句。
+ * 客戶原檔的頁尾寫「不会自动保存或上传」，結果其實會存到伺服器；bridge 換成我們的字（2026-12-02，§9.1）。
+ * 知情同意書整份換成客戶 2026-12-05 的成人版；「读取已保存的档案」「保存档案」藏起來（§9.1 第 3、4 項）。
+ * 在 vm 裡跑真的 bridge，頁尾用客戶原檔裡的原句。
  */
-describe('bridge 換掉「不会自动保存或上传」', () => {
+describe('bridge：頁尾、知情同意書、拿掉讀檔與保存檔案', () => {
   const bridge = readFileSync(join(ROOT, page.bridgeFile), 'utf8');
   const footerText = /<footer>([^<]*)<\/footer>/.exec(original)![1];
-  const privacy = /\['资料与隐私','([^']*)'\]/.exec(original)![1];
+  const oldConfirm = '开始新的填写会清空本页内容。需要保留请先「保存档案」。继续？';
 
   function run(search: string) {
     const footer = { textContent: footerText };
+    const styles: string[] = [];
+    const asked: string[] = [];
     const win: Record<string, unknown> = {
       location: { search, pathname: '/psych/', replace() {} },
       localStorage: { getItem: () => 'token' },
@@ -113,35 +116,56 @@ describe('bridge 換掉「不会自动保存或上传」', () => {
         documentElement: { style: {} },
         querySelectorAll: (sel: string) => (sel === 'footer' ? [footer] : []),
         createElement: () => ({ style: {}, setAttribute() {} }),
-        head: { appendChild() {} },
+        head: { appendChild: (el: { textContent?: string }) => styles.push(el.textContent ?? '') },
         body: { appendChild() {} },
       },
       URLSearchParams,
       fetch: () => new Promise(() => {}),
-      consentHtml: () => '<li><b>资料与隐私</b><p>' + privacy + '</p></li>',
+      consentHtml: () => '客戶原檔的同意書',
+      confirm: (m: string) => { asked.push(m); return true; },
       finish() {},
       resetState() {},
       load() {},
     };
     win.window = win;
     runInNewContext(bridge, win);
-    return { footer: footer.textContent, consent: (win.consentHtml as () => string)() };
+    (win.confirm as (m: string) => boolean)(oldConfirm);
+    return { footer: footer.textContent, consent: (win.consentHtml as () => string)(), css: styles.join('\n'), asked };
   }
 
   it('原句真的在客戶原檔裡（測試沒有對著空字串跑）', () => {
     expect(footerText).toContain('资料不会自动保存或上传');
-    expect(privacy).toContain('本页面不会自动保存或上传资料');
+    expect(original).toContain(`confirm('${oldConfirm}')`);
   });
 
   for (const [mode, search] of [['作答', ''], ['受評者只讀', '?view=1'], ['後台只讀', '?admin-view=1']]) {
-    it(`${mode}：頁尾與同意書不再說「不会自动保存或上传」，改說存到帳號`, () => {
-      const { footer, consent } = run(search);
+    it(`${mode}：頁尾改說存到帳號、不再提另存的档案`, () => {
+      const { footer } = run(search);
       expect(footer).not.toContain('不会自动保存');
+      expect(footer).not.toContain('档案');
       expect(footer).toContain('结果会保存到您登录的账号');
       expect(footer).toContain('本量表仅为筛查所用');
-      expect(consent).not.toContain('不会自动保存');
-      expect(consent).toContain('保存到您登录的账号');
-      expect(consent).toContain('法律法规另有规定');
+    });
+
+    it(`${mode}：知情同意書是客戶 12/05 的成人版，兩顆鈕照原檔的動作`, () => {
+      const { consent } = run(search);
+      expect(consent).not.toContain('客戶原檔的同意書');
+      expect(consent).toContain('<h3>心理自评知情同意书（成人版）</h3>');
+      const heads = [...consent.matchAll(/<li><b>([^<]*)<\/b>/g)].map(m => m[1]);
+      expect(heads).toEqual(['一、测评目的', '二、测评内容与耗时', '三、自愿参与', '四、可能带来的不适',
+        '五、个人信息与隐私保护', '六、结果使用与责任边界', '七、紧急危机提示', '八、其他说明']);
+      expect(consent).toContain('数据留存：测评数据保存于您的账号下；');
+      expect(consent).toContain('请立刻拨打 110、120，或直接前往就近医院急诊；也可以拨打全国统一心理援助热线 12356。');
+      expect(consent).toContain('data-action="consentYes"');
+      expect(consent).toContain('data-action="consentClose"');
+    });
+
+    it(`${mode}：「读取已保存的档案」「保存档案」藏起來，「开始新的填写」不再叫人先保存档案`, () => {
+      const { css, asked } = run(search);
+      expect(css).toContain('[data-action="load"]');
+      expect(css).toContain('[data-action="save"]');
+      expect(css).toContain('#s-info .minor');
+      expect(asked).toEqual(['开始新的填写会清空本页内容，继续？']);
     });
   }
 });

@@ -65,6 +65,24 @@ describe('客戶 12/02 簡報的改字（20261202 版）', () => {
     expect(original.split('分数越高，代表表现越好').length - 1).toBe(1);
   });
 
+  it('報告頁 2026-12-06（使用者）：拿掉「查看图像结果与下一步。」與 NYU 連結；六題標題放大加深；改善曲线下留白', () => {
+    expect(original).not.toContain('查看图像结果与下一步');
+    expect(original).not.toContain('官方来源与使用条件');
+    expect(original).toContain('ASRS v1.1 六题 © New York University and the President and Fellows of Harvard College.</p></div>');
+    expect(original).toContain('@media screen{.sr-answer-row .sr-item-name{font-size:17px;font-weight:600;color:var(--ink)}}');
+    expect(original).toContain('.tc-comparison+.sr-conclusion{margin-top:20px}');
+  });
+
+  it('ADHD 與成人心理的頁首都有「返回首页」（後台只讀不放、列印不印）', () => {
+    for (const f of ['src/adhd/bridge.js', 'src/adhd/psychBridge.js']) {
+      const b = readFileSync(join(ROOT, f), 'utf8');
+      expect(b, f).toContain("a.textContent = '返回首页';");
+      expect(b, f).toContain("a.href = '/';");
+      expect(b, f).toContain('@media print{.sxk-home{display:none!important}}');
+      expect(b, f).toMatch(/adminViewId \|\| typeof document\.querySelector/);
+    }
+  });
+
   it('沒答齐／年齡待確認時，那張卡仍留「继续填写／核对年龄」的按鈕', () => {
     expect(original).toContain("(result.status === 'incomplete' || result.status === 'adult-unknown' ? '<section class=\"sr-followup\"");
   });

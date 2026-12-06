@@ -705,6 +705,12 @@ header{background:var(--g1)!important;-webkit-print-color-adjust:exact;print-col
 
 /* 2026-11-20 公开版：不显示工作人员资料管理与二维码贴放处 */
 #data-tools,.data-tools,.sr-qr{display:none!important}
+/* SXK 2026-12-06（使用者）：六題卡的題目標題放大加深；改善曲线與評估結果之間留白，與上面幾張卡一樣 */
+@media screen{.sr-answer-row .sr-item-name{font-size:17px;font-weight:600;color:var(--ink)}}
+@media screen and (max-width:600px){.sr-answer-row .sr-item-name{font-size:15px}}
+.tc-comparison+.sr-conclusion{margin-top:20px}
+@media(max-width:600px){.tc-comparison+.sr-conclusion{margin-top:17px}}
+@media print{.tc-comparison+.sr-conclusion{margin-top:12px}}
 </style>
 </head>
 <body>
@@ -769,7 +775,6 @@ header{background:var(--g1)!important;-webkit-print-color-adjust:exact;print-col
   <section class="step" id="st_s2">
     <div class="card noprint">
       <h2>ADHD筛查报告</h2>
-      <p class="lead">查看图像结果与下一步。</p>
       <div id="r2_src" hidden></div>
       <div class="btnrow">
         <button class="btn ghost sm" type="button" id="s2_prev">← 功能评量</button>
@@ -2153,7 +2158,7 @@ reg('obs',{ready:ready,state:function(){return ready()?'done':answered(ans)||inf
       carePaths() +
       visualConclusion(s,result) +
       (result.status === 'incomplete' || result.status === 'adult-unknown' ? '<section class="sr-followup" aria-labelledby="sr-next-title"><div class="sr-followup-heading">' + icon('route') + '<h2 id="sr-next-title">' + html(result.next) + '</h2></div><div class="sr-cta-actions">' + button + '</div></section>' : '') +
-      '<p class="sr-copyright">ASRS v1.1 六题 © New York University and the President and Fellows of Harvard College. <a href="https://license.tov.med.nyu.edu/product/asrs6Qscreener" target="_blank" rel="noopener noreferrer">官方来源与使用条件</a></p></div>';
+      '<p class="sr-copyright">ASRS v1.1 六题 © New York University and the President and Fellows of Harvard College.</p></div>';
   }
   function payload(s) {
     return {system:'SXK-ADHD-S2', version:'1.6-visual', stage:2, complete:s.complete, basics:copy(s.basics),

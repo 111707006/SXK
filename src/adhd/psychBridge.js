@@ -64,6 +64,24 @@
     if (!retry) setTimeout(function () { if (toastEl) toastEl.style.display = 'none'; }, 2500);
   }
 
+  // ───────────────────── 返回首頁（使用者 2026-12-06） ─────────────────────
+  // 頁首右上角一個連結回外殼（/：歷次結果、開始新的評估）。後台只讀（iframe）不放。
+  function addHomeLink(selector, style) {
+    var container = adminViewId || typeof document.querySelector !== 'function' ? null : document.querySelector(selector);
+    if (!container) return;
+    var a = document.createElement('a');
+    a.href = '/';
+    a.className = 'noprint sxk-home';
+    a.textContent = '返回首页';
+    a.style.cssText = 'flex:none;color:#fff;text-decoration:none;border:1px solid rgba(255,255,255,.55);border-radius:8px;' +
+      'padding:5px 14px;font-size:14px;line-height:1.5;white-space:nowrap;' + (style || '');
+    container.appendChild(a);
+    var print = document.createElement('style');
+    print.textContent = '@media print{.sxk-home{display:none!important}}';
+    document.head.appendChild(print);
+  }
+  addHomeLink('#top .bar');
+
   // ───────────────────── 頁尾的字（2026-12-02） ─────────────────────
   // 客戶原檔的頁尾寫「不会自动保存或上传」，接上平台以後結果會存到伺服器，這句不對。使用者 2026-12-02 選由
   // bridge 換成我們的版本（設計文件 §9.1）。原句找不到（客戶換版）就不動，探針（src/adhd/page.ts）會先讓建置失敗。

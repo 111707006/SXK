@@ -78,6 +78,24 @@
     if (!retry) setTimeout(function () { if (toastEl) toastEl.style.display = 'none'; }, 2500);
   }
 
+  // ───────────────────── 返回首頁（使用者 2026-12-06） ─────────────────────
+  // 頁首右上角一個連結回外殼（/：歷次結果、開始新的評估）。後台只讀（iframe）不放。
+  function addHomeLink(selector, style) {
+    var container = adminViewId || typeof document.querySelector !== 'function' ? null : document.querySelector(selector);
+    if (!container) return;
+    var a = document.createElement('a');
+    a.href = '/';
+    a.className = 'noprint sxk-home';
+    a.textContent = '返回首页';
+    a.style.cssText = 'flex:none;color:#fff;text-decoration:none;border:1px solid rgba(255,255,255,.55);border-radius:8px;' +
+      'padding:5px 14px;font-size:14px;line-height:1.5;white-space:nowrap;' + (style || '');
+    container.appendChild(a);
+    var print = document.createElement('style');
+    print.textContent = '@media print{.sxk-home{display:none!important}}';
+    document.head.appendChild(print);
+  }
+  addHomeLink('header .hd', 'margin-left:auto');
+
   // ───────────────────── 資料存在哪裡的字（2026-12-02） ─────────────────────
   // 客戶頁面說個案「只存在你的设备」「仅保存在当前浏览器与设备」；接上平台以後報告會存到伺服器，這兩句不對
   // （使用者 2026-12-02：與成人心理一樣由 bridge 換）。兩句都是客戶頁面在閉包裡動態寫進去的，包不到函式，

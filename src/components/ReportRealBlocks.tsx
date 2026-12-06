@@ -8,6 +8,12 @@ import {
 import type { T1DimensionNote } from '../t1report/shape';
 import { RELATED_PRODUCTS_COPY, pickRelatedProducts } from '../t1report/relatedProducts';
 import { STATUS_CLASS } from './reportStatusClass';
+import { trFor, type Lang } from '../i18n/lang';
+import { statusWordingIn } from '../i18n/common';
+import { OPTION_LABEL_EN, T1_BAND_NAME_EN, T1_QUESTION_TEXT_EN, dimensionNameIn } from '../i18n/t1En';
+
+/** 作答標籤（2／1／0）照報告語言。 */
+const answerLabelIn = (lang: Lang, a: 0 | 1 | 2) => (lang === 'en' ? OPTION_LABEL_EN[a] : ANSWER_LABEL[a]);
 
 /**
  * 新版 T1 報告（`T1_REPORT_REAL`，只在專案 A）取代舊版三塊的畫面（`ReportBody.tsx` 看快照換版）：
@@ -34,8 +40,11 @@ export const STATUS_HEX: Record<string, string> = {
   delay: '#e11d48',
 };
 
-export function AnswersOverview({ scores, notes }: { scores: DimensionScore[]; notes: T1DimensionNote[] }) {
+export function AnswersOverview({ scores, notes, lang = 'zh' }: { scores: DimensionScore[]; notes: T1DimensionNote[]; lang?: Lang }) {
+  const tr = trFor(lang);
   const answers = t1AnswersOf(scores);
+  const bandLabel = lang === 'en' && answers.bandId ? T1_BAND_NAME_EN[answers.bandId] ?? answers.bandName : answers.bandName;
+  const questionText = (i: { questionId: string; text: string }) => (lang === 'en' ? T1_QUESTION_TEXT_EN[i.questionId] ?? i.text : i.text);
   const flagged = flaggedDimensions(answers);
   const counts = answers.counts;
   const noteOf = (id: string) => notes.find(n => n.dimensionId === id)?.note;
@@ -48,51 +57,67 @@ export function AnswersOverview({ scores, notes }: { scores: DimensionScore[]; n
       <div className="border-b border-brand-cream pb-2.5">
         <h3 className="text-sm font-extrabold text-brand-forest flex items-center gap-1.5">
           <ClipboardList size={15} className="text-brand-moss" />
-          这次作答的样子
+          {tr('这次作答的样子', 'How the answers looked')}
         </h3>
         {/* 原本後面還有半句「只看這一次的作答」的防禦性說明，拿掉了（客戶 10/17、使用者 10-18：報告要行銷出去）。 */}
         {answers.bandName && (
-          <p className="text-xs text-brand-charcoal/80 mt-0.5">题目是按孩子当时的年龄出的（{answers.bandName}）。</p>
+          <p className="text-xs text-brand-charcoal/80 mt-0.5">{lang === 'en'
+            ? `The questions were chosen for your child's age at the time (${bandLabel}).`
+            : `题目是按孩子当时的年龄出的（${answers.bandName}）。`}</p>
         )}
       </div>
 
       {counts ? (
         <div className="space-y-2.5">
+          {lang === 'en' ? (
+            <p className="text-sm font-extrabold text-brand-forest">
+              Of the {counts.total} questions for this age, your child can do <span className="text-brand-moss text-base">{counts.can}</span>
+              {counts.partly > 0 && (
+                <span className="text-xs font-semibold text-brand-charcoal/80"> (and {counts.partly} sometimes)</span>
+              )}
+            </p>
+          ) : (
           <p className="text-sm font-extrabold text-brand-forest">
             这个年龄的 {counts.total} 题里，做到了 <span className="text-brand-moss text-base">{counts.can}</span> 题
             {counts.partly > 0 && (
               <span className="text-xs font-semibold text-brand-charcoal/80">（另有 {counts.partly} 题有时做得到）</span>
             )}
           </p>
+          )}
           <div className="w-full h-4 rounded-full overflow-hidden flex border border-brand-stone/50" role="img"
-            aria-label={`可以做到 ${counts.can} 题，有时・部分 ${counts.partly} 题，还不能 ${counts.notYet} 题`}>
+            aria-label={lang === 'en'
+              ? `Yes ${counts.can}, sometimes ${counts.partly}, not yet ${counts.notYet}`
+              : `可以做到 ${counts.can} 题，有时・部分 ${counts.partly} 题，还不能 ${counts.notYet} 题`}>
             <div className="h-full bg-emerald-400" style={{ width: `${(counts.can / counts.total) * 100}%` }} />
             <div className="h-full bg-amber-300" style={{ width: `${(counts.partly / counts.total) * 100}%` }} />
             <div className="h-full bg-rose-300" style={{ width: `${(counts.notYet / counts.total) * 100}%` }} />
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-brand-charcoal/80 font-semibold">
-            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />{ANSWER_LABEL[2]} {counts.can} 题</span>
-            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-amber-300" />{ANSWER_LABEL[1]} {counts.partly} 题</span>
-            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-rose-300" />{ANSWER_LABEL[0]} {counts.notYet} 题</span>
+            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />{answerLabelIn(lang, 2)} {counts.can}{tr(' 题', '')}</span>
+            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-amber-300" />{answerLabelIn(lang, 1)} {counts.partly}{tr(' 题', '')}</span>
+            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-rose-300" />{answerLabelIn(lang, 0)} {counts.notYet}{tr(' 题', '')}</span>
           </div>
         </div>
       ) : (
         <div className="space-y-1">
           <p className="text-sm font-extrabold text-brand-forest">
-            {answers.dimensions.length} 个方面合计 <span className="text-brand-moss text-base">{sum}</span> / {max} 分
+            {lang === 'en'
+              ? <>Total across {answers.dimensions.length} areas: <span className="text-brand-moss text-base">{sum}</span> / {max}</>
+              : <>{answers.dimensions.length} 个方面合计 <span className="text-brand-moss text-base">{sum}</span> / {max} 分</>}
           </p>
-          <p className="text-xs text-brand-charcoal/80">这份报告没有存下每一题的作答，所以这里只有合计分数。</p>
+          <p className="text-xs text-brand-charcoal/80">{tr('这份报告没有存下每一题的作答，所以这里只有合计分数。', 'This report did not keep each answer, so only the total is shown.')}</p>
         </div>
       )}
 
       <div className="border-t border-brand-cream pt-3 space-y-3">
         <p className="text-xs font-extrabold text-brand-forest flex items-center gap-1.5">
           <Sprout size={14} className="text-brand-moss" />
-          接下来可以多练的
+          {tr('接下来可以多练的', 'What to practise next')}
         </p>
         {flagged.length === 0 ? (
           <p className="text-xs text-brand-charcoal/80 leading-relaxed">
-            这次没有被标记的方面，每一题都做得到。下面的居家建议照常进行，三个月后再做一次筛查作为对照。
+            {tr('这次没有被标记的方面，每一题都做得到。下面的居家建议照常进行，三个月后再做一次筛查作为对照。',
+              'No area was flagged this time. Keep up the everyday activities, and screen again in three months to compare.')}
           </p>
         ) : (
           flagged.map(d => {
@@ -102,9 +127,9 @@ export function AnswersOverview({ scores, notes }: { scores: DimensionScore[]; n
             return (
               <div key={d.dimensionId} className="rounded-xl border border-brand-stone/60 p-3.5 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-brand-forest">{d.dimensionName}</span>
+                  <span className="text-xs font-bold text-brand-forest">{dimensionNameIn(lang, d.dimensionId, d.dimensionName)}</span>
                   <span className={`text-xs px-2 py-0.5 rounded-full border font-bold ${STATUS_CLASS[d.status]}`}>
-                    {STATUS_WORDING[d.status].label}
+                    {statusWordingIn(lang, d.status).label}
                   </span>
                 </div>
                 {note && <p className="text-xs text-brand-charcoal leading-relaxed">{note}</p>}
@@ -113,14 +138,14 @@ export function AnswersOverview({ scores, notes }: { scores: DimensionScore[]; n
                   <ul className="space-y-1">
                     {notYet.map(i => (
                       <li key={i.questionId} className="flex items-start gap-1.5 text-xs text-brand-charcoal">
-                        <span className="shrink-0 mt-0.5 px-1.5 rounded bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">{ANSWER_LABEL[0]}</span>
-                        <span>{i.text}</span>
+                        <span className="shrink-0 mt-0.5 px-1.5 rounded bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">{answerLabelIn(lang, 0)}</span>
+                        <span>{questionText(i)}</span>
                       </li>
                     ))}
                     {partly.map(i => (
                       <li key={i.questionId} className="flex items-start gap-1.5 text-xs text-brand-charcoal/80">
-                        <span className="shrink-0 mt-0.5 px-1.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold">{ANSWER_LABEL[1]}</span>
-                        <span>{i.text}</span>
+                        <span className="shrink-0 mt-0.5 px-1.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold">{answerLabelIn(lang, 1)}</span>
+                        <span>{questionText(i)}</span>
                       </li>
                     ))}
                   </ul>
@@ -134,9 +159,9 @@ export function AnswersOverview({ scores, notes }: { scores: DimensionScore[]; n
   );
 }
 
-function shortDate(iso: string): string {
+function shortDate(iso: string, lang: Lang = 'zh'): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-  return m ? `${Number(m[2])}/${Number(m[3])}` : '本次';
+  return m ? `${Number(m[2])}/${Number(m[3])}` : lang === 'en' ? 'This time' : '本次';
 }
 
 /**
@@ -149,7 +174,7 @@ function shortDate(iso: string): string {
 /** 小折線的橫向座標（SVG 長度單位，不是給家長看的字）。 */
 const pct = (v: number) => `${v}%`;
 
-function DimensionSpark({ name, points, id }: { name: string; points: ScreeningPoint[]; id: string }) {
+function DimensionSpark({ name, points, id, lang = 'zh' }: { name: string; points: ScreeningPoint[]; id: string; lang?: Lang }) {
   const H = 64, padX = 10, padTop = 18, padBottom = 8;
   const n = points.length;
   const x = (i: number) => pct(n === 1 ? 50 : padX + (i * (100 - 2 * padX)) / (n - 1));
@@ -162,7 +187,7 @@ function DimensionSpark({ name, points, id }: { name: string; points: ScreeningP
       {/* 名字一行、分數一行：兩欄的格子在手機上只有約 100px，擠在同一行會把「生活自理与适应」截成「生活自…」。 */}
       <div className="text-xs font-bold text-brand-forest leading-snug">
         <div>{name}</div>
-        {last && <div style={{ color: STATUS_HEX[last.status] }}>关注分 {last.concern}</div>}
+        {last && <div style={{ color: STATUS_HEX[last.status] }}>{lang === 'en' ? 'Concern score' : '关注分'} {last.concern}</div>}
       </div>
       <svg width={pct(100)} height={H} className="block mt-1 overflow-visible">
         <line x1={pct(padX)} y1={y(0)} x2={pct(100 - padX)} y2={y(0)} stroke="#e5e7eb" strokeWidth="1" />
@@ -185,10 +210,12 @@ function DimensionSpark({ name, points, id }: { name: string; points: ScreeningP
   );
 }
 
-export function ScreeningHistory({ history, current }: {
+export function ScreeningHistory({ history, current, lang = 'zh' }: {
   history: unknown;
   current: { id?: string | null; createdAt?: string | null; scores: DimensionScore[] };
+  lang?: Lang;
 }) {
+  const tr = trFor(lang);
   const series = screeningSeries(history, current);
   const now = series[series.length - 1];
   const dims = t1AnswersOf(current.scores).dimensions;
@@ -202,10 +229,11 @@ export function ScreeningHistory({ history, current }: {
       <div className="border-b border-brand-cream pb-2.5">
         <h3 className="text-sm font-extrabold text-brand-forest flex items-center gap-1.5">
           <History size={15} className="text-brand-moss" />
-          历次筛查对照
+          {tr('历次筛查对照', 'Past screenings compared')}
         </h3>
         <p className="text-xs text-brand-charcoal/80 mt-0.5">
-          每个点是一次筛查里这一方面的「关注分」（0–8，分数越高，越建议进一步了解）；图上只有您自己做过的筛查。
+          {tr('每个点是一次筛查里这一方面的「关注分」（0–8，分数越高，越建议进一步了解）；图上只有您自己做过的筛查。',
+            'Each dot is this area’s concern score in one screening (0–8; higher means it is worth a closer look). Only your own screenings are shown.')}
         </p>
       </div>
 
@@ -213,30 +241,30 @@ export function ScreeningHistory({ history, current }: {
         <div className="flex flex-wrap gap-1.5 text-xs text-brand-charcoal/80 font-semibold">
           {series.map((p, i) => (
             <span key={p.id + i} className="px-2 py-0.5 rounded-full bg-brand-cream/60 border border-brand-stone/40">
-              第 {i + 1} 次 · {p === now ? '本次' : shortDate(p.createdAt)}
+              {lang === 'en' ? `#${i + 1}` : `第 ${i + 1} 次`} · {p === now ? tr('本次', 'This time') : shortDate(p.createdAt, lang)}
             </span>
           ))}
         </div>
       )}
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        {dims.map(d => <DimensionSpark key={d.dimensionId} id={d.dimensionId} name={d.dimensionName} points={series} />)}
+        {dims.map(d => <DimensionSpark key={d.dimensionId} id={d.dimensionId} name={dimensionNameIn(lang, d.dimensionId, d.dimensionName)} points={series} lang={lang} />)}
       </div>
 
       {series.length === 1 ? (
         <p className="text-xs text-brand-charcoal/80 leading-relaxed font-semibold">
-          这是第一次报告，图上只有这一次的点。三个月后再做一次，就能看到变化。
+          {tr('这是第一次报告，图上只有这一次的点。三个月后再做一次，就能看到变化。', 'This is the first report, so there is only one dot. Screen again in three months to see the change.')}
         </p>
       ) : bands.size > 1 ? (
         <p className="text-xs text-brand-charcoal/80 leading-relaxed">
-          这几次之间孩子换了年龄段，前后题目不同，请主要对照同一年龄段的几次。
+          {tr('这几次之间孩子换了年龄段，前后题目不同，请主要对照同一年龄段的几次。', 'Your child moved to a new age band between these screenings, so the questions differ. Compare mainly within the same band.')}
         </p>
       ) : null}
 
       <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-brand-charcoal/80">
         {(['normal', 'borderline', 'delay'] as const).map(s => (
           <span key={s} className="flex items-center gap-1 whitespace-nowrap">
-            <span className={`w-2.5 h-2.5 rounded-full ${STATUS_DOT[s]}`} /> {STATUS_WORDING[s].label}
+            <span className={`w-2.5 h-2.5 rounded-full ${STATUS_DOT[s]}`} /> {statusWordingIn(lang, s).label}
           </span>
         ))}
       </div>

@@ -34,9 +34,22 @@ import dotenv from 'dotenv';
 import * as mysqlDb from './src/db/mysql';
 import { isAllowedAssetUrl } from './src/utils/assetUrl';
 import { createAdminRouter } from './src/admin/routes';
+import { resolveServiceRelationsSwitch } from './src/serviceRelations/switch';
+import { decideAttach, relationAfterConsent, resolveLinkSource, type RelationSource } from './src/serviceRelations/rules';
+import {
+  displayNameOf,
+  readLinkSource,
+  readSwitchSource,
+  type ServiceSwitchPrompt,
+  type SwitchSource,
+} from './src/serviceRelations/switchSource';
 import { developmentIndexFor, resolveDevIndexBasis } from './src/developmentIndex/basis';
 import { notifyExpertBooking } from './src/notify';
-import { inviteChannelStatus, sendHandoffInvite, sendVerificationCode } from './src/sms';
+import { inviteChannelStatus, proxySmsChannelReady, sendHandoffInvite, sendProxySms, sendVerificationCode } from './src/sms';
+import { finishProxySms, reserveProxySms } from './src/db/proxySms';
+import { parseEntryCode, resolveProxySms } from './src/serviceRelations/proxySms';
+import { referrerEntryUrl } from './src/admin/units';
+import { findCompanyById, findReferrer } from './src/admin/adminStore';
 import { generateOutTradeNo, isValidOutTradeNo } from './src/utils/outTradeNo';
 import {
   generateReportLinkToken,
@@ -48,6 +61,7 @@ import { renderParentExportHtml } from './src/admin/exportView';
 import { renderableReportOf } from './src/utils/reportHistory';
 import { readServiceType } from './src/utils/serviceTypes';
 import { isValidCompanySlug } from './src/utils/companySlug';
+import { headerUnitLookup } from './src/serviceRelations/headerUnit';
 import { ageBandOf, latestAssessedAgeMonth } from './src/utils/ageBandDrift';
 import { calculateAgeMonth } from './src/utils/dateUtils';
 import { planT2 } from './src/t2/routing';
@@ -101,10 +115,12 @@ import { DIMENSIONS_DATA } from './src/data';
 import type { UnlockScope } from './src/types';
 import { PARENT_WORDING_CLAUSE } from './src/utils/parentWording';
 import { assertT1ReportSwitches, generateT1Report, t1ReportInputOf } from './src/t1report/report';
+import { generateT1ReportEn } from './src/t1report/en';
 import { generateLegacyFallbackReport } from './src/t1report/legacy';
 import { BRAND_FONT_DIR, BRAND_FONT_LINK_TAG, BRAND_FONT_STACK } from './src/brandFont';
 import { createMediaProxy, resolveMediaUpstream } from './src/mediaProxy';
 import { resolveDemoLoginCode } from './src/demoLogin';
+import { pickPhoneAccount } from './src/phoneIdentity';
 import { handoffInviteUrl, resolveHandoffSourceConfig, resolveHandoffTargetConfig } from './src/handoff/core';
 import { SINGLE_FORM_PER_DIMENSION, singleFormPlan } from './src/t2/interimPlan';
 import { isTrainingPath, resolveTrainingPriceFen } from './src/t2/trainingGate';
@@ -300,6 +316,15 @@ const T2_RATER_V2 = resolvePaywallSwitch('T2_RATER_V2', process.env.T2_RATER_V2)
 // 畫面要知道 —— 舊快照沒有東西可看 —— 所以由 `GET /api/report-config` 帶到前端。A、B 都適用。同一套 fail-closed 解析。
 const T1_NO_WEEKLY_PLAN = resolvePaywallSwitch('T1_NO_WEEKLY_PLAN', process.env.T1_NO_WEEKLY_PLAN);
 
+// T1 中英雙語（客戶 2026-12-03，規格 docs/specs/t1-bilingual.md，A、B 都適用）：開著時家長端畫語言切換鈕
+// （`GET /api/report-config` 帶 `bilingual`），`POST /api/report` 收 `lang: 'en'` 產英文報告（`src/t1report/en/`）。
+// 關著＝畫面沒有切換鈕、`lang` 一律當中文。同一套 fail-closed 解析。
+const T1_BILINGUAL = resolvePaywallSwitch('T1_BILINGUAL', process.env.T1_BILINGUAL);
+// 英文報告只有新版（`src/t1report/en.ts`）：開了雙語沒開新版報告，英文家長會拿到中文的舊版 → 起不來。
+if (T1_BILINGUAL && !T1_REPORT_REAL) {
+  throw new Error('T1_BILINGUAL requires T1_REPORT_REAL=1: the English report only exists in the new T1 report (src/t1report/en.ts).');
+}
+
 // 後台匯總的發育指數用哪一種算法（使用者 2026-10-18：「兩個都做，用開關來調整」）：`peer`（預設）＝同齡估算（#68）、
 // `attainment`＝達成率（客戶 SXK-ASQ3 HTML 的 85／70／55 參考帶，`src/developmentIndex/attainment.ts`）。A、B 都適用；
 // 兩種都只出那五個值，欄位不變。認不得的值起不來。
@@ -330,6 +355,21 @@ const LEGAL_DOCS = LEGAL_DOCS_REQUESTED && APP_MODE === 'full';
 // **只在專案 A**（B 本來就有，設了不生效，啟動印一行）。同一套 fail-closed 解析。
 const A_COMPANIES_REQUESTED = resolvePaywallSwitch('A_COMPANIES', process.env.A_COMPANIES);
 const A_COMPANIES = A_COMPANIES_REQUESTED && APP_MODE === 'full';
+// 身分開關（#115，ADR-0020 第 1 點，止血）：開著時家長登入以**手機號**找帳號 —— 這支手機已經有帳號就登入那個，
+// 不管連結帶的是哪個單位；沒有才照連結（`?c=`）建，建立時寫下的歸屬就是篩查渠道。同一支手機已有好幾個帳號
+// （重複尚未合併）時登入有報告／訂單的那一個（`src/phoneIdentity.ts`）。B→A 交接照同一條規則。
+// 關著＝一行不動（ADR-0002：歸屬＋手機號）。**只在專案 A**（B 設了不生效，啟動印一行）。同一套 fail-closed 解析。不用遷移。
+const A_PHONE_IDENTITY_REQUESTED = resolvePaywallSwitch('A_PHONE_IDENTITY', process.env.A_PHONE_IDENTITY);
+const A_PHONE_IDENTITY = A_PHONE_IDENTITY_REQUESTED && APP_MODE === 'full';
+// 服務關係（#118 起，ADR-0020）：開著時家長「現在由哪個單位、哪位推薦人服務」另外記在 `service_relations`、可以改派；
+// 後台範圍、連結掛上、頁首徽章與客服二維碼（#121）等改看它（`src/serviceRelations/`）。關著＝一行不動。**只在專案 A**、要同時開 `A_PHONE_IDENTITY`
+// 與 `A_COMPANIES`（否則起不來）；B 設了不生效（啟動印一行）。⚠️ 要先跑 `2026-11-23-service-relations.sql`。
+const SERVICE_RELATIONS_SWITCH = resolveServiceRelationsSwitch(process.env.SERVICE_RELATIONS, {
+  projectA: APP_MODE === 'full',
+  aCompanies: A_COMPANIES,
+  identityByPhone: A_PHONE_IDENTITY,
+});
+const SERVICE_RELATIONS = SERVICE_RELATIONS_SWITCH.enabled;
 
 // 訓練計劃與居家訓練使用權（客戶 10/22，issue #91 起，規格 docs/specs/client-changes-2026-10-22-3-plan.md，ADR-0013）：
 // 開著時線上干預那幾支（每週活動、整期計劃、片庫、單支活動、打卡、提醒）只看「有沒有一段還沒到期的使用權」
@@ -342,6 +382,11 @@ if (TRAINING_PLAN_REQUESTED && APP_MODE === 'full' && !TRAINING_PUSH_V3) {
   throw new Error('TRAINING_PLAN=1 需要同時設 TRAINING_PUSH_V3=1（使用權的長度對齊 v3 推送規則的一期 12 週）');
 }
 const TRAINING_PLAN = TRAINING_PLAN_REQUESTED && APP_MODE === 'full';
+
+// 代填之後寄登入簡訊給家長（使用者 2026-11-24，`src/serviceRelations/proxySms.ts`）：預設關；要先跑 2026-11-26-proxy-sms.sql。
+const PROXY_SMS = resolveProxySms(resolvePaywallSwitch('PROXY_SMS', process.env.PROXY_SMS), {
+  projectA: APP_MODE === 'full', serviceRelations: SERVICE_RELATIONS, trainingPlan: TRAINING_PLAN,
+});
 // T1 → T2 優惠券（客戶 11/03 簡報第 21、29 頁，規格 docs/specs/client-changes-2026-11-03.md〈優惠券〉，`src/t2/coupon.ts`）：
 // 開著時後台「优惠券」分頁（全域管理員）批量產碼、改折法、看使用狀況，家長在 T2 卡價錢下兌一張（`/api/coupon`），
 // 之後 T2 的訂單照折後價開（`/api/payment/create`）。每位家長只能用一張、不綁渠道。關著＝那幾支不註冊（404）、價錢照舊。
@@ -357,6 +402,11 @@ const REVENUE_SPLIT = REVENUE_SPLIT_REQUESTED && APP_MODE === 'full';
 const TEST_VIP_CODE = resolveTestCode('TEST_VIP_CODE', process.env.TEST_VIP_CODE);
 const TEST_COUPON_CODE = resolveTestCode('TEST_COUPON_CODE', process.env.TEST_COUPON_CODE);
 assertDistinctTestCodes(TEST_VIP_CODE, TEST_COUPON_CODE);
+// 清分改看服務關係、加上篩查渠道（#122，ADR-0020 第 3、8 點）：開著時新訂單的對方看 `service_relations`、
+// 篩查渠道（`users.company_id`）與服務單位不同且設了篩查渠道比例時從對方那一份先切；後台清分頁可設篩查渠道比例、
+// 兌換碼對帳多列單位與推薦人兩方金額。服務關係開關與清分都開著才生效；⚠️ 要先跑 `2026-11-24-split-screening.sql`。
+// 關著＝與 #122 之前一行不差。
+const SPLIT_BY_SERVICE_RELATIONS = SERVICE_RELATIONS && REVENUE_SPLIT;
 // 微信支付手續費（萬分比，暫採 60＝0.6%）：清分分的是扣掉手續費之後的金額；開單時記在快照上。認不得起不來。
 const WECHAT_FEE_BP = resolveFeeBp(process.env.WECHAT_FEE_BP);
 
@@ -366,7 +416,11 @@ const WECHAT_FEE_BP = resolveFeeBp(process.env.WECHAT_FEE_BP);
  */
 async function resolvePaymentSplit(userId: number): Promise<SplitSnapshot | null> {
   if (!REVENUE_SPLIT) return null;
-  const [rates, who] = await Promise.all([loadSplitRates(), loadSplitAttribution(userId)]);
+  const serviceRelations = SPLIT_BY_SERVICE_RELATIONS;
+  const [rates, who] = await Promise.all([
+    loadSplitRates({ screening: serviceRelations }),
+    loadSplitAttribution(userId, { serviceRelations }),
+  ]);
   return resolveSplit(rates, who, WECHAT_FEE_BP);
 }
 
@@ -1056,10 +1110,15 @@ app.post('/api/report', async (req: express.Request, res: express.Response) => {
     }
 
     if (T1_REPORT_REAL) {
-      const outcome = await generateT1Report(t1ReportInputOf(child, scores), t1ReportEngine, {
-        ...(T1_REPORT_1022 ? { writing: '1022' as const } : {}),
-        nextStep: APP_MODE === 't1only' ? 'expert' : 't2',
-      });
+      // 雙語（`T1_BILINGUAL`）：家長畫面是英文時前端帶 `lang: 'en'`，產英文報告（快照帶 `lang: 'en'`）；開關關著一律中文。
+      const english = T1_BILINGUAL && req.body?.lang === 'en';
+      const nextStep = APP_MODE === 't1only' ? 'expert' as const : 't2' as const;
+      const outcome = english
+        ? await generateT1ReportEn(t1ReportInputOf(child, scores), t1ReportEngine, { nextStep })
+        : await generateT1Report(t1ReportInputOf(child, scores), t1ReportEngine, {
+          ...(T1_REPORT_1022 ? { writing: '1022' as const } : {}),
+          nextStep,
+        });
       if (!outcome.isAiGenerated) {
         console.warn(`[T1 report] template (${outcome.aiEngine}):`, outcome.errors.slice(0, 8).join(' | '));
       }
@@ -3019,7 +3078,7 @@ app.get('/api/db/status', (req, res) => {
  * （`src/utils/reportLayout.ts`），所以公開、不需登入；只帶開關，不帶任何資料。
  */
 app.get('/api/report-config', (_req, res) => {
-  res.json({ noWeeklyPlan: T1_NO_WEEKLY_PLAN });
+  res.json({ noWeeklyPlan: T1_NO_WEEKLY_PLAN, bilingual: T1_BILINGUAL });
 });
 
 /**
@@ -4035,10 +4094,105 @@ app.post('/api/auth/sms/request', async (req, res) => {
 });
 
 /**
+ * 建一個手機號帳號；只在專案 A、撞唯一鍵時重查並回既有的那一個（`created: false`）：
+ * - 兩個請求同時建，後到的撞上（`uk_company_phone` 或 `uk_a_active_phone`）——先寫進去的那一個就是帳號
+ * - #116 的手機號唯一鍵（`uk_a_active_phone`）加上之後、身分開關卻關著：照（歸屬，手機號）找不到、建又撞號。
+ *   那個鍵在 A 的意思就是一支手機一個啟用中的帳號，所以以手機號找那一個（review；以前回 500）
+ * B 照舊丟出（ADR-0002 的身分在 B 一個字都不變）。
+ */
+async function createPhoneUserOrExisting(phone: string, companyId: number | null): Promise<any> {
+  try {
+    const id = await withTimeout(mysqlDb.createPhoneUser(phone, companyId), 2000);
+    return { id, phone, company_id: companyId, created: true };
+  } catch (err: any) {
+    if (APP_MODE !== 'full' || err?.code !== 'ER_DUP_ENTRY') throw err;
+    const existing =
+      (await withTimeout(findLoginAccount(companyId, phone), 2000)) ??
+      pickPhoneAccount(await withTimeout(mysqlDb.listUsersByPhone(phone), 2000));
+    if (!existing) throw err;
+    return { ...existing, created: false };
+  }
+}
+
+/**
+ * 這支手機號在這次登入該進哪一個帳號（找不到回 null，由呼叫端建）。
+ * 身分開關開著（只在 A）：只看手機號，不看歸屬；有好幾個時照 `pickPhoneAccount` 固定挑一個。
+ * 關著：（歸屬，手機號）這一組（ADR-0002）。
+ */
+async function findLoginAccount(companyId: number | null, phone: string): Promise<any | null> {
+  if (A_PHONE_IDENTITY) return pickPhoneAccount(await mysqlDb.listUsersByPhone(phone));
+  return mysqlDb.findUserByPhone(companyId, phone);
+}
+
+/**
+ * 服務關係的來源 → 規則用的 `RelationSource`（#118／#120，ADR-0020；`SERVICE_RELATIONS` 開著才呼叫）。
+ * - 連結：單位要啟用（`findCompanyBySlug` 只回啟用的）；推薦人照代號在那個單位裡找，找不到、不屬於、停用＝只帶單位
+ *   （個人治療師單位的單位連結指向那位推薦人）
+ * - 兌換碼：只認**這位家長自己用掉的**那一組；推薦人停用或沒有單位＝沒有來源；單位層的碼（#124）＝那個單位
+ * - 優惠券（2026-11-25 起綁推薦人）：同兌換碼的推薦人那一半；之前沒綁推薦人的批次（含測試優惠碼）＝沒有來源
+ */
+async function relationSourceOf(userId: number, source: SwitchSource): Promise<RelationSource | null> {
+  if (source.kind === 'coupon') {
+    const owner = await withTimeout(mysqlDb.findUsedCouponOwner(userId, source.couponId), 2000);
+    if (!owner || owner.referrerId === null) return null;
+    const referrer = await withTimeout(mysqlDb.findReferrerById(owner.referrerId), 2000);
+    if (!referrer || !referrer.active || referrer.companyId === null) return null;
+    return { kind: 'code', companyId: referrer.companyId, referrerId: referrer.id };
+  }
+  if (source.kind === 'code') {
+    const owner = await withTimeout(mysqlDb.findUsedCodeOwner(userId, source.codeId), 2000);
+    if (!owner) return null;
+    if (owner.referrerId !== null) {
+      const referrer = await withTimeout(mysqlDb.findReferrerById(owner.referrerId), 2000);
+      if (!referrer || !referrer.active || referrer.companyId === null) return null;
+      return { kind: 'code', companyId: referrer.companyId, referrerId: referrer.id };
+    }
+    // 單位層的碼（#124）：掛到那個單位、推薦人空（規則同單位連結）；個人治療師單位掛到那位推薦人。單位停用＝沒有來源。
+    if (owner.companyId === null || !owner.companyActive) return null;
+    const unitReferrer = await withTimeout(mysqlDb.findLinkReferrer(owner.companyId, null), 2000);
+    return unitReferrer?.active
+      ? { kind: 'code', companyId: owner.companyId, referrerId: unitReferrer.id }
+      : { kind: 'company_link', companyId: owner.companyId };
+  }
+  const company = await withTimeout(mysqlDb.findCompanyBySlug(source.companySlug), 2000);
+  if (!company) return null;
+  const referrer =
+    (source.referrerCode !== null ? await withTimeout(mysqlDb.findLinkReferrer(company.id, source.referrerCode), 2000) : null) ??
+    (await withTimeout(mysqlDb.findLinkReferrer(company.id, null), 2000));
+  return resolveLinkSource({ id: company.id, active: company.active }, referrer);
+}
+
+/**
+ * 家長自己帶來的來源（連結、兌換碼）照 `decideAttach`：還沒有服務關係就掛上（紀錄原因＝連結／兌換碼）；
+ * 已經有了而來源不同，回提示資料（#120，家長選「換」才打 `/api/service-relation/switch`）；其他不動。
+ */
+async function applyServiceSource(
+  userId: number,
+  source: SwitchSource,
+  { ask = true }: { ask?: boolean } = {}
+): Promise<{ attached: boolean; prompt: ServiceSwitchPrompt | null }> {
+  const relationSource = await relationSourceOf(userId, source);
+  const current = await withTimeout(mysqlDb.getServiceRelationByUserId(userId), 2000);
+  const decision = decideAttach(current, relationSource);
+  if (decision.kind === 'attach') {
+    return { attached: await withTimeout(mysqlDb.attachServiceRelation(userId, decision.to, source.kind), 2000), prompt: null };
+  }
+  if (decision.kind === 'ask' && ask) {
+    const [from, to] = await Promise.all([
+      withTimeout(mysqlDb.serviceRelationNames(decision.current), 2000),
+      withTimeout(mysqlDb.serviceRelationNames(decision.to), 2000),
+    ]);
+    return { attached: false, prompt: { currentName: displayNameOf(from), toName: displayNameOf(to), source } };
+  }
+  return { attached: false, prompt: null };
+}
+
+/**
  * 核對驗證碼。成功即登入 —— **第一次成功時建立帳號**，歸屬在那一刻寫入。
  *
  * 帳號是以（歸屬，手機號）這一組去找的，不是手機號本身：同一支手機號在兩家
  * 合作公司是兩位家長（`docs/adr/0002-parent-identity-is-company-plus-phone.md`）。
+ * 身分開關 `A_PHONE_IDENTITY` 開著（只在 A，ADR-0020）時只看手機號，見 `findLoginAccount`。
  */
 app.post('/api/auth/sms/verify', async (req, res) => {
   const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
@@ -4104,7 +4258,7 @@ app.post('/api/auth/sms/verify', async (req, res) => {
     // 都是**沒有副作用的讀**，都有兩秒的預算會逾時，而排在作廢之後的那一次
     // 逾時會把家長手上那組正確的驗證碼一起帶走：他按「重新获取」撞上冷卻期，
     // 被擋在門外一分鐘，手裡拿著一組再也驗不過的號碼。讀先做完不少任何保護。
-    const existing = await withTimeout(mysqlDb.findUserByPhone(scope.companyId, phone), 2000);
+    const existing = await withTimeout(findLoginAccount(scope.companyId, phone), 2000);
 
     // 先作廢再建帳號。反過來的話，同一組驗證碼在兩個同時進來的請求裡都會通過。
     if (!await withTimeout(mysqlDb.consumeSmsCode(row.id), 2000)) {
@@ -4115,9 +4269,27 @@ app.post('/api/auth/sms/verify', async (req, res) => {
     let user = existing;
     if (!user) {
       // 歸屬只在這一行寫得進去，此後不再改變 —— 已有帳號的家長走的是上面那條路。
-      const newUserId = await withTimeout(mysqlDb.createPhoneUser(phone, scope.companyId), 2000);
-      user = { id: newUserId, phone, company_id: scope.companyId };
-      console.log(`[MySQL] Registered phone account (company: ${scope.companyId ?? '未归属'})`);
+      user = await createPhoneUserOrExisting(phone, scope.companyId);
+      if (user.created) console.log(`[MySQL] Registered phone account (company: ${scope.companyId ?? '未归属'})`);
+    }
+
+    // 服務關係（#118／#120）：這次進站的連結（`visitLink`），沒有就用記下的那一組（`companySlug`＋`referrerCode`）。
+    // 還沒有服務關係就掛上；已經有了而來源不同，回應多帶 `serviceSwitch`（換人提示）。出錯不擋登入（帳號已經確定），記一行。
+    let serviceSwitch: ServiceSwitchPrompt | null = null;
+    // 記下的那一組是**第一次**進站的連結：只用來掛上還沒有服務關係的家長，不拿來問——否則改派過的家長每次登入
+    // 都會被問要不要換回第一位（review）。要問只看這次進站的連結。
+    const visitLink = SERVICE_RELATIONS ? readLinkSource(req.body?.visitLink) : null;
+    const storedLink = SERVICE_RELATIONS && !visitLink
+      ? readLinkSource({ companySlug: req.body?.companySlug, referrerCode: req.body?.referrerCode })
+      : null;
+    const entryLink = visitLink ?? storedLink;
+    if (entryLink) {
+      serviceSwitch = await applyServiceSource(Number(user.id), entryLink, { ask: visitLink !== null })
+        .then(r => r.prompt)
+        .catch((err: any) => {
+          console.warn('[ServiceRelation] entry link failed:', err.message);
+          return null;
+        });
     }
 
     const sessionUserId: UserId = String(user.id);
@@ -4144,6 +4316,8 @@ app.post('/api/auth/sms/verify', async (req, res) => {
       phone,
       token: signToken(sessionUserId),
       child, completedScores, orders, reportHistory,
+      // 不用問的時候不帶這一欄：回應形狀與以前一樣。
+      ...(serviceSwitch ? { serviceSwitch } : {}),
     });
   } catch (err: any) {
     // 建帳號寫不進去就是失敗。**不得**退回記憶體再發一張通行證 ——
@@ -4240,12 +4414,12 @@ tier2Only.use(createHandoffTargetRouter({
   config: HANDOFF_TARGET_CONFIG,
   dbReady: () => mysqlDb.isConfigured(),
   fetchImpl: fetch,
-  // A 的家長全部未歸屬（ADR-0002 的範圍＝未歸屬）。
+  // 關著：A 的家長以未歸屬找（ADR-0002 的範圍＝未歸屬）。身分開關開著：只看手機號，已有帳號（不管歸屬）就轉進那一個。
   findUserIdByPhone: async phone => {
-    const user = await withTimeout(mysqlDb.findUserByPhone(null, phone), 2000);
+    const user = await withTimeout(findLoginAccount(null, phone), 2000);
     return user ? Number(user.id) : null;
   },
-  createUser: phone => withTimeout(mysqlDb.createPhoneUser(phone, null), 2000),
+  createUser: async phone => Number((await createPhoneUserOrExisting(phone, null)).id),
   loadData: readHandoffParentData,
   saveData: (userId, data) =>
     withTimeout(mysqlDb.saveUserData(userId, null, data.child, data.completedScores, data.orders, data.reportHistory), 2000),
@@ -4492,25 +4666,28 @@ tier2Only.get('/api/home/config', (_req, res) => {
   res.json({ enabled: HOME_V2_REQUESTED, homeMedia: HOME_MEDIA, companies: A_COMPANIES });
 });
 
+/** 頁首徽章與客服二維碼的進站代號（`?c=`）：去頭尾空白、轉小寫；沒帶或形狀不對是 null。 */
+function companySlugQuery(req: express.Request): string | null {
+  const raw = req.query.c;
+  const slug = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  return slug && isValidCompanySlug(slug) ? slug : null;
+}
+
 /**
  * 專案 A 頁首的合作公司徽章（`A_COMPANIES`，#90）：回 `{company: {name, logoUrl} | null}`。**公開**（登入前也畫）。
  * 帶了通行證看帳號上的歸屬（不可逆，以它為準 —— 進站代號可能是後來另一家的連結）；沒帶看 `?c=`。
+ * 服務關係開著（`SERVICE_RELATIONS`，#121）：帶了通行證改看服務關係的單位，沒有服務關係＝`company: null`；改派後下一次讀就換。
  * 沒歸屬、查無、停用、逾時一律 `company: null`（頁首照規格一）。LOGO 網址再擋一次（會進 `<img src>`）。
  */
 (A_COMPANIES ? app : express.Router()).get('/api/company-badge', async (req, res) => {
   const none = () => res.json({ company: null });
   try {
     if (!mysqlDb.isConfigured()) return none();
-    const userId = toDbUserId(currentUserId(req));
+    const lookup = headerUnitLookup({ serviceRelations: SERVICE_RELATIONS, userId: toDbUserId(currentUserId(req)), slug: companySlugQuery(req) });
     let row: mysqlDb.CompanyBadgeRow | null = null;
-    if (userId !== null) {
-      row = await withTimeout(mysqlDb.findCompanyBadgeByUserId(userId), 2000);
-    } else {
-      const raw = req.query.c;
-      const slug = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
-      if (!slug || !isValidCompanySlug(slug)) return none();
-      row = await withTimeout(mysqlDb.findCompanyBadgeBySlug(slug), 2000);
-    }
+    if (lookup.kind === 'service_relation') row = await withTimeout(mysqlDb.findServiceCompanyBadgeByUserId(lookup.userId), 2000);
+    else if (lookup.kind === 'account') row = await withTimeout(mysqlDb.findCompanyBadgeByUserId(lookup.userId), 2000);
+    else if (lookup.kind === 'slug') row = await withTimeout(mysqlDb.findCompanyBadgeBySlug(lookup.slug), 2000);
     if (!row) return none();
     const logoUrl = row.logoUrl && isAllowedAssetUrl(row.logoUrl) ? row.logoUrl : null;
     return res.json({ company: { name: row.name, logoUrl } });
@@ -4523,21 +4700,17 @@ tier2Only.get('/api/home/config', (_req, res) => {
 /**
  * 企業微信客服二維碼（使用者 2026-11-10，`src/wecomQr/store.ts`）：回 `{url}`，家長端「1 对 1 专家咨询」那張圖。**公開**（只回一個圖片網址）。
  * 先看家長歸屬那家公司自己的（`A_COMPANIES` 開著才看；登入看帳號、沒登入看 `?c=`），沒有退預設那張，都沒有回 `null`
- * （前端照舊用內建的 `/kefu-qr.jpg`）。A、B 都有（B 2026-11-19 起；B 本來就分合作公司，不看 `A_COMPANIES`，檔案在 `/media/wecom`）。
+ * （前端照舊用內建的 `/kefu-qr.jpg`）。服務關係開著（#121）：登入了改看服務關係的單位，沒有服務關係退預設那張。A、B 都有（B 2026-11-19 起；B 本來就分合作公司，不看 `A_COMPANIES`，檔案在 `/media/wecom`）。
  */
 app.get('/api/wecom-qr', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
     if ((A_COMPANIES || APP_MODE === 't1only') && mysqlDb.isConfigured()) {
-      const userId = toDbUserId(currentUserId(req));
+      const lookup = headerUnitLookup({ serviceRelations: SERVICE_RELATIONS, userId: toDbUserId(currentUserId(req)), slug: companySlugQuery(req) });
       let companyId: number | null = null;
-      if (userId !== null) {
-        companyId = await withTimeout(mysqlDb.findActiveCompanyIdByUserId(userId), 2000);
-      } else {
-        const raw = req.query.c;
-        const slug = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
-        if (slug && isValidCompanySlug(slug)) companyId = await withTimeout(mysqlDb.findActiveCompanyIdBySlug(slug), 2000);
-      }
+      if (lookup.kind === 'service_relation') companyId = await withTimeout(mysqlDb.findServiceActiveCompanyIdByUserId(lookup.userId), 2000);
+      else if (lookup.kind === 'account') companyId = await withTimeout(mysqlDb.findActiveCompanyIdByUserId(lookup.userId), 2000);
+      else if (lookup.kind === 'slug') companyId = await withTimeout(mysqlDb.findActiveCompanyIdBySlug(lookup.slug), 2000);
       if (companyId !== null) {
         const own = await findWecomQr(MEDIA_DIR, { companyId });
         if (own) return res.json({ url: own });
@@ -4596,16 +4769,76 @@ const redeemLimiter = createRedeemLimiter();
       res.json({ months: TEST_VIP_MONTHS, endsOn: state.endsOn ?? range.endsOn });
       return;
     }
-    const outcome = code ? await withTimeout(redeemCodeForUser(dbUserId, code, calendarDateOf(new Date())), 5000) : { ok: false as const };
+    const outcome = code ? await withTimeout(redeemCodeForUser(dbUserId, code, calendarDateOf(new Date()), { unitCodes: SERVICE_RELATIONS }), 5000) : { ok: false as const };
     if (!outcome.ok) {
       res.status(400).json({ error: '兑换码不正确或已使用', code: 'REDEEM_INVALID' });
       return;
     }
     const state = await trainingPassOf(dbUserId);
-    res.json({ months: outcome.months, endsOn: state.endsOn ?? outcome.endsOn });
+    // 服務關係（#120）：還沒有就掛到這組碼的推薦人與他的單位；已經由別人服務就回換人提示。碼照樣用掉、使用權照樣發。
+    const serviceSwitch = SERVICE_RELATIONS
+      ? await applyServiceSource(dbUserId, { kind: 'code', codeId: outcome.codeId })
+          .then(r => r.prompt)
+          .catch((err: any) => {
+            console.warn('[ServiceRelation] redeem attach failed:', err.message);
+            return null;
+          })
+      : null;
+    res.json({ months: outcome.months, endsOn: state.endsOn ?? outcome.endsOn, ...(serviceSwitch ? { serviceSwitch } : {}) });
   } catch (err: any) {
     console.error('[Redeem] failed:', err.message);
     res.status(500).json({ error: '暂时无法兑换，请稍后再试。' });
+  }
+});
+
+/** 已登入、資料庫裡有這位家長 → 資料庫的使用者編號；否則 null（呼叫端回 401）。 */
+async function serviceParentOf(req: express.Request): Promise<number | null> {
+  const userId = currentUserId(req);
+  const dbUserId = toDbUserId(userId);
+  if (!userId || dbUserId === null || !mysqlDb.isConfigured() || (await sessionAccountMissing(userId))) return null;
+  return dbUserId;
+}
+
+/**
+ * 已登入的家長點了單位或推薦人的連結（#120）：前端一進站看到 `?c=` 就打這一支。還沒有服務關係就掛上
+ * （`{attached: true}`）；已經有了而來源不同回 `{attached: false, serviceSwitch}`；其他 `{attached: false}`。
+ * `SERVICE_RELATIONS` 關著不註冊（404）。
+ */
+(SERVICE_RELATIONS ? app : express.Router()).post('/api/service-relation/link', async (req, res) => {
+  try {
+    const userId = await serviceParentOf(req);
+    if (userId === null) return void res.status(401).json({ error: '请先登录。', code: 'UNAUTHENTICATED' });
+    const link = readLinkSource(req.body);
+    if (!link) return void res.json({ attached: false });
+    const result = await applyServiceSource(userId, link);
+    res.json({ attached: result.attached, ...(result.prompt ? { serviceSwitch: result.prompt } : {}) });
+  } catch (err: any) {
+    console.error('[ServiceRelation] link failed:', err.message);
+    res.status(500).json({ error: '暂时无法处理，请稍后再试。' });
+  }
+});
+
+/**
+ * 家長在換人提示裡選「換」（#120）：`{source}` 是提示原樣送回的來源。伺服器照來源重查、用同一份規則
+ * （`relationAfterConsent`）重算，要換才寫（紀錄：家長自己、原因＝連結／兌換碼），回 `{changed}`；
+ * 規則說不用換（已經是同一個、來源認不得、不是自己用掉的碼）就不寫。服務關係在這中間被改過回 409。
+ */
+(SERVICE_RELATIONS ? app : express.Router()).post('/api/service-relation/switch', async (req, res) => {
+  try {
+    const userId = await serviceParentOf(req);
+    if (userId === null) return void res.status(401).json({ error: '请先登录。', code: 'UNAUTHENTICATED' });
+    const source = readSwitchSource(req.body?.source);
+    if (!source) return void res.status(400).json({ error: '来源不正确。', code: 'INVALID_SOURCE' });
+    const relationSource = await relationSourceOf(userId, source);
+    const current = await withTimeout(mysqlDb.getServiceRelationByUserId(userId), 2000);
+    const to = relationAfterConsent(current, relationSource);
+    if (to === null) return void res.json({ changed: false });
+    const outcome = await withTimeout(mysqlDb.parentSwitchServiceRelation(userId, current, to, source.kind), 2000);
+    if (outcome === 'stale') return void res.status(409).json({ error: '刚刚已经有变动，请重新整理后再试。', code: 'STALE' });
+    res.json({ changed: true });
+  } catch (err: any) {
+    console.error('[ServiceRelation] switch failed:', err.message);
+    res.status(500).json({ error: '暂时无法更换，请稍后再试。' });
   }
 });
 
@@ -4663,7 +4896,17 @@ const parentCouponOf = (c: StoredCoupon): ParentCoupon => ({
       if (outcome.reason === 'already_claimed') return void res.status(409).json({ error: COUPON_ALREADY_CLAIMED, code: 'COUPON_ALREADY_CLAIMED' });
       return void res.status(400).json({ error: COUPON_INVALID, code: 'COUPON_INVALID' });
     }
-    res.json({ coupon: parentCouponOf(outcome.coupon) });
+    // 服務關係（2026-11-25 起優惠券綁推薦人，規則同兌換碼）：還沒有就掛到這張券的推薦人與他的單位；已經由別人服務
+    // 就回換人提示。券照樣用掉。之後的 T2 訂單照開單那一刻的服務關係清分（ADR-0016）。
+    const serviceSwitch = SERVICE_RELATIONS
+      ? await applyServiceSource(dbUserId, { kind: 'coupon', couponId: outcome.coupon.id })
+          .then(r => r.prompt)
+          .catch((err: any) => {
+            console.warn('[ServiceRelation] coupon attach failed:', err.message);
+            return null;
+          })
+      : null;
+    res.json({ coupon: parentCouponOf(outcome.coupon), ...(serviceSwitch ? { serviceSwitch } : {}) });
   } catch (err: any) {
     console.error('[Coupon] claim failed:', err.message);
     res.status(500).json({ error: '暂时无法兑换，请稍后再试。' });
@@ -4748,6 +4991,31 @@ if (REPORT_SCAN_SPA) {
       console.error('[ReportLink] scan data failed:', err.message);
       res.status(500).json({ error: 'REPORT_LINK_UNAVAILABLE' });
     }
+  });
+}
+
+/**
+ * 代填簡訊的短連結（`PROXY_SMS`）：`t<推薦人>`／`u<單位>` 轉到既有的進站連結。公開、不是登入憑據。
+ * 認不得、停用、查不到或資料庫慢都轉到首頁：家長照樣能用手機號登入，帳號只認手機號。
+ */
+if (PROXY_SMS) {
+  app.get('/g/:code', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    let target = '/';
+    const entry = parseEntryCode(req.params.code);
+    try {
+      if (entry?.kind === 'referrer') {
+        const r = await withTimeout(findReferrer(entry.id), 2000);
+        const unit = r?.active && r.companyId !== null ? await withTimeout(findCompanyById(r.companyId), 2000) : null;
+        if (r && unit?.active) target = referrerEntryUrl('', r) ?? `/?c=${encodeURIComponent(unit.slug)}`;
+      } else if (entry) {
+        const unit = await withTimeout(findCompanyById(entry.id), 2000);
+        if (unit?.active) target = `/?c=${encodeURIComponent(unit.slug)}`;
+      }
+    } catch (err: any) {
+      console.warn('[ProxySms] short link lookup failed:', err.message);
+    }
+    res.redirect(302, target);
   });
 }
 
@@ -4930,7 +5198,8 @@ if (APP_MODE === 'adhd') {
 app.use(
   '/api/admin',
   createAdminRouter(
-    { multiCompany: ADMIN_MULTI_COMPANY, projectA: APP_MODE === 'full' },
+    // `serviceRelations`（#118）：開著時後台範圍改看服務關係（`src/serviceRelations/scope.ts`）。關著不帶這一欄（`/me` 的 shape 一字不動）。
+    { multiCompany: ADMIN_MULTI_COMPANY, projectA: APP_MODE === 'full', ...(SERVICE_RELATIONS ? { serviceRelations: true } : {}) },
     {
       // 硬刪要連記憶體裡這份熱備份一起刪（ADR-0006）。少了這一行，被刪掉的孩子的
       // 姓名、生日、分數與整串報告歷史會留在跑著的進程裡直到下一次重啟，而條款
@@ -4956,12 +5225,16 @@ app.use(
       wecomQrDir: MEDIA_DIR,
       // 兌換碼（#110）：只在專案 A、`TRAINING_PLAN` 開著。
       redeemCodes: TRAINING_PLAN,
+      // 代填簡訊（使用者 2026-11-24）：只在專案 A、`PROXY_SMS` 開著。
+      proxySms: PROXY_SMS ? { ready: proxySmsChannelReady, reserve: reserveProxySms, send: sendProxySms, finish: finishProxySms } : undefined,
       // 條款（11/03 第 14 頁）：只在專案 A、`LEGAL_DOCS` 開著。
       legalDocs: LEGAL_DOCS,
       // T2 優惠券（客戶 11/03）：只在專案 A、`T2_COUPON` 開著。
       coupons: T2_COUPON,
-      // 清分（ADR-0016）：只在專案 A、`REVENUE_SPLIT` 開著。
-      revenueSplit: REVENUE_SPLIT ? { feeBp: WECHAT_FEE_BP } : undefined,
+      // 清分（ADR-0016）：只在專案 A、`REVENUE_SPLIT` 開著。改看服務關係（#122）時多篩查渠道比例、兌換碼對帳的兩方金額。
+      revenueSplit: REVENUE_SPLIT
+        ? { feeBp: WECHAT_FEE_BP, ...(SPLIT_BY_SERVICE_RELATIONS ? { serviceRelations: true, planPrices: TRAINING_PLAN_PRICES } : {}) }
+        : undefined,
       // 微信分账（ADR-0017）：只在專案 A、`PROFIT_SHARING` 開著。
       profitSharing: PROFIT_SHARING
         ? {
@@ -5125,6 +5398,18 @@ export async function startServer() {
         A_COMPANIES
           ? '[SenXinKang Server] A_COMPANIES=1: project A has partner companies (entry slug sets the account owner, admin company scope).'
           : '[SenXinKang Server] A_COMPANIES is set but ignored: project B always has partner companies (A only).'
+      );
+    }
+    if (SERVICE_RELATIONS) {
+      console.log('[SenXinKang Server] SERVICE_RELATIONS=1: admin scope and entry links follow service relations (ADR-0020).');
+    } else if (SERVICE_RELATIONS_SWITCH.notice) {
+      console.log(SERVICE_RELATIONS_SWITCH.notice);
+    }
+    if (A_PHONE_IDENTITY_REQUESTED) {
+      console.log(
+        A_PHONE_IDENTITY
+          ? '[SenXinKang Server] A_PHONE_IDENTITY=1: parent login finds the account by phone only (entry slug only sets the owner of new accounts).'
+          : '[SenXinKang Server] A_PHONE_IDENTITY is set but ignored: project B keeps company + phone identity (A only).'
       );
     }
     if (LEGAL_DOCS_REQUESTED) {

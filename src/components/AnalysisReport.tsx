@@ -36,6 +36,9 @@ import { useWecomQrSrc } from './useWecomQrSrc';
 import HandoffCard from './HandoffCard';
 import type { DimensionAccess } from '../utils/access';
 import { useDesktopLayout } from '../desktop/useDesktopLayout';
+import { trFor, useLang } from '../i18n/lang';
+import { reportLangOf } from '../t1report/shape';
+import { formatAgeIn, genderIn } from '../i18n/common';
 
 /** 沒有照片時的替代標記 —— 合作公司多半不會有每位治療師的沙龍照。 */
 function SpecialistAvatar({ spec, size }: { spec: ReportSpecialist; size: number }) {
@@ -95,6 +98,7 @@ const IconComponent = ({ name, size = 20 }: { name: string; size?: number }) => 
  *   - 失敗 → 說出來，不留一個空框。
  */
 function ReportTakeawayCard({ reportId }: { reportId: string | null }) {
+  const tr = trFor(useLang());
   const [state, setState] = useState<
     | { kind: 'idle' }
     | { kind: 'loading' }
@@ -123,14 +127,14 @@ function ReportTakeawayCard({ reportId }: { reportId: string | null }) {
         });
         const data = await resp.json().catch(() => ({}));
         if (cancelled) return;
-        if (!resp.ok) throw new Error(data.error || '报告链接生成失败，请稍后再试。');
+        if (!resp.ok) throw new Error(data.error || tr('报告链接生成失败，请稍后再试。', 'Could not create the report link. Please try again later.'));
         if (!data.available) {
           setState({ kind: 'unavailable' });
           return;
         }
         setState({ kind: 'ready', qrSvg: data.qrSvg });
       } catch (err: any) {
-        if (!cancelled) setState({ kind: 'error', message: err.message || '报告链接生成失败，请稍后再试。' });
+        if (!cancelled) setState({ kind: 'error', message: err.message || tr('报告链接生成失败，请稍后再试。', 'Could not create the report link. Please try again later.') });
       }
     })();
     return () => {
@@ -156,7 +160,7 @@ function ReportTakeawayCard({ reportId }: { reportId: string | null }) {
             // 伺服器畫好的 SVG 以 data URI 帶進來，不用 dangerouslySetInnerHTML ——
             // 這張圖沒有任何理由需要注入 HTML 的能力。
             src={`data:image/svg+xml;utf8,${encodeURIComponent(state.qrSvg)}`}
-            alt="扫码在手机上打开这份报告"
+            alt={tr('扫码在手机上打开这份报告', 'Scan to open this report on your phone')}
             className="w-36 h-36"
           />
         ) : (
@@ -167,10 +171,10 @@ function ReportTakeawayCard({ reportId }: { reportId: string | null }) {
       <div className="space-y-1.5 text-center sm:text-left">
         <h3 className="text-sm font-bold text-brand-forest flex items-center gap-1.5 justify-center sm:justify-start">
           <QrCode size={15} className="text-brand-moss" />
-          把这份报告带回家
+          {tr('把这份报告带回家', 'Take this report home')}
         </h3>
         {state.kind === 'loading' && (
-          <p className="text-xs text-brand-charcoal/80">正在生成报告链接…</p>
+          <p className="text-xs text-brand-charcoal/80">{tr('正在生成报告链接…', 'Creating the report link…')}</p>
         )}
         {state.kind === 'error' && (
           <p className="text-xs text-rose-600">{state.message}</p>
@@ -178,7 +182,7 @@ function ReportTakeawayCard({ reportId }: { reportId: string | null }) {
         {/* 只留這一句（客戶 10/17，規格 client-changes-2026-10-17 §2.2 第 4 點）：網址與提醒句拿掉了。 */}
         {state.kind === 'ready' && (
           <p className="text-xs text-brand-charcoal/80 leading-relaxed max-w-md">
-            {PRODUCT.features.ui1022 ? WORDING_1022.report.qrHint : '用手机相机扫一下，这份报告就会在您自己的手机上打开，之后随时都能再看。'}
+            {tr(PRODUCT.features.ui1022 ? WORDING_1022.report.qrHint : '用手机相机扫一下，这份报告就会在您自己的手机上打开，之后随时都能再看。', 'Scan the QR code (or long-press it) to open this report on your own phone and come back to it any time.')}
           </p>
         )}
       </div>
@@ -248,6 +252,8 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
   const resumed = !historicalRecord && resumeFrom?.aiReport ? resumeFrom : null;
   // 電腦版側欄工作台：報告寬一點，ReportBody 裡兩兩並排。
   const desk = useDesktopLayout();
+  const lang = useLang();
+  const tr = trFor(lang);
   const hasT1 = completedScores.some(s => s.tierId === 'T1');
   /**
    * 1022（issue #82）：還沒有 T1 成績的家長（T1 範圍外的孩子從紅燈卡來約專家）—— 沒有報告可生成，
@@ -461,19 +467,21 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
       const response = await fetch('/api/report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        // 雙語：畫面是英文就請伺服器寫英文報告（伺服器開關關著會忽略、照寫中文）。
         body: JSON.stringify({
           child,
-          scores: completedScores
+          scores: completedScores,
+          ...(lang === 'en' ? { lang: 'en' } : {}),
         })
       });
 
       if (!response.ok) {
-        throw new Error('网络应答异常，请重试');
+        throw new Error(tr('网络应答异常，请重试', 'The network didn’t respond properly. Please try again.'));
       }
 
       const ct = response.headers.get('content-type');
       if (!ct || !ct.includes('application/json')) {
-        throw new Error('服务器响应格式不正确，未能生成AI评估报告');
+        throw new Error(tr('服务器响应格式不正确，未能生成AI评估报告', 'The server response was not in the expected format, so the report could not be created.'));
       }
 
       const data = await response.json();
@@ -506,7 +514,7 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
       console.error(e);
       // 家長看得懂才有用：「生成中偏离」與「未知微差」既沒說發生什麼，
       // 也沒說接下來能做什麼（issue #18 / p.10）。
-      setError('AI 报告生成失败：' + (e.message || '请稍后再试一次'));
+      setError(tr('AI 报告生成失败：', 'The AI report could not be created: ') + (e.message || tr('请稍后再试一次', 'Please try again later.')));
     } finally {
       setLoading(false);
     }
@@ -613,8 +621,8 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
       /* 1022（使用者 2026-10-24）：預約改成企業微信二維碼，掃碼加客服，不選專家與時段。 */
       <div className="relative z-10 flex flex-col items-center gap-4 text-center">
         <div className="space-y-2">
-          <h3 className="text-lg font-bold">{WORDING_1022.expertQr.title}</h3>
-          <p className="text-xs text-brand-cream/90 max-w-xl leading-relaxed">{WORDING_1022.expertQr.sub}</p>
+          <h3 className="text-lg font-bold">{tr(WORDING_1022.expertQr.title, 'One-on-one specialist consultation')}</h3>
+          <p className="text-xs text-brand-cream/90 max-w-xl leading-relaxed">{tr(WORDING_1022.expertQr.sub, 'Scan to add us on WeCom. A child development specialist will go through the report with you and explain what you can do next.')}</p>
         </div>
         {/* 簡報 11/03 第 22 頁：這張卡只留二維碼，不放「去线上家庭训练」。 */}
         <WecomQrBlock tone="dark" />
@@ -697,10 +705,10 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
           className="flex items-center gap-1.5 text-xs font-semibold text-brand-charcoal hover:text-brand-forest transition"
         >
           <ArrowLeft size={16} />
-          返回评估面板
+          {tr('返回评估面板', 'Back to assessment')}
         </button>
         <span className="text-xs bg-brand-sage px-3 py-1 text-brand-forest border border-brand-stone/40 rounded-full font-bold">
-          {PRODUCT.features.ui1022 ? WORDING_1022.report.profileChip : '受测儿档案'}：{reportChild.name} ({reportChild.gender === 'boy' ? '男' : '女'}) | {formatAge(reportChild.ageMonth)}
+          {tr(PRODUCT.features.ui1022 ? WORDING_1022.report.profileChip : '受测儿档案', 'Profile')}{tr('：', ': ')}{reportChild.name} ({genderIn(lang, reportChild.gender)}) | {formatAgeIn(lang, reportChild.ageMonth)}
         </span>
       </div>
 
@@ -763,7 +771,7 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
               onClick={handleGenerateReport}
               className="w-full rounded-full bg-ledo-bar py-3 text-sm font-black text-white cursor-pointer"
             >
-              {WORDING_1022.buttons.generateReport}
+              {tr(WORDING_1022.buttons.generateReport, 'Generate report')}
             </button>
           </div>
         ) : (
@@ -771,7 +779,7 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
           <div id="report-generating" role="status" aria-live="polite" className="rounded-[28px] bg-white p-5 text-left shadow-sm space-y-4">
             <p className="flex items-center gap-2 text-sm font-bold text-ledo-ink">
               <RefreshCw size={15} className="animate-spin" />
-              {WORDING_1022.report.generating}…
+              {tr(WORDING_1022.report.generating, 'Creating your report')}…
             </p>
             <div className="space-y-2.5 animate-pulse" aria-hidden="true">
               <div className="h-4 w-2/3 rounded-full bg-ledo-field" />
@@ -948,6 +956,17 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
         報告本體 —— 與後台的家長詳情共用同一個元件（ADR-0007）。
         家長端專屬的三塊從插槽放回原位，順序與抽出去之前完全相同。
       */}
+      {/*
+        雙語：報告的字是生成那一刻寫好的（快照上的 `lang`）。畫面語言跟報告不同時說一聲 ——
+        不然家長切到 EN 卻看到一整份中文，會以為切換壞了。
+      */}
+      {aiReport && reportLangOf(aiReport) !== lang && (
+        <p id="report-lang-notice" lang={lang === 'en' ? 'en' : 'zh-CN'}
+          className="rounded-2xl border border-brand-stone/60 bg-brand-cream/60 px-4 py-3 text-xs text-brand-charcoal leading-relaxed">
+          {tr('这份报告是用英文生成的，所以内容是英文。用中文重新做一次筛查，就会得到中文的报告。',
+            'This report was written in Chinese when it was generated, so it stays in Chinese. Take the screening again in English to get an English report.')}
+        </p>
+      )}
       {aiReport && (
         <ReportBody
           ledoSummary={PRODUCT.features.ledo}

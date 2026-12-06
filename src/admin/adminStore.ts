@@ -31,6 +31,9 @@ import { homeMediaFromRow, type HomeMediaItem, type HomeMediaKind, type HomeMedi
 import type { SummarySource } from './parentSummary';
 import { ADHD_PAGE_SIZE, type AdhdAdminListItem, type AdhdAdminPage } from '../adhd/adminRows';
 import type { AdultModule } from '../adhd/page';
+import { proxyAccess, proxyTarget, type ChangeActor, type ChangeReason, type ProxyParty, type ServiceRelation } from '../serviceRelations/rules';
+import { isUnitKind, type UnitKind } from './units';
+import { blocker, blockersOf, type DeleteBlocker, type UnitDeletePreview } from './unitDeletion';
 
 // ── 對外型別 ──
 
@@ -69,6 +72,12 @@ export interface ParentListItem {
    * 取第一次：同一支手機在 B 的兩家合作公司是兩位家長，都轉過來會落在 A 的同一個帳號，最早的那一次才是他怎麼來的。
    */
   handoffSource: { at: string; companyName: string | null } | null;
+  /**
+   * 服務關係（#119，只有 `byService` 的條件才帶這兩欄；關著列表形狀一字不動）：現在服務他的單位與推薦人
+   * （null＝森心康直屬；`referrerId` null＝還沒標注），與帳號歸屬那家的名字（篩查渠道的來源，改派不變）。
+   */
+  service?: { companyId: number; companyName: string | null; referrerId: number | null; referrerName: string | null } | null;
+  screeningCompanyName?: string | null;
 }
 
 export interface ParentBooking {
@@ -147,6 +156,8 @@ export interface CompanyRecord {
    * —— 見 `deploy/schema.sql` 的欄位註解。
    */
   logoUrl: string | null;
+  /** 合作單位的類型（#117，ADR-0020）：機構／個人治療師。舊列（與 B 的每一家）都是機構。 */
+  kind: UnitKind;
   active: boolean;
   createdAt: string | null;
 }
@@ -161,6 +172,11 @@ export interface AdminUserRecord {
   /** 推薦人帳號對到的 `referrers.id` 與那一列啟用沒（#93）；別的角色是 null／false。 */
   referrerId?: number | null;
   referrerActive?: boolean;
+  /**
+   * 所屬單位（單位管理者看帳號上的、推薦人看推薦人那一列的）啟用沒（使用者 2026-11-23：停用單位）。
+   * 沒有單位是 undefined。登入時只在專案 A 開了合作單位才看它（`src/admin/routes.ts`）。
+   */
+  companyActive?: boolean;
 }
 
 export interface CompanySummaryRow {
@@ -175,6 +191,8 @@ export interface CompanySummaryRow {
 export interface ParentListOptions {
   sort: 'newest' | 'oldest';
   booked: 'all' | 'booked' | 'not_booked';
+  /** 只列服務關係在單位裡、還沒標注推薦人的（#119）。只有 `byService` 的條件看它。 */
+  unassignedOnly?: boolean;
 }
 
 // ── 共用工具 ──
@@ -275,6 +293,20 @@ function rowToListItem(row: any): ParentListItem {
     lastInvitedAt: toIso(row.last_invited_at),
     handoffUsedAt: toIso(row.handoff_used_at),
     handoffSource: handoffSourceOf(row),
+    ...(row.service_basis
+      ? {
+          service:
+            row.cur_company_id === null || row.cur_company_id === undefined
+              ? null
+              : {
+                  companyId: Number(row.cur_company_id),
+                  companyName: row.service_company_name ?? null,
+                  referrerId: row.cur_referrer_id === null ? null : Number(row.cur_referrer_id),
+                  referrerName: row.service_referrer_name ?? null,
+                },
+          screeningCompanyName: row.screening_company_name ?? null,
+        }
+      : {}),
   };
 }
 
@@ -304,9 +336,28 @@ function rowToCompany(row: any): CompanyRecord {
     slug: row.slug,
     wecomWebhookUrl: row.wecom_webhook_url ?? null,
     logoUrl: row.logo_url ?? null,
+    kind: isUnitKind(row.kind) ? row.kind : 'institution',
     active: Number(row.active) === 1,
     createdAt: toIso(row.created_at),
   };
+}
+
+/**
+ * 撞到哪一個 UNIQUE（#117）：建個人治療師單位一次寫三張表，識別碼、信箱、推薦人代號撞到都是 `ER_DUP_ENTRY`，
+ * 路由要講得出是哪一個。MySQL 的訊息是 `Duplicate entry '…' for key '<表>.<索引>'`（5.7 沒有表名）。
+ */
+function tagDuplicate(err: any): never {
+  if (err?.code === 'ER_DUP_ENTRY') {
+    const message = String(err.message ?? '');
+    err.dupKey = message.includes('uk_referrers_company_code')
+      ? 'code'
+      : /slug'/.test(message)
+        ? 'slug'
+        : /email'/.test(message)
+          ? 'email'
+          : 'unknown';
+  }
+  throw err;
 }
 
 function rowToAdminUser(row: any): AdminUserRecord {
@@ -319,6 +370,7 @@ function rowToAdminUser(row: any): AdminUserRecord {
     createdAt: toIso(row.created_at),
     referrerId: row.referrer_id === null || row.referrer_id === undefined ? null : Number(row.referrer_id),
     referrerActive: Number(row.referrer_active) === 1,
+    ...(row.company_active === null || row.company_active === undefined ? {} : { companyActive: Number(row.company_active) === 1 }),
   };
 }
 
@@ -470,9 +522,23 @@ export async function listParents(
       : options.booked === 'not_booked'
         ? 'HAVING booking_count = 0'
         : '';
+  // 服務關係（#119）：byService 的條件才多帶這幾欄與「還沒標注」的篩選；關著查的東西不變。外層別名用 `cur`
+  // （範圍片段自己用 `sr`）。都是常數字串，不接使用者輸入。
+  const byService = condition.byService === true;
+  const serviceColumns = byService
+    ? `1 AS service_basis, cur.company_id AS cur_company_id, cur.referrer_id AS cur_referrer_id,
+            sc.name AS service_company_name, sref.name AS service_referrer_name, chn.name AS screening_company_name,`
+    : '';
+  const serviceJoins = byService
+    ? `LEFT JOIN service_relations cur ON cur.user_id = u.id
+       LEFT JOIN companies sc ON sc.id = cur.company_id
+       LEFT JOIN referrers sref ON sref.id = cur.referrer_id
+       LEFT JOIN companies chn ON chn.id = u.company_id`
+    : '';
+  const unassignedFilter = byService && options.unassignedOnly ? 'AND cur.company_id IS NOT NULL AND cur.referrer_id IS NULL' : '';
 
   const [rows] = await p.execute(
-    `SELECT u.id, u.email, u.phone, u.company_id, u.created_at,
+    `SELECT ${serviceColumns} u.id, u.email, u.phone, u.company_id, u.created_at,
             ud.child, ud.completed_scores, ud.updated_at AS screened_at,
             (SELECT COUNT(*) FROM expert_bookings b WHERE b.user_id = u.id) AS booking_count,
             (SELECT MAX(i.sent_at) FROM handoff_invites i WHERE i.user_id = u.id AND i.status = 'sent') AS last_invited_at,
@@ -482,7 +548,8 @@ export async function listParents(
               ORDER BY h.created_at, h.id LIMIT 1) AS handoff_first_company
        FROM users u
        LEFT JOIN user_data ud ON ud.user_id = u.id
-      WHERE ${scope.sql}
+       ${serviceJoins}
+      WHERE ${scope.sql} ${unassignedFilter}
       ${bookedFilter}
       ORDER BY COALESCE(ud.updated_at, u.created_at) ${order}
       LIMIT 500`,
@@ -1065,9 +1132,16 @@ export async function listCompanies(): Promise<CompanyRecord[]> {
   return (rows as any[]).map(rowToCompany);
 }
 
-export async function createCompany(name: string, slug: string): Promise<CompanyRecord> {
+/**
+ * 建一家合作公司／合作單位。`kind` 只有 A 會傳（#117）；機構照舊只寫名稱與識別碼（類型用欄位預設），
+ * 所以 B 的這句話一個字都沒變。
+ */
+export async function createCompany(name: string, slug: string, kind: UnitKind = 'institution'): Promise<CompanyRecord> {
   const p = requirePool();
-  const [result] = await p.execute('INSERT INTO companies (name, slug) VALUES (?, ?)', [name, slug]);
+  const [result] =
+    kind === 'institution'
+      ? await p.execute('INSERT INTO companies (name, slug) VALUES (?, ?)', [name, slug])
+      : await p.execute('INSERT INTO companies (name, slug, kind) VALUES (?, ?, ?)', [name, slug, kind]);
   const id = (result as ResultSetHeader).insertId;
   const [rows] = await p.execute('SELECT * FROM companies WHERE id = ? LIMIT 1', [id]);
   return rowToCompany((rows as any[])[0]);
@@ -1095,8 +1169,9 @@ export async function findAdminUserByEmail(
 ): Promise<(AdminUserRecord & { passwordHash: string }) | null> {
   const p = requirePool();
   const [rows] = await p.execute(
-    `SELECT a.*, r.id AS referrer_id, r.active AS referrer_active
+    `SELECT a.*, r.id AS referrer_id, r.active AS referrer_active, c.active AS company_active
        FROM admin_users a LEFT JOIN referrers r ON r.admin_user_id = a.id
+       LEFT JOIN companies c ON c.id = COALESCE(a.company_id, r.company_id)
       WHERE a.email = ? LIMIT 1`,
     [email]
   );
@@ -1107,8 +1182,10 @@ export async function findAdminUserByEmail(
 export async function findAdminUserById(id: number): Promise<AdminUserRecord | null> {
   const p = requirePool();
   const [rows] = await p.execute(
-    `SELECT a.id, a.email, a.role, a.company_id, a.active, a.created_at, r.id AS referrer_id, r.active AS referrer_active
+    `SELECT a.id, a.email, a.role, a.company_id, a.active, a.created_at, r.id AS referrer_id, r.active AS referrer_active,
+            c.active AS company_active
        FROM admin_users a LEFT JOIN referrers r ON r.admin_user_id = a.id
+       LEFT JOIN companies c ON c.id = COALESCE(a.company_id, r.company_id)
       WHERE a.id = ? LIMIT 1`,
     [id]
   );
@@ -1289,6 +1366,13 @@ export async function findHomeMedia(id: number): Promise<HomeMediaItem | null> {
   return row ? homeMediaFromRow(row) : null;
 }
 
+/** 刪一張素材（只刪那一列；檔案由路由層另外刪）。回有沒有刪到。 */
+export async function deleteHomeMedia(id: number): Promise<boolean> {
+  const p = requirePool();
+  const [result] = await p.execute('DELETE FROM home_media WHERE id = ?', [id]);
+  return (result as ResultSetHeader).affectedRows > 0;
+}
+
 /** 局部更新：帶了才改（連結、排序、啟用、封面、檔案網址）。回整張；不存在回 null。 */
 export async function updateHomeMedia(
   id: number,
@@ -1325,6 +1409,11 @@ export interface ReferrerRecord {
   kind: ReferrerKind;
   companyId: number | null;
   companyName: string | null;
+  /** 所屬單位的進站代號與類型（#117）：後台畫推薦人的個人連結用。沒隸屬是 null。 */
+  companySlug: string | null;
+  companyKind: UnitKind | null;
+  /** 推薦人代號（#117）：個人連結 `?c=<單位>&t=<代號>`，在同一個單位裡唯一。舊的推薦人是 null。 */
+  code: string | null;
   active: boolean;
   createdAt: string | null;
 }
@@ -1339,6 +1428,9 @@ function rowToReferrer(row: any): ReferrerRecord {
     kind: row.kind === 'therapist' ? 'therapist' : 'channel',
     companyId: row.company_id === null || row.company_id === undefined ? null : Number(row.company_id),
     companyName: row.company_name ?? null,
+    companySlug: row.company_slug ?? null,
+    companyKind: isUnitKind(row.company_kind) ? row.company_kind : null,
+    code: row.code ?? null,
     active: Number(row.active) === 1,
     createdAt: toIso(row.created_at),
   };
@@ -1347,7 +1439,7 @@ function rowToReferrer(row: any): ReferrerRecord {
 export async function listReferrers(): Promise<ReferrerRecord[]> {
   const p = requirePool();
   const [rows] = await p.execute(
-    `SELECT r.*, a.email, c.name AS company_name
+    `SELECT r.*, a.email, c.name AS company_name, c.slug AS company_slug, c.kind AS company_kind
        FROM referrers r
        JOIN admin_users a ON a.id = r.admin_user_id
        LEFT JOIN companies c ON c.id = r.company_id
@@ -1360,7 +1452,7 @@ export async function listReferrers(): Promise<ReferrerRecord[]> {
 export async function findReferrer(id: number): Promise<ReferrerRecord | null> {
   const p = requirePool();
   const [rows] = await p.execute(
-    `SELECT r.*, a.email, c.name AS company_name
+    `SELECT r.*, a.email, c.name AS company_name, c.slug AS company_slug, c.kind AS company_kind
        FROM referrers r
        JOIN admin_users a ON a.id = r.admin_user_id
        LEFT JOIN companies c ON c.id = r.company_id
@@ -1371,6 +1463,172 @@ export async function findReferrer(id: number): Promise<ReferrerRecord | null> {
   return row ? rowToReferrer(row) : null;
 }
 
+// ══════════════════════════════════════════════════════════════
+// 服務關係與改派（#119，ADR-0020；服務關係開關開著才有路由呼叫）
+// ══════════════════════════════════════════════════════════════
+
+export interface ServiceRelationChangeRecord {
+  id: number;
+  fromCompanyId: number | null;
+  fromReferrerId: number | null;
+  toCompanyId: number | null;
+  toReferrerId: number | null;
+  actor: ChangeActor;
+  reason: ChangeReason;
+  adminUserId: number | null;
+  createdAt: string | null;
+  /** 兩端的名字（伺服器 JOIN 出來）：推薦人與單位管理者沒有全部單位的名單，畫面不能只靠 `/service-targets` 對名字。 */
+  fromCompanyName: string | null;
+  fromReferrerName: string | null;
+  toCompanyName: string | null;
+  toReferrerName: string | null;
+}
+
+const nullableId = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+
+/** 一列（`users u` LEFT JOIN `service_relations cur`）→ 服務關係；沒有那一列＝null（森心康直屬）。 */
+function relationFromRow(row: any): ServiceRelation | null {
+  return row.cur_company_id === null || row.cur_company_id === undefined
+    ? null
+    : { companyId: Number(row.cur_company_id), referrerId: nullableId(row.cur_referrer_id) };
+}
+
+/** 這位家長在視野裡的話，回他現在的服務關係（可能是 null）；不在視野裡回 null。 */
+export async function getServiceRelation(
+  condition: CompanyCondition,
+  userId: number
+): Promise<{ relation: ServiceRelation | null } | null> {
+  const p = requirePool();
+  const scope = companyWhereSql(condition);
+  // 外層別名用 `cur`：範圍片段自己會用 `sr` 查 service_relations。
+  const [rows] = await p.execute(
+    `SELECT u.id, cur.company_id AS cur_company_id, cur.referrer_id AS cur_referrer_id
+       FROM users u LEFT JOIN service_relations cur ON cur.user_id = u.id
+      WHERE ${scope.sql} AND u.id = ? LIMIT 1`,
+    [...scope.params, userId]
+  );
+  const row = (rows as any[])[0];
+  return row ? { relation: relationFromRow(row) } : null;
+}
+
+export type ReassignResult =
+  | { ok: true; changed: boolean; relation: ServiceRelation | null }
+  /** not_found：不在視野裡；stale：服務關係在路由判權限之後被別人改了（呼叫端回 409，請重讀）。 */
+  | { ok: false; reason: 'not_found' | 'stale' };
+
+const sameRelation = (a: ServiceRelation | null, b: ServiceRelation | null) =>
+  a === null || b === null ? a === b : a.companyId === b.companyId && a.referrerId === b.referrerId;
+
+/**
+ * 後台改派：一個交易裡先以範圍條件鎖住這位家長（`FOR UPDATE`），確認服務關係還是路由判權限時讀到的 `from`，
+ * 再寫一列紀錄（actor＝admin、reason＝admin）與新的服務關係（`to` 是 null＝拿掉）。跟現在一樣就什麼都不寫。
+ * 權限由路由層用 `canReassign` 判；`to` 的單位與推薦人由路由層先驗過。
+ */
+export async function reassignServiceRelation(
+  condition: CompanyCondition,
+  input: { userId: number; from: ServiceRelation | null; to: ServiceRelation | null; adminUserId: number }
+): Promise<ReassignResult> {
+  const p = requirePool();
+  const scope = companyWhereSql(condition);
+  const conn = await p.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [rows] = await conn.execute(
+      `SELECT u.id, cur.company_id AS cur_company_id, cur.referrer_id AS cur_referrer_id
+         FROM users u LEFT JOIN service_relations cur ON cur.user_id = u.id
+        WHERE ${scope.sql} AND u.id = ? LIMIT 1 FOR UPDATE`,
+      [...scope.params, input.userId]
+    );
+    const row = (rows as any[])[0];
+    if (!row) {
+      await conn.rollback();
+      return { ok: false, reason: 'not_found' };
+    }
+    const current = relationFromRow(row);
+    if (!sameRelation(current, input.from)) {
+      await conn.rollback();
+      return { ok: false, reason: 'stale' };
+    }
+    if (sameRelation(current, input.to)) {
+      await conn.commit();
+      return { ok: true, changed: false, relation: current };
+    }
+    await conn.execute(
+      `INSERT INTO service_relation_changes
+         (user_id, from_company_id, from_referrer_id, to_company_id, to_referrer_id, actor, reason, admin_user_id)
+       VALUES (?, ?, ?, ?, ?, 'admin', 'admin', ?)`,
+      [
+        input.userId,
+        current?.companyId ?? null,
+        current?.referrerId ?? null,
+        input.to?.companyId ?? null,
+        input.to?.referrerId ?? null,
+        input.adminUserId,
+      ]
+    );
+    // 這位家長那一列已經鎖住（上面的 FOR UPDATE），現在有沒有服務關係也已知。
+    if (input.to === null) {
+      await conn.execute('DELETE FROM service_relations WHERE user_id = ?', [input.userId]);
+    } else if (current === null) {
+      await conn.execute('INSERT INTO service_relations (user_id, company_id, referrer_id) VALUES (?, ?, ?)', [
+        input.userId,
+        input.to.companyId,
+        input.to.referrerId,
+      ]);
+    } else {
+      await conn.execute('UPDATE service_relations SET company_id = ?, referrer_id = ? WHERE user_id = ?', [
+        input.to.companyId,
+        input.to.referrerId,
+        input.userId,
+      ]);
+    }
+    await conn.commit();
+    return { ok: true, changed: true, relation: input.to };
+  } catch (err) {
+    await conn.rollback().catch(() => undefined);
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+/** 一位家長的改派紀錄，新的在前；不在視野裡回 null。 */
+export async function listServiceRelationChanges(
+  condition: CompanyCondition,
+  userId: number
+): Promise<ServiceRelationChangeRecord[] | null> {
+  if ((await getServiceRelation(condition, userId)) === null) return null;
+  const p = requirePool();
+  const scope = companyWhereSql(condition);
+  const [rows] = await p.execute(
+    `SELECT ch.*, fc.name AS from_company_name, fr.name AS from_referrer_name,
+            tc.name AS to_company_name, tr.name AS to_referrer_name
+       FROM service_relation_changes ch JOIN users u ON u.id = ch.user_id
+       LEFT JOIN companies fc ON fc.id = ch.from_company_id
+       LEFT JOIN referrers fr ON fr.id = ch.from_referrer_id
+       LEFT JOIN companies tc ON tc.id = ch.to_company_id
+       LEFT JOIN referrers tr ON tr.id = ch.to_referrer_id
+      WHERE ${scope.sql} AND u.id = ?
+      ORDER BY ch.created_at DESC, ch.id DESC`,
+    [...scope.params, userId]
+  );
+  return (rows as any[]).map(r => ({
+    id: Number(r.id),
+    fromCompanyId: nullableId(r.from_company_id),
+    fromReferrerId: nullableId(r.from_referrer_id),
+    toCompanyId: nullableId(r.to_company_id),
+    toReferrerId: nullableId(r.to_referrer_id),
+    actor: r.actor,
+    reason: r.reason,
+    adminUserId: nullableId(r.admin_user_id),
+    createdAt: toIso(r.created_at),
+    fromCompanyName: r.from_company_name ?? null,
+    fromReferrerName: r.from_referrer_name ?? null,
+    toCompanyName: r.to_company_name ?? null,
+    toReferrerName: r.to_referrer_name ?? null,
+  }));
+}
+
 /** 開一位推薦人：後台帳號（角色 `referrer`）與 `referrers` 那一列在同一個交易裡。信箱撞到丟 `ER_DUP_ENTRY`。 */
 export async function createReferrer(input: {
   email: string;
@@ -1379,6 +1637,8 @@ export async function createReferrer(input: {
   phone: string;
   kind: ReferrerKind;
   companyId: number | null;
+  /** 推薦人代號（#117）；沒有單位的舊流程是 null。 */
+  code?: string | null;
 }): Promise<ReferrerRecord> {
   const p = requirePool();
   const conn = await p.getConnection();
@@ -1389,21 +1649,69 @@ export async function createReferrer(input: {
       "INSERT INTO admin_users (email, password, role, company_id) VALUES (?, ?, 'referrer', NULL)",
       [input.email, input.passwordHash]
     );
-    const [ref] = await conn.execute(
-      'INSERT INTO referrers (admin_user_id, name, phone, kind, company_id) VALUES (?, ?, ?, ?, ?)',
-      [(account as ResultSetHeader).insertId, input.name, input.phone, input.kind, input.companyId]
-    );
+    // 沒有代號就照舊那一句（不碰 `code` 欄）；有代號才寫。
+    const [ref] = input.code
+      ? await conn.execute(
+          'INSERT INTO referrers (admin_user_id, name, phone, kind, company_id, code) VALUES (?, ?, ?, ?, ?, ?)',
+          [(account as ResultSetHeader).insertId, input.name, input.phone, input.kind, input.companyId, input.code]
+        )
+      : await conn.execute(
+          'INSERT INTO referrers (admin_user_id, name, phone, kind, company_id) VALUES (?, ?, ?, ?, ?)',
+          [(account as ResultSetHeader).insertId, input.name, input.phone, input.kind, input.companyId]
+        );
     referrerId = (ref as ResultSetHeader).insertId;
     await conn.commit();
   } catch (err) {
     await conn.rollback();
-    throw err;
+    tagDuplicate(err);
   } finally {
     conn.release();
   }
   const created = await findReferrer(referrerId);
   if (!created) throw new Error('建立推荐人后读不回来');
   return created;
+}
+
+/**
+ * 建一個個人治療師單位（#117，ADR-0020）：單位（類型 therapist）、一個後台帳號（角色 company_member，屬於這個單位）、
+ * 一列推薦人（指著同一個帳號、屬於這個單位、沒有代號——他的連結就是單位連結），同一個交易。
+ * 這個帳號因此同時是單位管理者與推薦人（`buildIdentity` 看 `referrers.admin_user_id`）。
+ * 識別碼或信箱撞到丟 `ER_DUP_ENTRY`，`dupKey` 說是哪一個。
+ */
+export async function createTherapistUnit(input: {
+  name: string;
+  slug: string;
+  email: string;
+  passwordHash: string;
+  phone: string;
+}): Promise<{ company: CompanyRecord; referrer: ReferrerRecord }> {
+  const p = requirePool();
+  const conn = await p.getConnection();
+  let companyId: number;
+  let referrerId: number;
+  try {
+    await conn.beginTransaction();
+    const [unit] = await conn.execute("INSERT INTO companies (name, slug, kind) VALUES (?, ?, 'therapist')", [input.name, input.slug]);
+    companyId = (unit as ResultSetHeader).insertId;
+    const [account] = await conn.execute(
+      "INSERT INTO admin_users (email, password, role, company_id) VALUES (?, ?, 'company_member', ?)",
+      [input.email, input.passwordHash, companyId]
+    );
+    const [ref] = await conn.execute(
+      "INSERT INTO referrers (admin_user_id, name, phone, kind, company_id) VALUES (?, ?, ?, 'therapist', ?)",
+      [(account as ResultSetHeader).insertId, input.name, input.phone, companyId]
+    );
+    referrerId = (ref as ResultSetHeader).insertId;
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    tagDuplicate(err);
+  } finally {
+    conn.release();
+  }
+  const [company, referrer] = await Promise.all([findCompanyById(companyId), findReferrer(referrerId)]);
+  if (!company || !referrer) throw new Error('建立个人治疗师单位后读不回来');
+  return { company, referrer };
 }
 
 /** 停用／重新啟用一位推薦人（他的後台帳號一起）。回影響的列數。 */
@@ -1425,7 +1733,10 @@ export async function setReferrerActive(id: number, active: boolean): Promise<nu
 export interface RedeemCodeRecord {
   id: number;
   batchId: number;
-  referrerId: number;
+  /** 推薦人的碼有值；單位層的碼（#124）是 null。 */
+  referrerId: number | null;
+  /** 單位層的碼（#124）才有值。舊程式碼讀不到這一欄時是 null。 */
+  companyId: number | null;
   code: string;
   months: number;
   status: 'unused' | 'used' | 'void';
@@ -1438,7 +1749,8 @@ function rowToRedeemCode(row: any): RedeemCodeRecord {
   return {
     id: Number(row.id),
     batchId: Number(row.batch_id),
-    referrerId: Number(row.referrer_id),
+    referrerId: row.referrer_id === null || row.referrer_id === undefined ? null : Number(row.referrer_id),
+    companyId: row.company_id === null || row.company_id === undefined ? null : Number(row.company_id),
     code: row.code,
     months: Number(row.months),
     status: row.status === 'used' ? 'used' : row.status === 'void' ? 'void' : 'unused',
@@ -1461,26 +1773,53 @@ export async function listRedeemCodes(referrerId: number): Promise<RedeemCodeRec
   return (rows as any[]).map(rowToRedeemCode);
 }
 
+/** 一個單位層的全部碼（#124，新的在前）。 */
+export async function listUnitRedeemCodes(companyId: number): Promise<RedeemCodeRecord[]> {
+  const p = requirePool();
+  const [rows] = await p.execute(
+    `SELECT c.id, c.batch_id, c.code, c.status, c.used_by, c.used_at, b.referrer_id, b.company_id, b.months, b.created_at
+       FROM redeem_codes c JOIN redeem_batches b ON b.id = c.batch_id
+      WHERE b.company_id = ?
+      ORDER BY c.id DESC`,
+    [companyId]
+  );
+  return (rows as any[]).map(rowToRedeemCode);
+}
+
 /**
- * 替一位推薦人產一批碼。碼由 `generate` 給（伺服器用 crypto）；撞到既有的碼（UNIQUE）換一組再試，最多 5 次。
+ * 替一位推薦人（`referrerId`）或一個單位（`companyId`，#124 單位層的碼）產一批碼，兩個恰好給一個。
+ * 碼由 `generate` 給（伺服器用 crypto）；撞到既有的碼（UNIQUE）換一組再試，最多 5 次。
  * 一批在同一個交易裡：要嘛整批都在，要嘛一組都沒有。
  */
 export async function createRedeemBatch(input: {
-  referrerId: number;
+  referrerId?: number;
+  companyId?: number;
   months: number;
   quantity: number;
   createdBy: number;
   generate: () => string;
 }): Promise<RedeemCodeRecord[]> {
+  if ((input.referrerId === undefined) === (input.companyId === undefined)) throw new Error('一批码要恰好发给一位推荐人或一个单位');
   const p = requirePool();
   const conn = await p.getConnection();
   let batchId: number;
   try {
     await conn.beginTransaction();
-    const [batch] = await conn.execute(
-      'INSERT INTO redeem_batches (referrer_id, months, quantity, created_by) VALUES (?, ?, ?, ?)',
-      [input.referrerId, input.months, input.quantity, input.createdBy]
-    );
+    // 推薦人的碼照舊那一句（關著時 SQL 不變）；單位層的碼才寫 company_id。
+    const [batch] =
+      input.companyId === undefined
+        ? await conn.execute('INSERT INTO redeem_batches (referrer_id, months, quantity, created_by) VALUES (?, ?, ?, ?)', [
+            input.referrerId ?? null,
+            input.months,
+            input.quantity,
+            input.createdBy,
+          ])
+        : await conn.execute('INSERT INTO redeem_batches (company_id, months, quantity, created_by) VALUES (?, ?, ?, ?)', [
+            input.companyId,
+            input.months,
+            input.quantity,
+            input.createdBy,
+          ]);
     batchId = (batch as ResultSetHeader).insertId;
     for (let i = 0; i < input.quantity; i++) {
       for (let attempt = 1; ; attempt++) {
@@ -1521,9 +1860,14 @@ export async function voidRedeemCode(id: number): Promise<number> {
 // ── T2 優惠券（客戶 11/03，開關 `T2_COUPON`，`src/t2/coupon.ts`）──
 // `coupon_batches`、`coupon_codes` 是森心康發的折扣碼，不是家長資料：只有全域管理員（requireGlobal）。
 // 同兌換碼，**不 JOIN users**：用過的碼只帶家長編號與時間。列在 `test/adminScope.structure.test.ts` 的 `GLOBAL_TABLES`。
+// 2026-11-25 起每一批綁一位推薦人（`coupon_batches.referrer_id`）：推薦人看自己的、單位管理者看本單位推薦人的（只讀）。
+// 之前產的批次（含測試優惠碼那一批）是 NULL。
 
 export interface CouponBatchRecord {
   id: number;
+  /** 發給哪位推薦人；之前產的批次是 null。 */
+  referrerId: number | null;
+  referrerName: string | null;
   note: string | null;
   discount: CouponDiscount;
   quantity: number;
@@ -1545,19 +1889,36 @@ export interface CouponCodeRecord {
 
 const couponStatusOf = (raw: unknown): CouponCodeRecord['status'] => (raw === 'used' ? 'used' : raw === 'void' ? 'void' : 'unused');
 
-/** 全部批次（新的在前），附各狀態張數。 */
-export async function listCouponBatches(): Promise<CouponBatchRecord[]> {
+/**
+ * 批次（新的在前），附各狀態張數與推薦人。不帶條件＝全部（全域管理員）；`referrerId`＝那位推薦人的；
+ * `companyId`＝推薦人隸屬那個單位的（單位管理者）。
+ */
+export async function listCouponBatches(filter: { referrerId?: number; companyId?: number } = {}): Promise<CouponBatchRecord[]> {
   const p = requirePool();
+  const where: string[] = [];
+  const args: number[] = [];
+  if (filter.referrerId !== undefined) {
+    where.push('b.referrer_id = ?');
+    args.push(filter.referrerId);
+  }
+  if (filter.companyId !== undefined) {
+    where.push('r.company_id = ?');
+    args.push(filter.companyId);
+  }
   const [rows] = await p.execute(
-    `SELECT b.id, b.note, b.discount_kind, b.discount_value, b.quantity,
+    `SELECT b.id, b.referrer_id, r.name AS referrer_name, b.note, b.discount_kind, b.discount_value, b.quantity,
             DATE_FORMAT(b.expires_on, '%Y-%m-%d') AS expires_on, b.created_at,
             SUM(c.status = 'unused') AS n_unused, SUM(c.status = 'used') AS n_used, SUM(c.status = 'void') AS n_void
-       FROM coupon_batches b LEFT JOIN coupon_codes c ON c.batch_id = b.id
+       FROM coupon_batches b LEFT JOIN referrers r ON r.id = b.referrer_id LEFT JOIN coupon_codes c ON c.batch_id = b.id
+      ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
       GROUP BY b.id
-      ORDER BY b.id DESC`
+      ORDER BY b.id DESC`,
+    args
   );
   return (rows as any[]).map(r => ({
     id: Number(r.id),
+    referrerId: r.referrer_id === null || r.referrer_id === undefined ? null : Number(r.referrer_id),
+    referrerName: r.referrer_name ?? null,
     note: r.note ?? null,
     discount: { kind: r.discount_kind === 'amount' ? 'amount' : 'percent', value: Number(r.discount_value) },
     quantity: Number(r.quantity),
@@ -1589,8 +1950,31 @@ export async function listCouponCodes(batchId: number): Promise<CouponCodeRecord
   }));
 }
 
+/** 某位推薦人（`referrerId`）或某個單位的推薦人（`companyId`）名下每一張（依批次、產生順序）。推薦人與單位管理者看自己的用。 */
+export async function listCouponCodesFor(filter: { referrerId: number } | { companyId: number }): Promise<CouponCodeRecord[]> {
+  const p = requirePool();
+  const byReferrer = 'referrerId' in filter;
+  const [rows] = await p.execute(
+    `SELECT c.id, c.batch_id, c.code, c.status, c.used_by, c.used_at
+       FROM coupon_codes c JOIN coupon_batches b ON b.id = c.batch_id
+       ${byReferrer ? 'WHERE b.referrer_id = ?' : 'JOIN referrers r ON r.id = b.referrer_id WHERE r.company_id = ?'}
+      ORDER BY c.batch_id DESC, c.id ASC`,
+    [byReferrer ? filter.referrerId : filter.companyId]
+  );
+  return (rows as any[]).map(r => ({
+    id: Number(r.id),
+    batchId: Number(r.batch_id),
+    code: r.code,
+    status: couponStatusOf(r.status),
+    usedBy: r.used_by === null || r.used_by === undefined ? null : Number(r.used_by),
+    usedAt: toIso(r.used_at),
+  }));
+}
+
 /** 產一批。同兌換碼：整批在同一個交易裡，撞到既有的碼換一組再試（最多 5 次）。回新批次的編號。 */
 export async function createCouponBatch(input: {
+  /** 發給哪位推薦人（必填；路由先確認存在且啟用）。 */
+  referrerId: number;
   note: string | null;
   discount: CouponDiscount;
   quantity: number;
@@ -1603,8 +1987,8 @@ export async function createCouponBatch(input: {
   try {
     await conn.beginTransaction();
     const [batch] = await conn.execute(
-      'INSERT INTO coupon_batches (note, discount_kind, discount_value, quantity, expires_on, created_by) VALUES (?, ?, ?, ?, ?, ?)',
-      [input.note, input.discount.kind, input.discount.value, input.quantity, input.expiresOn, input.createdBy]
+      'INSERT INTO coupon_batches (referrer_id, note, discount_kind, discount_value, quantity, expires_on, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [input.referrerId, input.note, input.discount.kind, input.discount.value, input.quantity, input.expiresOn, input.createdBy]
     );
     const batchId = (batch as ResultSetHeader).insertId;
     for (let i = 0; i < input.quantity; i++) {
@@ -1705,11 +2089,13 @@ export async function proxyLookup(referrer: { id: number; companyId: number | nu
 
 export type ProxyFillResult =
   | { ok: true; userId: number; consumedCodeId: number | null; endsOn: string | null }
-  | { ok: false; reason: 'other' };
+  | { ok: false; reason: 'other' }
+  /** 第一次代填這位家長，但代填的人手上沒有同月數的未用碼（使用者 2026-11-23：要有兌換碼才能代填，不再自動產碼）。 */
+  | { ok: false; reason: 'no_code' };
 
 /**
  * 代填，一個交易：找或建家長 → 擋別人名下的 → 寫孩子資料 → 寫一份「代填」快照 → 第一次代填才用掉該推薦人一組同月數的
- * 未用碼（沒有就先為他產一組再用掉，對帳表上一樣是一組）、發一段 `proxy` 使用權、綁定。再代填只覆蓋快照（舊的留著）、不再扣碼。
+ * 未用碼（沒有就整筆退回 `no_code`，不再自動產碼；使用者 2026-11-23）、發一段 `proxy` 使用權、綁定。再代填只覆蓋快照（舊的留著）、不再扣碼。
  * 任何一步失敗整個退回。
  */
 export async function proxyFill(
@@ -1748,25 +2134,8 @@ export async function proxyFill(
       await conn.rollback();
       return { ok: false, reason: 'other' };
     }
-    // 3. 孩子資料：只改姓名、生日、性別、月齡，其他欄位（補充資料、成績）照留
-    const [dataRows] = await conn.execute('SELECT child FROM user_data WHERE user_id = ? FOR UPDATE', [userId]);
-    const existing = (dataRows as any[])[0];
-    const prevChild = existing ? parseJson<any>(existing.child, null) : null;
-    const child = { ...(prevChild ?? {}), name: input.child.name, birthDate: input.child.birthDate, gender: input.child.gender, ageMonth: input.child.ageMonth };
-    if (existing) {
-      await conn.execute('UPDATE user_data SET child = ? WHERE user_id = ?', [JSON.stringify(child), userId]);
-    } else {
-      await conn.execute(
-        "INSERT INTO user_data (user_id, child, completed_scores, orders, report_history) VALUES (?, ?, '[]', '[]', '[]')",
-        [userId, JSON.stringify(child)]
-      );
-    }
-    // 4. 代填快照（新的一份；舊的留著）
-    await conn.execute(
-      `INSERT INTO t2_findings (user_id, rules_version, toolkit_version, findings, prose, is_ai_generated, ai_engine)
-       VALUES (?, ?, ?, ?, NULL, 0, 'proxy')`,
-      [userId, input.findings.rulesVersion, input.findings.toolkitVersion, JSON.stringify(input.findings)]
-    );
+    // 3. 孩子資料、4. 代填快照
+    await writeProxyChildAndSnapshot(conn, userId, input);
     // 5. 第一次代填：扣一組碼、發使用權、綁定
     const [proxyPass] = await conn.execute("SELECT 1 FROM training_passes WHERE user_id = ? AND source = 'proxy' LIMIT 1", [userId]);
     let consumedCodeId: number | null = null;
@@ -1777,31 +2146,193 @@ export async function proxyFill(
           ORDER BY c.id ASC LIMIT 1 FOR UPDATE`,
         [referrer.id, input.months]
       );
-      if ((free as any[])[0]) {
-        consumedCodeId = Number((free as any[])[0].id);
-      } else {
-        const [batch] = await conn.execute(
-          'INSERT INTO redeem_batches (referrer_id, months, quantity, created_by) VALUES (?, ?, 1, ?)',
-          [referrer.id, input.months, referrer.adminUserId]
-        );
-        const [code] = await conn.execute('INSERT INTO redeem_codes (batch_id, code) VALUES (?, ?)', [(batch as ResultSetHeader).insertId, input.generateCode()]);
-        consumedCodeId = (code as ResultSetHeader).insertId;
+      if (!(free as any[])[0]) {
+        await conn.rollback();
+        return { ok: false, reason: 'no_code' };
       }
-      await conn.execute("UPDATE redeem_codes SET status = 'used', used_by = ?, used_at = NOW() WHERE id = ?", [userId, consumedCodeId]);
-      const [passRows] = await conn.execute(
-        `SELECT DATE_FORMAT(starts_on, '%Y-%m-%d') AS starts_on, DATE_FORMAT(ends_on, '%Y-%m-%d') AS ends_on
-           FROM training_passes WHERE user_id = ? FOR UPDATE`,
-        [userId]
-      );
-      const passes = (passRows as any[]).map(r => ({ startsOn: String(r.starts_on), endsOn: String(r.ends_on), months: 1 as const, source: 'proxy' as const }));
-      const range = nextPassRange(passes, input.today, input.months as 1 | 3 | 6 | 12);
-      await conn.execute(
-        "INSERT INTO training_passes (user_id, starts_on, ends_on, months, source, ref_id, unique_key) VALUES (?, ?, ?, ?, 'proxy', ?, ?)",
-        [userId, range.startsOn, range.endsOn, input.months, consumedCodeId, `proxy:${consumedCodeId}`]
-      );
+      consumedCodeId = Number((free as any[])[0].id);
+      await useCodeAndIssueProxyPass(conn, userId, consumedCodeId, input);
       await conn.execute(
         "INSERT IGNORE INTO referrer_bindings (user_id, referrer_id, source, ref_id) VALUES (?, ?, 'proxy', ?)",
         [userId, referrer.id, consumedCodeId]
+      );
+    }
+    await conn.commit();
+    return { ok: true, userId, consumedCodeId, endsOn: null };
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+type ProxyConn = Awaited<ReturnType<Pool['getConnection']>>;
+
+/** 代填的孩子資料（只改姓名、生日、性別、月齡，其他欄位照留）與一份新的代填快照（舊的留著）。 */
+async function writeProxyChildAndSnapshot(
+  conn: ProxyConn,
+  userId: number,
+  input: { child: { name: string; birthDate: string; gender: 'boy' | 'girl'; ageMonth: number }; findings: { rulesVersion: string; toolkitVersion: string } & Record<string, unknown> }
+): Promise<void> {
+  const [dataRows] = await conn.execute('SELECT child FROM user_data WHERE user_id = ? FOR UPDATE', [userId]);
+  const existing = (dataRows as any[])[0];
+  const prevChild = existing ? parseJson<any>(existing.child, null) : null;
+  const child = { ...(prevChild ?? {}), name: input.child.name, birthDate: input.child.birthDate, gender: input.child.gender, ageMonth: input.child.ageMonth };
+  if (existing) {
+    await conn.execute('UPDATE user_data SET child = ? WHERE user_id = ?', [JSON.stringify(child), userId]);
+  } else {
+    await conn.execute(
+      "INSERT INTO user_data (user_id, child, completed_scores, orders, report_history) VALUES (?, ?, '[]', '[]', '[]')",
+      [userId, JSON.stringify(child)]
+    );
+  }
+  await conn.execute(
+    `INSERT INTO t2_findings (user_id, rules_version, toolkit_version, findings, prose, is_ai_generated, ai_engine)
+     VALUES (?, ?, ?, ?, NULL, 0, 'proxy')`,
+    [userId, input.findings.rulesVersion, input.findings.toolkitVersion, JSON.stringify(input.findings)]
+  );
+}
+
+/** 用掉那一組碼、發一段 `proxy` 使用權（接在既有的後面）。 */
+async function useCodeAndIssueProxyPass(conn: ProxyConn, userId: number, codeId: number, input: { months: number; today: string }): Promise<void> {
+  await conn.execute("UPDATE redeem_codes SET status = 'used', used_by = ?, used_at = NOW() WHERE id = ?", [userId, codeId]);
+  const [passRows] = await conn.execute(
+    `SELECT DATE_FORMAT(starts_on, '%Y-%m-%d') AS starts_on, DATE_FORMAT(ends_on, '%Y-%m-%d') AS ends_on
+       FROM training_passes WHERE user_id = ? FOR UPDATE`,
+    [userId]
+  );
+  const passes = (passRows as any[]).map(r => ({ startsOn: String(r.starts_on), endsOn: String(r.ends_on), months: 1 as const, source: 'proxy' as const }));
+  const range = nextPassRange(passes, input.today, input.months as 1 | 3 | 6 | 12);
+  await conn.execute(
+    "INSERT INTO training_passes (user_id, starts_on, ends_on, months, source, ref_id, unique_key) VALUES (?, ?, ?, ?, 'proxy', ?, ?)",
+    [userId, range.startsOn, range.endsOn, input.months, codeId, `proxy:${codeId}`]
+  );
+}
+
+// ── 代填（服務關係開關開著，#124）──
+//
+// 與上面兩支同理列在 `CROSS_SCOPE_ALLOWLIST`（對象可能還沒有服務關係，範圍條件表達不了），邊界改由這裡守：
+//   - 以手機號找啟用中的帳號（A 的身分只看手機號）；同一支有好幾個時，服務關係在本單位、標注給我的優先
+//   - 能不能碰照 `proxyAccess`：別單位的、（推薦人）不是標注給自己的一律 `other`；沒有服務關係（直屬）的都可以，一個字都不寫
+//   - 只回孩子的姓名、生日、性別
+
+const SERVED_LOOKUP_SQL = `SELECT u.id, u.company_id AS screening_company_id, sr.company_id AS cur_company_id, sr.referrer_id AS cur_referrer_id, ud.child
+       FROM users u
+       LEFT JOIN service_relations sr ON sr.user_id = u.id
+       LEFT JOIN user_data ud ON ud.user_id = u.id
+      WHERE u.phone = ? AND u.disabled_at IS NULL
+      ORDER BY (sr.company_id <=> ?) DESC, (sr.referrer_id <=> ?) DESC, u.id ASC
+      LIMIT 1`;
+
+const servedLookupParams = (party: ProxyParty, phone: string) => [phone, party.companyId, party.kind === 'referrer' ? party.referrerId : null];
+
+function servedRelationOf(row: any): ServiceRelation | null {
+  return row.cur_company_id === null || row.cur_company_id === undefined
+    ? null
+    : { companyId: Number(row.cur_company_id), referrerId: row.cur_referrer_id === null ? null : Number(row.cur_referrer_id) };
+}
+
+/**
+ * 代填簡訊要寄給誰（`PROXY_SMS`）：這支手機號在代填人名下（`proxyAccess` 是 mine）、而且被代填過的帳號 id；其他回 null。
+ * 只回 id，不回任何家長資料。
+ */
+export async function proxySmsTarget(party: ProxyParty, phone: string): Promise<number | null> {
+  const p = requirePool();
+  const [rows] = await p.execute(SERVED_LOOKUP_SQL, servedLookupParams(party, phone));
+  const row = (rows as any[])[0];
+  if (!row || proxyAccess(party, servedRelationOf(row), nullableId(row.screening_company_id)) !== 'mine') return null;
+  const [filled] = await p.execute("SELECT 1 FROM t2_findings WHERE user_id = ? AND ai_engine = 'proxy' LIMIT 1", [Number(row.id)]);
+  return (filled as any[]).length > 0 ? Number(row.id) : null;
+}
+
+/** 代填之前用手機號找家長（服務關係開關開著）。 */
+export async function proxyLookupServed(party: ProxyParty, phone: string): Promise<ProxyLookup> {
+  const p = requirePool();
+  const [rows] = await p.execute(SERVED_LOOKUP_SQL, servedLookupParams(party, phone));
+  const row = (rows as any[])[0];
+  if (!row) return { status: 'new' };
+  const access = proxyAccess(party, servedRelationOf(row), nullableId(row.screening_company_id));
+  if (access === 'other') return { status: 'other' };
+  const child = parseJson<any>(row.child, null);
+  return {
+    status: access,
+    child: child && typeof child.name === 'string'
+      ? { name: child.name, birthDate: typeof child.birthDate === 'string' ? child.birthDate : '', gender: child.gender === 'girl' ? 'girl' : 'boy' }
+      : null,
+  };
+}
+
+/**
+ * 代填（服務關係開關開著），一個交易：找或建家長（新帳號的篩查渠道＝代填的單位）→ 擋不能碰的 → 孩子資料與快照 →
+ * 第一次代填扣一組碼（推薦人的、或單位層的；沒有就先產一組）、發使用權、推薦人代填照舊寫推薦綁定 →
+ * 還沒有服務關係就掛上（推薦人＝他與他的單位；單位＝那個單位、推薦人空），寫一列紀錄（後台、原因＝兌換碼）。
+ */
+export async function proxyFillServed(
+  party: ProxyParty,
+  adminUserId: number,
+  input: {
+    phone: string;
+    child: { name: string; birthDate: string; gender: 'boy' | 'girl'; ageMonth: number };
+    findings: { rulesVersion: string; toolkitVersion: string } & Record<string, unknown>;
+    months: number;
+    today: string;
+    generateCode: () => string;
+  }
+): Promise<ProxyFillResult> {
+  const p = requirePool();
+  const conn = await p.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [found] = await conn.execute(`${SERVED_LOOKUP_SQL} FOR UPDATE`, servedLookupParams(party, input.phone));
+    const row = (found as any[])[0];
+    let userId: number;
+    let current: ServiceRelation | null = null;
+    if (row) {
+      userId = Number(row.id);
+      current = servedRelationOf(row);
+      if (proxyAccess(party, current, nullableId(row.screening_company_id)) === 'other') {
+        await conn.rollback();
+        return { ok: false, reason: 'other' };
+      }
+    } else {
+      const [ins] = await conn.execute('INSERT INTO users (phone, company_id) VALUES (?, ?)', [input.phone, party.companyId]);
+      userId = (ins as ResultSetHeader).insertId;
+    }
+    await writeProxyChildAndSnapshot(conn, userId, input);
+
+    const [proxyPass] = await conn.execute("SELECT 1 FROM training_passes WHERE user_id = ? AND source = 'proxy' LIMIT 1", [userId]);
+    let consumedCodeId: number | null = null;
+    if ((proxyPass as any[]).length === 0) {
+      const ownerColumn = party.kind === 'referrer' ? 'b.referrer_id' : 'b.company_id';
+      const ownerId = party.kind === 'referrer' ? party.referrerId : party.companyId;
+      const [free] = await conn.execute(
+        `SELECT c.id FROM redeem_codes c JOIN redeem_batches b ON b.id = c.batch_id
+          WHERE ${ownerColumn} = ? AND b.months = ? AND c.status = 'unused'
+          ORDER BY c.id ASC LIMIT 1 FOR UPDATE`,
+        [ownerId, input.months]
+      );
+      if (!(free as any[])[0]) {
+        await conn.rollback();
+        return { ok: false, reason: 'no_code' };
+      }
+      consumedCodeId = Number((free as any[])[0].id);
+      await useCodeAndIssueProxyPass(conn, userId, consumedCodeId, input);
+      if (party.kind === 'referrer') {
+        await conn.execute(
+          "INSERT IGNORE INTO referrer_bindings (user_id, referrer_id, source, ref_id) VALUES (?, ?, 'proxy', ?)",
+          [userId, party.referrerId, consumedCodeId]
+        );
+      }
+    }
+
+    if (current === null) {
+      const to = proxyTarget(party);
+      await conn.execute('INSERT INTO service_relations (user_id, company_id, referrer_id) VALUES (?, ?, ?)', [userId, to.companyId, to.referrerId]);
+      await conn.execute(
+        `INSERT INTO service_relation_changes (user_id, to_company_id, to_referrer_id, actor, reason, admin_user_id)
+         VALUES (?, ?, ?, 'admin', 'code', ?)`,
+        [userId, to.companyId, to.referrerId, adminUserId]
       );
     }
     await conn.commit();
@@ -1820,8 +2351,13 @@ export async function proxyFill(
 // `admin_exports`（範圍 `all`），記不下就不給檔。
 
 export interface RedeemLedgerRow {
-  referrerName: string;
-  referrerKind: 'channel' | 'therapist';
+  /** 單位層的碼（#124）這三格是 null。 */
+  referrerId: number | null;
+  referrerName: string | null;
+  referrerKind: 'channel' | 'therapist' | null;
+  /** 推薦人隸屬的單位（#122：兌換碼佣金算推薦人與單位兩方；單位層的碼就是那個單位）；沒有是 null。 */
+  companyId: number | null;
+  companyName: string | null;
   code: string;
   months: number;
   status: 'unused' | 'used' | 'void';
@@ -1829,30 +2365,44 @@ export interface RedeemLedgerRow {
   usedAt: string | null;
   /** 這一組發出的那段使用權的迄日（兌換或代填；`code:<編號>`／`proxy:<編號>`）。 */
   passEndsOn: string | null;
+  /**
+   * 發這批碼的推薦人／單位已經刪掉了（使用者 2026-11-23）：刪單位時批次與它脫鉤（推薦人、單位都是 NULL），
+   * 用過的碼與使用權留著，對帳寫「已删除」。舊資料沒有這一欄＝false。
+   */
+  partyDeleted?: boolean;
 }
 
-export async function listRedeemLedger(): Promise<RedeemLedgerRow[]> {
+/** @param opts.unitCodes 服務關係開關開著（#124）才讀單位層的碼（`b.company_id`）；關著與以前同一句，遷移沒跑也匯得出來。 */
+export async function listRedeemLedger(opts: { unitCodes?: boolean } = {}): Promise<RedeemLedgerRow[]> {
   const p = requirePool();
+  const unitJoin = opts.unitCodes ? 'COALESCE(b.company_id, r.company_id)' : 'r.company_id';
   const [rows] = await p.execute(
-    `SELECT r.name AS referrer_name, r.kind AS referrer_kind, c.code, b.months, c.status, u.phone AS used_by_phone, c.used_at,
+    `SELECT r.id AS referrer_id, r.name AS referrer_name, r.kind AS referrer_kind, rc.id AS company_id, rc.name AS company_name,
+            c.code, b.months, c.status, u.phone AS used_by_phone, c.used_at,
+            ${opts.unitCodes ? '(b.referrer_id IS NULL AND b.company_id IS NULL)' : '(b.referrer_id IS NULL)'} AS party_deleted,
             (SELECT DATE_FORMAT(MAX(tp.ends_on), '%Y-%m-%d') FROM training_passes tp
               WHERE tp.unique_key IN (CONCAT('code:', c.id), CONCAT('proxy:', c.id))) AS pass_ends_on
        FROM redeem_codes c
        JOIN redeem_batches b ON b.id = c.batch_id
-       JOIN referrers r ON r.id = b.referrer_id
+       LEFT JOIN referrers r ON r.id = b.referrer_id
+       LEFT JOIN companies rc ON rc.id = ${unitJoin}
        LEFT JOIN users u ON u.id = c.used_by
       ORDER BY r.id ASC, c.id ASC`,
     []
   );
   return (rows as any[]).map(row => ({
-    referrerName: row.referrer_name,
-    referrerKind: row.referrer_kind === 'therapist' ? 'therapist' : 'channel',
+    referrerId: row.referrer_id === null || row.referrer_id === undefined ? null : Number(row.referrer_id),
+    referrerName: row.referrer_name ?? null,
+    referrerKind: row.referrer_id === null || row.referrer_id === undefined ? null : row.referrer_kind === 'therapist' ? 'therapist' : 'channel',
+    companyId: row.company_id === null || row.company_id === undefined ? null : Number(row.company_id),
+    companyName: row.company_name ?? null,
     code: row.code,
     months: Number(row.months),
     status: row.status === 'used' ? 'used' : row.status === 'void' ? 'void' : 'unused',
     usedByPhone: row.used_by_phone ?? null,
     usedAt: toIso(row.used_at),
     passEndsOn: row.pass_ends_on ?? null,
+    partyDeleted: Number(row.party_deleted) === 1,
   }));
 }
 
@@ -1865,22 +2415,45 @@ export interface SplitRateRecord {
   refId: number;
   platformBp: number | null;
   companyBp: number | null;
+  /**
+   * 篩查渠道比例（#122）：只在服務關係開著時讀寫（`listSplitRates({ screening: true })`、`setSplitRate` 帶了這一欄）；
+   * 關著不碰這一欄（還沒跑 `2026-11-24-split-screening.sql` 也讀得到）。
+   */
+  screeningBp?: number | null;
 }
 
-export async function listSplitRates(): Promise<SplitRateRecord[]> {
+export async function listSplitRates(opts: { screening?: boolean } = {}): Promise<SplitRateRecord[]> {
   const p = requirePool();
-  const [rows] = await p.execute('SELECT scope, ref_id, platform_bp, company_bp FROM revenue_split_rates ORDER BY scope, ref_id', []);
+  const [rows] = await p.execute(
+    opts.screening
+      ? 'SELECT scope, ref_id, platform_bp, company_bp, screening_bp FROM revenue_split_rates ORDER BY scope, ref_id'
+      : 'SELECT scope, ref_id, platform_bp, company_bp FROM revenue_split_rates ORDER BY scope, ref_id',
+    []
+  );
   return (rows as any[]).map(r => ({
     scope: r.scope === 'company' ? 'company' : r.scope === 'referrer' ? 'referrer' : 'default',
     refId: Number(r.ref_id),
     platformBp: r.platform_bp === null ? null : Number(r.platform_bp),
     companyBp: r.company_bp === null ? null : Number(r.company_bp),
+    ...(opts.screening ? { screeningBp: r.screening_bp === null || r.screening_bp === undefined ? null : Number(r.screening_bp) } : {}),
   }));
 }
 
-/** 寫一組比例；兩個都是 `null` 就刪掉那一列（沿用上一層）。不留修改紀錄（規格）。 */
+/** 寫一組比例；都是 `null` 就刪掉那一列（沿用上一層）。不留修改紀錄（規格）。 */
 export async function setSplitRate(input: SplitRateRecord): Promise<void> {
   const p = requirePool();
+  if (input.screeningBp !== undefined) {
+    // 服務關係開著（#122）：三個比例一起換。
+    if (input.platformBp === null && input.companyBp === null && input.screeningBp === null) {
+      await p.execute('DELETE FROM revenue_split_rates WHERE scope = ? AND ref_id = ?', [input.scope, input.refId]);
+      return;
+    }
+    await p.execute(
+      'REPLACE INTO revenue_split_rates (scope, ref_id, platform_bp, company_bp, screening_bp) VALUES (?, ?, ?, ?, ?)',
+      [input.scope, input.refId, input.platformBp, input.companyBp, input.screeningBp]
+    );
+    return;
+  }
   if (input.platformBp === null && input.companyBp === null) {
     await p.execute('DELETE FROM revenue_split_rates WHERE scope = ? AND ref_id = ?', [input.scope, input.refId]);
     return;
@@ -1936,4 +2509,222 @@ export async function listSplitOrders(from: string, to: string): Promise<SplitOr
     paidAt: toIso(r.paid_at),
     snapshot: r.split_snapshot ?? null,
   }));
+}
+
+// ── 合作單位停用與刪除、後台帳號與推薦人刪除（使用者 2026-11-23，ADR-0020 第 11 點；只在專案 A 開了合作單位時）──
+//
+// 路由層限全域管理員（requireGlobal）。刪單位要碰家長的服務關係、篩查渠道、付款快照，所以列在
+// `test/adminScope.structure.test.ts` 的例外清單：範圍不是某個視野，而是「這個單位」本身。
+// 擋下的條件與畫面上的字在 `src/admin/unitDeletion.ts`。
+
+type Exec = Pick<Pool, 'execute'>;
+
+const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(', ');
+
+export async function setCompanyActive(id: number, active: boolean): Promise<number> {
+  const p = requirePool();
+  const [result] = await p.execute('UPDATE companies SET active = ? WHERE id = ?', [active ? 1 : 0, id]);
+  return (result as ResultSetHeader).affectedRows;
+}
+
+/**
+ * 付款快照裡記到這個單位（對方或篩查渠道）或這幾位推薦人的訂單（失敗的不算）。
+ * 匯出只為了讓結構測試（adminScope）認得出這句屬於誰；只給下面刪除用。
+ */
+export async function countUnitOrders(q: Exec, companyId: number | null, referrerIds: number[]): Promise<number> {
+  const conds: string[] = [];
+  const args: number[] = [];
+  if (companyId !== null) {
+    conds.push("JSON_EXTRACT(split_snapshot, '$.party.companyId') = ?", "JSON_EXTRACT(split_snapshot, '$.screening.companyId') = ?");
+    args.push(companyId, companyId);
+  }
+  if (referrerIds.length > 0) {
+    conds.push(`JSON_EXTRACT(split_snapshot, '$.party.referrerId') IN (${placeholders(referrerIds.length)})`);
+    args.push(...referrerIds);
+  }
+  if (conds.length === 0) return 0;
+  const [rows] = await q.execute(
+    `SELECT COUNT(*) AS n FROM payments WHERE status <> 'failed' AND split_snapshot IS NOT NULL AND (${conds.join(' OR ')})`,
+    args
+  );
+  return Number((rows as any[])[0]?.n ?? 0);
+}
+
+export async function countExports(q: Exec, adminUserIds: number[]): Promise<number> {
+  if (adminUserIds.length === 0) return 0;
+  const [rows] = await q.execute(`SELECT COUNT(*) AS n FROM admin_exports WHERE admin_user_id IN (${placeholders(adminUserIds.length)})`, adminUserIds);
+  return Number((rows as any[])[0]?.n ?? 0);
+}
+
+interface UnitFacts {
+  preview: UnitDeletePreview;
+  referrerIds: number[];
+  accountIds: number[];
+}
+
+/** 刪單位要看的數字（預覽與刪除共用；刪除時鎖住單位那一列）。 */
+export async function unitDeleteFacts(q: Exec, companyId: number, lock: boolean): Promise<UnitFacts | null> {
+  const [companies] = await q.execute(`SELECT id, name, kind, active FROM companies WHERE id = ? LIMIT 1${lock ? ' FOR UPDATE' : ''}`, [companyId]);
+  const c = (companies as any[])[0];
+  if (!c) return null;
+  const [refRows] = await q.execute('SELECT id, admin_user_id FROM referrers WHERE company_id = ?', [companyId]);
+  const referrerIds = (refRows as any[]).map(r => Number(r.id));
+  const [memberRows] = await q.execute('SELECT id FROM admin_users WHERE company_id = ?', [companyId]);
+  const accountIds = [...new Set([...(memberRows as any[]).map(r => Number(r.id)), ...(refRows as any[]).map(r => Number(r.admin_user_id))])];
+
+  const [served] = await q.execute('SELECT COUNT(*) AS n FROM service_relations WHERE company_id = ?', [companyId]);
+  const [screening] = await q.execute('SELECT COUNT(*) AS n FROM users WHERE company_id = ?', [companyId]);
+  const batchWhere = referrerIds.length > 0 ? `b.company_id = ? OR b.referrer_id IN (${placeholders(referrerIds.length)})` : 'b.company_id = ?';
+  const [codes] = await q.execute(
+    `SELECT c.status, COUNT(*) AS n FROM redeem_codes c JOIN redeem_batches b ON b.id = c.batch_id WHERE ${batchWhere} GROUP BY c.status`,
+    [companyId, ...referrerIds]
+  );
+  const codeCount = (status: string) => Number((codes as any[]).find(r => r.status === status)?.n ?? 0);
+  const [conflicts] = await q.execute(
+    `SELECT COUNT(*) AS n FROM users u
+      WHERE u.company_id = ? AND u.phone IS NOT NULL
+        AND EXISTS (SELECT 1 FROM users d WHERE d.company_id IS NULL AND d.phone = u.phone)`,
+    [companyId]
+  );
+  const orders = await countUnitOrders(q, companyId, referrerIds);
+  const exports = await countExports(q, accountIds);
+
+  const active = Number(c.active) === 1;
+  return {
+    referrerIds,
+    accountIds,
+    preview: {
+      company: { id: Number(c.id), name: c.name, kind: isUnitKind(c.kind) ? c.kind : 'institution', active },
+      servedParents: Number((served as any[])[0]?.n ?? 0),
+      screeningParents: Number((screening as any[])[0]?.n ?? 0),
+      unusedCodes: codeCount('unused'),
+      usedCodes: codeCount('used'),
+      accounts: accountIds.length,
+      referrers: referrerIds.length,
+      blockers: blockersOf([
+        ['active', active ? 1 : 0],
+        ['orders', orders],
+        ['exports', exports],
+        ['phone_conflict', Number((conflicts as any[])[0]?.n ?? 0)],
+      ]),
+    },
+  };
+}
+
+/** 刪單位之前給人看的數字與擋下的原因（不寫任何東西）。找不到回 null。 */
+export async function companyDeletePreview(companyId: number): Promise<UnitDeletePreview | null> {
+  return (await unitDeleteFacts(requirePool(), companyId, false))?.preview ?? null;
+}
+
+export type DeleteCompanyResult =
+  | { ok: true; preview: UnitDeletePreview }
+  | { ok: false; reason: 'not_found' }
+  | { ok: false; reason: 'blocked'; preview: UnitDeletePreview };
+
+/**
+ * 刪一個已停用的合作單位（一個交易）：先鎖住單位、重算一次擋下的條件（畫面上的預覽可能已經過時），
+ * 服務關係全部拿掉並各寫一筆改派紀錄（後台、回直屬）、篩查渠道改成直屬、未用的碼作廢、
+ * 碼的批次與單位脫鉤（已用的碼與使用權留著；對帳寫「已删除」）、刪推薦人與帳號、最後刪單位。
+ */
+export async function deleteCompany(companyId: number, adminUserId: number): Promise<DeleteCompanyResult> {
+  const p = requirePool();
+  const conn = await p.getConnection();
+  try {
+    await conn.beginTransaction();
+    const q = conn as unknown as Exec;
+    const facts = await unitDeleteFacts(q, companyId, true);
+    if (!facts) {
+      await conn.rollback();
+      return { ok: false, reason: 'not_found' };
+    }
+    if (facts.preview.blockers.length > 0) {
+      await conn.rollback();
+      return { ok: false, reason: 'blocked', preview: facts.preview };
+    }
+    const { referrerIds, accountIds } = facts;
+    await conn.execute(
+      `INSERT INTO service_relation_changes
+         (user_id, from_company_id, from_referrer_id, to_company_id, to_referrer_id, actor, reason, admin_user_id)
+       SELECT user_id, company_id, referrer_id, NULL, NULL, 'admin', 'admin', ? FROM service_relations WHERE company_id = ?`,
+      [adminUserId, companyId]
+    );
+    await conn.execute('DELETE FROM service_relations WHERE company_id = ?', [companyId]);
+    await conn.execute('UPDATE users SET company_id = NULL WHERE company_id = ?', [companyId]);
+    const refIn = referrerIds.length > 0 ? ` OR referrer_id IN (${placeholders(referrerIds.length)})` : '';
+    const batchWhere = `company_id = ?${refIn}`;
+    await conn.execute(
+      `UPDATE redeem_codes c JOIN redeem_batches b ON b.id = c.batch_id SET c.status = 'void', c.voided_at = NOW()
+        WHERE c.status = 'unused' AND (b.company_id = ?${refIn.replace('referrer_id', 'b.referrer_id')})`,
+      [companyId, ...referrerIds]
+    );
+    // 外鍵是 ON DELETE CASCADE：不先脫鉤，刪單位／推薦人會連用過的碼一起刪掉。
+    await conn.execute(`UPDATE redeem_batches SET referrer_id = NULL, company_id = NULL WHERE ${batchWhere}`, [companyId, ...referrerIds]);
+    await conn.execute('DELETE FROM referrers WHERE company_id = ?', [companyId]);
+    if (accountIds.length > 0) {
+      await conn.execute(`DELETE FROM admin_users WHERE id IN (${placeholders(accountIds.length)}) AND role <> 'global_admin'`, accountIds);
+    }
+    await conn.execute('DELETE FROM companies WHERE id = ?', [companyId]);
+    await conn.commit();
+    return { ok: true, preview: facts.preview };
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+export type DeleteAccountResult = { ok: true } | { ok: false; reason: 'not_found' } | { ok: false; reason: 'blocked'; blockers: DeleteBlocker[] };
+
+/** 刪一個已停用的單位管理者帳號（`company_member`）。全域管理員、自己、推薦人與個人治療師單位的帳號都不行。 */
+export async function deleteAdminUser(id: number, selfId: number): Promise<DeleteAccountResult> {
+  const p = requirePool();
+  const [rows] = await p.execute(
+    `SELECT a.id, a.role, a.active, r.id AS referrer_id FROM admin_users a LEFT JOIN referrers r ON r.admin_user_id = a.id WHERE a.id = ? LIMIT 1`,
+    [id]
+  );
+  const a = (rows as any[])[0];
+  if (!a) return { ok: false, reason: 'not_found' };
+  const identity = blockersOf([
+    ['self', id === selfId ? 1 : 0],
+    ['global_admin', a.role === 'global_admin' ? 1 : 0],
+    ['referrer_account', a.role === 'referrer' ? 1 : 0],
+    ['therapist_unit', a.role === 'company_member' && a.referrer_id !== null && a.referrer_id !== undefined ? 1 : 0],
+  ]);
+  if (identity.length > 0) return { ok: false, reason: 'blocked', blockers: identity };
+  const blockers = blockersOf([['active', Number(a.active) === 1 ? 1 : 0], ['exports', await countExports(p, [id])]]);
+  if (blockers.length > 0) return { ok: false, reason: 'blocked', blockers };
+  const [result] = await p.execute("DELETE FROM admin_users WHERE id = ? AND role = 'company_member' AND active = 0", [id]);
+  return (result as ResultSetHeader).affectedRows > 0 ? { ok: true } : { ok: false, reason: 'not_found' };
+}
+
+/**
+ * 刪一位已停用的推薦人（連帳號）：沒有綁定或由他服務的家長、沒有任何兌換碼（含已用）、沒有訂單、帳號沒有導出紀錄。
+ * 個人治療師單位的那位推薦人就是單位本身，走刪單位。
+ */
+export async function deleteReferrer(id: number): Promise<DeleteAccountResult> {
+  const p = requirePool();
+  const [rows] = await p.execute(
+    `SELECT r.id, r.admin_user_id, r.active, c.kind AS company_kind FROM referrers r LEFT JOIN companies c ON c.id = r.company_id WHERE r.id = ? LIMIT 1`,
+    [id]
+  );
+  const r = (rows as any[])[0];
+  if (!r) return { ok: false, reason: 'not_found' };
+  if (r.company_kind === 'therapist') return { ok: false, reason: 'blocked', blockers: [blocker('therapist_unit')] };
+  const [bound] = await p.execute(
+    `SELECT (SELECT COUNT(*) FROM referrer_bindings WHERE referrer_id = ?) + (SELECT COUNT(*) FROM service_relations WHERE referrer_id = ?) AS n`,
+    [id, id]
+  );
+  const [codes] = await p.execute('SELECT COUNT(*) AS n FROM redeem_codes c JOIN redeem_batches b ON b.id = c.batch_id WHERE b.referrer_id = ?', [id]);
+  const blockers = blockersOf([
+    ['active', Number(r.active) === 1 ? 1 : 0],
+    ['served_parents', Number((bound as any[])[0]?.n ?? 0)],
+    ['codes', Number((codes as any[])[0]?.n ?? 0)],
+    ['orders', await countUnitOrders(p, null, [id])],
+    ['exports', await countExports(p, [Number(r.admin_user_id)])],
+  ]);
+  if (blockers.length > 0) return { ok: false, reason: 'blocked', blockers };
+  // 刪帳號：`referrers` 那一列跟著外鍵刪掉（ON DELETE CASCADE），空的批次也是。
+  const [result] = await p.execute("DELETE FROM admin_users WHERE id = ? AND role = 'referrer'", [Number(r.admin_user_id)]);
+  return (result as ResultSetHeader).affectedRows > 0 ? { ok: true } : { ok: false, reason: 'not_found' };
 }

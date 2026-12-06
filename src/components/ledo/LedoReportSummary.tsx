@@ -1,6 +1,8 @@
 import type { DimensionScore } from '../../types';
-import { STATUS_WORDING } from '../../utils/statusWording';
 import { Avatar, ListRow, SectionHead, STATUS_TONE, Tile } from './ui';
+import { useLang } from '../../i18n/lang';
+import { statusWordingIn } from '../../i18n/common';
+import { dimensionNameIn } from '../../i18n/t1En';
 
 /**
  * Ledo 版 T1 報告的摘要（設計稿第 6、17 頁「先摘要後明細」）：三個數字色塊＋「先看这几项」清單。
@@ -17,24 +19,26 @@ export default function LedoReportSummary({ scores, notes }: {
     .filter(s => s.status !== 'normal')
     .sort((a, b) => (a.status === 'delay' ? 0 : 1) - (b.status === 'delay' ? 0 : 1));
   const noteOf = (id: string) => notes?.find(n => n.dimensionId === id)?.note;
+  const lang = useLang();
+  const sw = (st: DimensionScore['status']) => statusWordingIn(lang, st);
 
   return (
     <div className="space-y-3" data-testid="ledo-report-summary">
       <div className="grid grid-cols-3 gap-2">
-        <Tile tone="ok" value={count('normal')} label={STATUS_WORDING.normal.label} />
-        <Tile tone="mild" value={count('borderline')} label={STATUS_WORDING.borderline.label.replace(/^需要/, '')} />
-        <Tile tone="more" value={count('delay')} label={STATUS_WORDING.delay.label.replace(/^需要/, '')} />
+        <Tile tone="ok" value={count('normal')} label={sw('normal').label} />
+        <Tile tone="mild" value={count('borderline')} label={sw('borderline').label.replace(/^需要/, '')} />
+        <Tile tone="more" value={count('delay')} label={sw('delay').label.replace(/^需要/, '')} />
       </div>
       {flagged.length > 0 && (
         <>
-          <SectionHead title="先看这几项" />
+          <SectionHead title={lang === 'en' ? 'Look at these first' : '先看这几项'} />
           <div className="space-y-2.5">
             {flagged.map(s => (
               <ListRow
                 key={s.dimensionId}
-                avatar={<Avatar tone={STATUS_TONE[s.status]} text={s.dimensionName.slice(0, 1)} />}
-                title={s.dimensionName}
-                sub={<span className="line-clamp-2">{noteOf(s.dimensionId) ?? STATUS_WORDING[s.status].tag}</span>}
+                avatar={<Avatar tone={STATUS_TONE[s.status]} text={dimensionNameIn(lang, s.dimensionId, s.dimensionName).slice(0, 1)} />}
+                title={dimensionNameIn(lang, s.dimensionId, s.dimensionName)}
+                sub={<span className="line-clamp-2">{noteOf(s.dimensionId) ?? sw(s.status).tag}</span>}
                 right={null}
               />
             ))}

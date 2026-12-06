@@ -4,6 +4,8 @@ import type { NavItem } from '../components/ledo/LedoTabBar';
 import type { DimensionScore } from '../types';
 import { STATUS_WORDING } from '../utils/statusWording';
 import { TONE } from '../components/ledo/ui';
+import { useLang, trFor } from '../i18n/lang';
+import { statusWordingIn } from '../i18n/common';
 
 /**
  * 電腦版「分屏导览」（原型 `prototypes/desktop-v2` 的版型 C，使用者 2026-11-10 選定）：
@@ -106,6 +108,8 @@ export function DesktopContext({
   /** 點「需要支持」那兩列：同評估面板的紅、黃按鈕 */
   onOpenStatus?: () => void;
 }) {
+  const lang = useLang();
+  const tr = trFor(lang);
   const t1 = scores.filter(s => s.tierId === 'T1');
   const rows: Array<{ st: DimensionScore['status']; tone: 'more' | 'mild' | 'ok' }> = [
     { st: 'delay', tone: 'more' },
@@ -121,14 +125,14 @@ export function DesktopContext({
           </span>
           <div className="min-w-0">
             <b className="block truncate text-base font-black text-ledo-ink">{childName}</b>
-            <span className="text-xs text-ledo-ink-2">{childGender === 'boy' ? '男孩' : '女孩'} · {childAge}</span>
+            <span className="text-xs text-ledo-ink-2">{childGender === 'boy' ? tr('男孩', 'Boy') : tr('女孩', 'Girl')} · {childAge}</span>
           </div>
         </div>
       </section>
 
       {showStatus && t1.length > 0 && (
         <section id="desktop-context-status" className="rounded-[28px] bg-white p-5 shadow-[0_14px_34px_-26px_rgba(36,51,44,0.5)]">
-          <p className="text-xs font-bold text-ledo-ink-2">现在的状况</p>
+          <p className="text-xs font-bold text-ledo-ink-2">{tr('现在的状况', 'Where things stand')}</p>
           <div className="mt-3 space-y-2">
             {rows.map(({ st, tone }) => {
               const n = t1.filter(s => s.status === st).length;
@@ -136,7 +140,7 @@ export function DesktopContext({
               const cls = `flex w-full items-center justify-between rounded-2xl px-4 py-3 text-left ${TONE[tone].bg} ${TONE[tone].ink}`;
               const body = (
                 <>
-                  <span className="text-sm font-bold">{STATUS_WORDING[st].label}</span>
+                  <span className="text-sm font-bold">{statusWordingIn(lang, st).label}</span>
                   <span className="text-xl font-black tabular-nums">{n}</span>
                 </>
               );
@@ -157,7 +161,7 @@ export function DesktopContext({
           onClick={next.onClick}
           className="block w-full rounded-[28px] bg-ledo-bar p-5 text-left text-white transition hover:brightness-110 cursor-pointer"
         >
-          <span className="text-xs font-bold text-white/60">下一步</span>
+          <span className="text-xs font-bold text-white/60">{tr('下一步', 'Next step')}</span>
           <span className="mt-1 block text-lg font-black leading-snug">{next.title}</span>
           {next.detail && <span className="mt-1 block text-xs leading-relaxed text-white/75">{next.detail}</span>}
           <span className="mt-3 inline-flex items-center gap-1 text-sm font-black">

@@ -1,6 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { PRODUCT } from '../productConfig';
 import { WORDING_1022 } from '../wording1022';
+import { reportLangOf } from '../t1report/shape';
+import { trFor } from '../i18n/lang';
+import { formatAgeIn, genderIn } from '../i18n/common';
 import ReportBody from './ReportBody';
 import { BeianFooter } from './BeianFooter';
 import { formatAge } from '../utils/dateUtils';
@@ -59,7 +62,9 @@ export default function ScanReportPage({ token }: { token: string }) {
   useEffect(() => {
     if (state.kind !== 'ok') return;
     const name = state.data.child.name;
-    document.title = name ? `${name} 的发展报告` : '发展报告';
+    const en = reportLangOf(state.data.record.aiReport) === 'en';
+    document.title = en ? (name ? `${name}'s development report` : 'Development report') : name ? `${name} 的发展报告` : '发展报告';
+    document.documentElement.lang = en ? 'en' : 'zh-CN';
   }, [state]);
 
   if (state.kind === 'loading') {
@@ -78,10 +83,13 @@ export default function ScanReportPage({ token }: { token: string }) {
   }
 
   const { child, record } = state.data;
+  // 雙語：這一頁沒有切換鈕，字跟著這份報告的語言（快照上的 `lang`）。
+  const rl = reportLangOf(record.aiReport);
+  const tr = trFor(rl);
   const childLine = [
     child.name ?? record.childName,
-    child.gender === 'boy' ? '男' : child.gender === 'girl' ? '女' : null,
-    child.ageMonth === null ? null : formatAge(child.ageMonth),
+    child.gender === 'boy' || child.gender === 'girl' ? genderIn(rl, child.gender) : null,
+    child.ageMonth === null ? null : formatAgeIn(rl, child.ageMonth),
   ].filter(Boolean).join(' · ');
 
   return (
@@ -93,7 +101,7 @@ export default function ScanReportPage({ token }: { token: string }) {
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white text-sm font-black">{(child.name ?? record.childName).slice(0, 1)}</span>
             <span className="min-w-0">
               <b className="block text-sm font-bold text-ledo-ink">{childLine}</b>
-              <small className="text-xs">综合发展评估报告</small>
+              <small className="text-xs">{tr('综合发展评估报告', 'Development screening report')}</small>
             </span>
           </div>
         ) : (
@@ -111,7 +119,7 @@ export default function ScanReportPage({ token }: { token: string }) {
           noWeeklyPlan={noWeeklyPlan}
         />
         <p className="text-xs text-brand-charcoal/80 text-center print:hidden">
-          这一页是您扫码带走的报告，网址可以收藏起来，之后随时打开。
+          {tr('这一页是您扫码带走的报告，网址可以收藏起来，之后随时打开。', 'This is the report you scanned. Bookmark this page to open it again any time.')}
         </p>
       </div>
       <BeianFooter />

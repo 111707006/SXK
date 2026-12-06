@@ -268,6 +268,67 @@ ALI_SMS_INVITE_TEMPLATE_CODE=SMS_xxxxxxx
 > 同一位家长 7 天一封；没手机、没做筛查、已经去过 A 的勾不起来。**简讯按条计费、送出收不回。**
 > ADR-0009 待定第 2 项（没勾过同意的旧家长能不能发）法务答复之前，建议先不要对旧家长发。
 
+### 合并重复手机号、A 的手机号唯一（#116，ADR-0020；只有专案 A 合并）
+
+A 改成「家长身分只看手机号」之前，同一支手机号在 A 可能有两个帐号（正式站已知一组：#9 公网注册、#13 从治疗师的连结进来）。
+合并脚本 `deploy/merge-duplicate-phones.mjs`（规则在 `deploy/userMerge.mjs`）：保留有报告／订单／T2 作答的那一个，
+把另一个的使用权（`training_passes`）、解锁（`unlocks`）、推荐人绑定搬过去，另一个写 `disabled_at`、`merged_into`（**不删**，其他资料原地留着）；
+两个都有报告或订单、或绑了不同的推荐人，**不自动合并**，印出来等人决定。全部合并完才加 A 的手机号唯一键（`uk_a_active_phone`，停用的帐号不占号）。
+B 照旧是（归属，手机号）唯一；脚本看 `APP_MODE=full`，在 B 拒跑。
+
+**顺序**（每一步看完输出再走下一步）：
+
+```bash
+# ① 两个库都跑迁移：users 加 disabled_at、merged_into（2026-11-23-users-merged.sql，可重跑）
+cd /var/www/sxk   && node deploy/migrate.mjs            # 看清单 → 备份 → 加 --confirm
+cd /var/www/sxk-b && node deploy/migrate.mjs
+# ② 部署两边的程式码（登入查帐号会读这两栏：被并掉的帐号换成它并入的那一个）
+# ③ 只在 A：预演。只读，逐组印出保留哪个、搬哪些列；看清楚每一组
+cd /var/www/sxk && node deploy/merge-duplicate-phones.mjs
+# ④ 只在 A：备份 → 执行。合并完、没有待决的组才加唯一键；有待决的组结束码是 2
+cd /var/www/sxk && node deploy/merge-duplicate-phones.mjs --execute
+# ⑤ 唯一键加上之后，才打开身分开关（#115，登入只看手机号）
+```
+
+> 可以重跑：停用过的帐号不再算重复，唯一键已经在就不加。待决的组人工处理完（例如决定保留哪一个、手动搬资料）再跑一次 ④，唯一键才会加上。
+> 预演到执行之间某一组的资料变了（例如家长刚好登入做了报告），那一组不做、印出来，再跑一次看新的结果。
+> ⚠️ 被并掉的帐号**已发出的通行证**在到期前照样有效（通行证只验签章）；它的使用权与绑定已经搬走。
+> 新建的 A 库：套完 `schema.sql` 之后也跑一次 ④（没有重复，只加唯一键）。
+
+### 服务关系（#118 起，ADR-0020；只有专案 A）
+
+家长「现在由哪个合作单位、哪位推荐人服务」记在 `service_relations`，每次变动记一列 `service_relation_changes`；
+开关 `SERVICE_RELATIONS` 打开后，后台范围、头部 Logo、清分、连结与兑换码挂上、改派、换人提示全部看它。
+旧资料用 `deploy/migrate-service-relations.mjs`（规则在 `deploy/serviceRelationsMigration.mjs`，#123）转过来：
+
+- 绑了推荐人的家长 → 那位推荐人与他的单位（就算帐号归属另一家公司）；推荐人停用＝他的单位、推荐人空；单位停用＝不挂
+- 没绑推荐人、帐号归属某家单位 → 那个单位、推荐人空（单位管理者再标注）
+- 未归属 → 没有服务关系（森心康直属）
+- 没有单位的推荐人（停用的也算）→ 每人建一个个人治疗师单位（代号 `therapist-r<编号>`）并挂上
+- 原本当成合作公司开的独立治疗师（例：「杨智翔」）→ 用 `--therapist-unit <单位编号>` 指名改类型（看资料猜不出来，要人指名）
+
+已经有服务关系的家长不动（可以重跑）；每挂上一位写一列纪录（system／migration）。
+
+**顺序**（每一步看完输出再走下一步；接在上一节「合并重复手机号」之后）：
+
+```bash
+# ① 两个库都跑迁移：service_relations、service_relation_changes（2026-11-23-service-relations.sql，只加表）
+#    以及清分的筛查渠道比例（2026-11-24-split-screening.sql，#122）、单位层兑换码（2026-11-24-unit-redeem-codes.sql，#124）、
+#    优惠券绑推荐人（2026-11-25-coupon-referrer.sql，ADR-0020 第 10 点；产券要带推荐人，没跑就产不出券），都只加
+cd /var/www/sxk   && node deploy/migrate.mjs            # 看清单 → 备份 → 加 --confirm
+cd /var/www/sxk-b && node deploy/migrate.mjs
+# ② 只在 A：确认上一节的合并已经做完（唯一键 uk_a_active_phone 在）、身分开关 A_PHONE_IDENTITY=1 已经开着
+# ③ 只在 A：预演。只读，逐位家长印出：原归属、原推荐人 → 新单位 · 新推荐人；看清楚每一位
+cd /var/www/sxk && node deploy/migrate-service-relations.mjs --therapist-unit <杨智翔那家的编号>
+# ④ 只在 A：备份 → 执行（参数与预演一样）
+cd /var/www/sxk && node deploy/migrate-service-relations.mjs --execute --therapist-unit <同上>
+# ⑤ 最后一行要是「还没有单位的推荐人：0 位」，才在 A 的 .env 加 SERVICE_RELATIONS=1（同时要 A_COMPANIES=1、A_PHONE_IDENTITY=1）并重启
+```
+
+> ③ 到 ⑤ 之间家长自己点连结或兑换码挂上的，④ 不覆盖（`INSERT IGNORE`，不写纪录）。
+> 转成个人治疗师单位的旧推荐人帐号**角色维持推荐人**（只看标注给自己的家长）；要不要改成单位管理者待决定（#114）。
+> 回退＝把 `SERVICE_RELATIONS` 拿掉重启：两张表留着不删，后台范围与登入回到看归属与推荐绑定。
+
 主机上各跑一次（脚本会检查 `.env` 与 `dist/` 在不在，缺了就地停下）：
 
 ```bash

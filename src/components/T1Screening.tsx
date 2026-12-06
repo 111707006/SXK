@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Child, DimensionScore, AssessmentStatus } from '../types';
-import { getT1QuestionsForAge, getT1AgeBandName, T1Question } from '../t1Data';
+import { getT1QuestionsForAge, getT1AgeBand, T1Question } from '../t1Data';
+import { useLang } from '../i18n/lang';
+import { bandNameIn, localizeQuestion } from '../i18n/t1En';
 import { PRODUCT } from '../productConfig';
 import { WORDING_1022 } from '../wording1022';
 import T1SupplementStep from './T1SupplementStep';
@@ -77,8 +79,13 @@ const dimensionDescs: Record<string, string> = {
 };
 
 export default function T1Screening({ child, onBack, onSaveT1Results, answeredBefore = false }: T1ScreeningProps) {
-  const ageBandName = getT1AgeBandName(child.ageMonth);
-  const questions = getT1QuestionsForAge(child.ageMonth);
+  // 雙語（`T1_BILINGUAL`）：題目、方面名、選項換成畫面語言；計分與存下來的成績照中文那一份（`dimensionNames`）。
+  const lang = useLang();
+  const ageBandName = bandNameIn(lang, getT1AgeBand(child.ageMonth));
+  const questions = React.useMemo(
+    () => getT1QuestionsForAge(child.ageMonth).map(q => localizeQuestion(q, lang)),
+    [child.ageMonth, lang],
+  );
 
   // Group questions by dimension (each should have exactly 4 questions)
   const dimensionsList = Array.from(new Set(questions.map(q => q.dimensionId)));
@@ -391,7 +398,9 @@ export default function T1Screening({ child, onBack, onSaveT1Results, answeredBe
         onSelect={handleSelectOption}
         onSubmit={handleSubmitT1}
         onExit={onBack}
-        {...(PRODUCT.features.ui1022 ? { submitLabel: PRODUCT.features.tier2And3 ? '下一步' : '生成报告' } : {})}
+        {...(PRODUCT.features.ui1022
+          ? { submitLabel: lang === 'en' ? (PRODUCT.features.tier2And3 ? 'Next' : 'Generate report') : PRODUCT.features.tier2And3 ? '下一步' : '生成报告' }
+          : lang === 'en' ? { submitLabel: 'Finish' } : {})}
       />
     );
   }

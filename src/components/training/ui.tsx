@@ -38,14 +38,37 @@ export function Sheet({ onClose, children, tall = false }: { onClose: () => void
   );
 }
 
+/**
+ * 導覽列左上角的「‹ 上一页」按鈕（使用者 2026-11-30：只有一個箭頭看不出能按）。
+ * 三種底色各一套：白底、深綠底、Ledo 版。
+ */
+type BackTone = 'light' | 'dark' | 'ledo';
+
+const BACK_TONE: Record<BackTone, string> = {
+  light: 'border-brand-stone bg-white text-brand-forest',
+  dark: 'border-white/50 bg-white/15 text-white',
+  ledo: 'border-ledo-line bg-white text-ledo-ink',
+};
+
+function BackButton({ onBack, tone }: { onBack: () => void; tone: BackTone }) {
+  return (
+    <button
+      type="button"
+      onClick={onBack}
+      className={`h-9 shrink-0 pl-2 pr-3.5 rounded-full border flex items-center gap-0.5 text-sm font-bold whitespace-nowrap cursor-pointer ${BACK_TONE[tone]}`}
+    >
+      <ChevronLeft size={18} aria-hidden="true" />
+      {COMMON.prevPage}
+    </button>
+  );
+}
+
 /** 白底導覽列：左邊返回，中間標題。 */
 export function LightNav({ title, onBack, right }: { title?: string; onBack: () => void; right?: ReactNode }) {
   return (
-    <div className="h-12 shrink-0 px-2 flex items-center bg-white relative z-10">
-      <button type="button" aria-label={COMMON.back} onClick={onBack} className="w-10 h-10 grid place-items-center text-brand-forest cursor-pointer">
-        <ChevronLeft size={26} />
-      </button>
-      {title && <p className="absolute left-1/2 -translate-x-1/2 max-w-[60%] truncate text-[17px] font-bold text-brand-forest">{title}</p>}
+    <div className="h-12 shrink-0 px-3 flex items-center bg-white relative z-10">
+      <BackButton onBack={onBack} tone="light" />
+      {title && <p className="absolute left-1/2 -translate-x-1/2 max-w-[46%] truncate text-[17px] font-bold text-brand-forest">{title}</p>}
       <div className="ml-auto flex items-center gap-1 pr-1">{right}</div>
     </div>
   );
@@ -56,27 +79,21 @@ export function DarkNav({ title, onBack, right, onRight }: { title: string; onBa
   // Ledo 版（設計稿的標題列）：白底、兩側圓鈕、標題居中。點下去做的事一樣。
   if (PRODUCT.features.ledo) {
     return (
-      <div className="relative z-10 grid h-14 shrink-0 grid-cols-[40px_1fr_auto] items-center gap-2 bg-white px-3">
-        <button type="button" aria-label={COMMON.back} onClick={onBack} className="grid h-9 w-9 place-items-center rounded-full border border-ledo-line text-ledo-ink cursor-pointer">
-          <ChevronLeft size={18} />
-        </button>
-        <p className="truncate text-center text-base font-black text-ledo-ink">{title}</p>
-        {right && onRight ? (
-          <button type="button" onClick={onRight} className="whitespace-nowrap rounded-full border border-ledo-line px-3 py-1.5 text-xs font-bold text-ledo-ink cursor-pointer">
+      <div className="relative z-10 flex h-14 shrink-0 items-center bg-white px-3">
+        <BackButton onBack={onBack} tone="ledo" />
+        <p className="absolute left-1/2 -translate-x-1/2 max-w-[40%] truncate text-center text-base font-black text-ledo-ink">{title}</p>
+        {right && onRight && (
+          <button type="button" onClick={onRight} className="ml-auto whitespace-nowrap rounded-full border border-ledo-line px-3 py-1.5 text-xs font-bold text-ledo-ink cursor-pointer">
             {right}
           </button>
-        ) : (
-          <span className="w-9" />
         )}
       </div>
     );
   }
   return (
-    <div className="h-12 shrink-0 px-2 flex items-center bg-brand-forest text-white relative z-10">
-      <button type="button" aria-label={COMMON.back} onClick={onBack} className="w-10 h-10 grid place-items-center cursor-pointer">
-        <ChevronLeft size={26} />
-      </button>
-      <p className="absolute left-1/2 -translate-x-1/2 max-w-[56%] truncate text-[17px] font-bold">{title}</p>
+    <div className="h-12 shrink-0 px-3 flex items-center bg-brand-forest text-white relative z-10">
+      <BackButton onBack={onBack} tone="dark" />
+      <p className="absolute left-1/2 -translate-x-1/2 max-w-[40%] truncate text-[17px] font-bold">{title}</p>
       {right && onRight && (
         <button type="button" onClick={onRight} className="ml-auto pr-3 text-[15px] cursor-pointer">
           {right}

@@ -58,7 +58,7 @@ describe('VITE_DESKTOP_LAYOUT', () => {
   it('電腦版頂欄的導覽沿用頁首那一份（同一組 id、字與去處），不另寫一份', () => {
     const app = readFileSync('src/App.tsx', 'utf8');
     expect(app).toContain('items={navItems}');
-    expect(app).toContain('right={customerMenu(true, child)}');
+    expect(app).toContain('right={<div className="flex items-center gap-3"><LangToggle />{customerMenu(true, child)}</div>}');
     expect(app).toContain('{customerMenu(false, child)}');
     // 電腦版頂欄出現時不畫手機頁首：同一組 id 不會同時在 DOM 裡
     expect(app).toContain('{!desktopLayout && <header');

@@ -3,15 +3,19 @@
  * 與「推荐人与兑换码」（VIP 兌換，換線上家庭訓練的使用期）是兩條線。
  *
  * 一批一種折法（預設五折＝半價），產完還能改折法與到期日（之後開的訂單照新的收）；每位家長只能用一張、不綁渠道。
- * 每一批看得到未用／已用／作廢幾張，展開看每一張是誰（家長編號）、哪天用的（付款看對帳；這裡不讀訂單）。伺服器開關關著時整頁說一句「還沒開」。
+ * 每一批看得到未用／已用／作廢幾張，展開看每一張是誰（家長編號）、哪天用的（付款看對帳；這裡不讀訂單）。
+ *
+ * 2026-11-24（使用者）：不再是獨立一塊面板。「兑换码与优惠券」分頁的推薦人清單每一列有「优惠券」按鈕，展開
+ * `ReferrerCouponsBlock`（產券直接用那一列的推薦人）；沒有推薦人的舊批次（2026-11-25 之前產的）不再顯示，資料還在。
+ * 全部批次由 `useCouponBatches` 整頁讀一次。伺服器開關 `T2_COUPON` 關著（404）時按鈕與區塊都不畫。
  */
 import { useCallback, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Copy, Download } from 'lucide-react';
-import { adminApi, AdminApiError, type AdminCouponBatch } from '../adminApi';
+import { adminApi, AdminApiError, type AdminCouponBatch, type AdminReferrer } from '../adminApi';
 import type { AdminErrorView } from '../adminView';
 import { formatCode } from '../../redeem/codes';
 import { couponDiscountLabel, DEFAULT_COUPON_DISCOUNT, MAX_COUPON_BATCH, type CouponDiscount, type CouponDiscountKind } from '../../t2/coupon';
-import { Button, EmptyState, ErrorNote, Field, Panel, Select, Spinner, TextInput, dateBounds, useAsyncData } from '../ui';
+import { Button, EmptyState, ErrorNote, Field, Select, Spinner, TextInput, dateBounds, useAsyncData } from '../ui';
 
 const STATUS_LABEL = { unused: '未用', used: '已用', void: '已作废' } as const;
 
@@ -160,20 +164,60 @@ function BatchRow({ batch, onChanged, onError }: { batch: AdminCouponBatch; onCh
   );
 }
 
-export default function CouponsPanel({ onError }: { onError: (view: AdminErrorView) => void }) {
+export interface CouponBatchesState {
+  /** 伺服器開關 `T2_COUPON` 關著（那幾支 404）：優惠券的按鈕與區塊都不畫。 */
+  off: boolean;
+  batches: AdminCouponBatch[];
+  loading: boolean;
+  failure: string | null;
+  reload: () => void;
+}
+
+/**
+ * 全部批次只讀一次（推薦人清單每一列依 `referrerId` 分，不每列各打一次）。`enabled` 是 false 時不打網路
+ * （不在「兑换码与优惠券」分頁、或不是全域管理員）。
+ */
+export function useCouponBatches(enabled: boolean, onError: (view: AdminErrorView) => void): CouponBatchesState {
   const load = useCallback(
     () =>
-      adminApi.couponBatches().then(
-        r => ({ batches: r.batches, off: false }),
-        err => {
-          // 伺服器開關 T2_COUPON 關著：那幾支不註冊（404）。
-          if (err instanceof AdminApiError && err.status === 404) return { batches: [] as AdminCouponBatch[], off: true };
-          throw err;
-        }
-      ),
-    []
+      !enabled
+        ? Promise.resolve({ batches: [] as AdminCouponBatch[], off: true })
+        : adminApi.couponBatches().then(
+            r => ({ batches: r.batches, off: false }),
+            err => {
+              // 伺服器開關 T2_COUPON 關著：那幾支不註冊（404）。
+              if (err instanceof AdminApiError && err.status === 404) return { batches: [] as AdminCouponBatch[], off: true };
+              throw err;
+            }
+          ),
+    [enabled]
   );
-  const { data, loading, failure, reload } = useAsyncData(load, [], onError);
+  const { data, loading, failure, reload } = useAsyncData(load, [enabled], onError);
+  // 還沒讀到先當關著；讀失敗（不是 404）不算關著：按鈕照出，展開看得到錯誤與重試。
+  return { off: data?.off ?? failure === null, batches: data?.batches ?? [], loading, failure, reload };
+}
+
+function BatchList({ batches, onChanged, onError }: { batches: AdminCouponBatch[]; onChanged: () => void; onError: (v: AdminErrorView) => void }) {
+  return (
+    <ul className="space-y-2">
+      {batches.map(b => <BatchRow key={`${b.id}-${b.discount.kind}-${b.discount.value}-${b.expiresOn}`} batch={b} onChanged={onChanged} onError={onError} />)}
+    </ul>
+  );
+}
+
+/**
+ * 推薦人清單某一列展開的「优惠券」（使用者 2026-11-24：優惠券併進推薦人清單）：產券表單直接用這一列的推薦人，
+ * 底下是他的批次。停用的推薦人看得到舊批次、不能產新的（伺服器也回 404）。
+ */
+export function ReferrerCouponsBlock({
+  referrer,
+  state,
+  onError,
+}: {
+  referrer: Pick<AdminReferrer, 'id' | 'name' | 'active'>;
+  state: CouponBatchesState;
+  onError: (view: AdminErrorView) => void;
+}) {
   const [kind, setKind] = useState<CouponDiscountKind>(DEFAULT_COUPON_DISCOUNT.kind);
   const [value, setValue] = useState(inputFromDiscount(DEFAULT_COUPON_DISCOUNT));
   const [quantity, setQuantity] = useState('20');
@@ -183,13 +227,15 @@ export default function CouponsPanel({ onError }: { onError: (view: AdminErrorVi
   const [note, setNote] = useState<string | null>(null);
   const discount = discountFromInput(kind, value);
   const qty = Number(quantity);
+  const mine = state.batches.filter(b => b.referrerId === referrer.id);
 
   async function generate() {
-    if (!discount) return;
+    if (!discount || !referrer.active) return;
     setBusy(true);
     setNote(null);
     try {
       const r = await adminApi.createCoupons({
+        referrerId: referrer.id,
         note: batchNote.trim() || null,
         discountKind: discount.kind,
         discountValue: discount.value,
@@ -197,7 +243,7 @@ export default function CouponsPanel({ onError }: { onError: (view: AdminErrorVi
         expiresOn: expiresOn || null,
       });
       setNote(`已产生 ${r.codes.length} 张（第 ${r.batchId} 批）。`);
-      reload();
+      state.reload();
     } catch (err) {
       setNote(err instanceof Error ? err.message : '产生优惠券失败。');
     } finally {
@@ -205,18 +251,18 @@ export default function CouponsPanel({ onError }: { onError: (view: AdminErrorVi
     }
   }
 
-  const description =
-    'T1 转 T2 的折扣码：家长在报告上「T2 深度评估」卡的价钱下面输入，之后 T2 照折后价收。预设五折（半价），每位家长只能用一张，不分渠道。' +
-    '和上面的兑换码（VIP 兑换，换线上家庭训练的使用时长）是两回事。';
+  let list: ReactNode;
+  if (state.loading && state.batches.length === 0) list = <Spinner />;
+  else if (state.failure) list = <ErrorNote message={state.failure} onRetry={state.reload} />;
+  else if (mine.length === 0) list = <EmptyState title="还没有优惠券" />;
+  else list = <BatchList batches={mine} onChanged={state.reload} onError={onError} />;
 
-  let body: ReactNode;
-  if (loading) body = <Spinner />;
-  else if (failure) body = <ErrorNote message={failure} onRetry={reload} />;
-  else if (data?.off) body = <EmptyState title="优惠券还没开启" hint="伺服器开关 T2_COUPON 打开后，这里可以产生与管理优惠券。" />;
-  else {
-    const batches = data?.batches ?? [];
-    body = (
-      <div className="space-y-4">
+  return (
+    <div className="space-y-3 rounded-xl border border-brand-stone/60 bg-brand-cream/40 p-3">
+      <p className="text-[11px] text-brand-charcoal/60">
+        T2 折扣码：家长在报告上「T2 深度评估」价钱下面输入，T2 照折后价付款；每位家长只能用一张。家长用了{referrer.name}的券，就跟兑换码一样挂到{referrer.name}名下。
+      </p>
+      {referrer.active ? (
         <div className="flex flex-wrap items-end gap-2">
           <DiscountInputs kind={kind} value={value} onKind={setKind} onValue={setValue} />
           <Field label={`张数（1–${MAX_COUPON_BATCH}）`}>
@@ -230,15 +276,11 @@ export default function CouponsPanel({ onError }: { onError: (view: AdminErrorVi
           </Field>
           <Button busy={busy} disabled={!discount || !(qty >= 1 && qty <= MAX_COUPON_BATCH)} onClick={() => void generate()}>产生优惠券</Button>
         </div>
-        {note && <p className="text-[11px] font-bold text-brand-forest">{note}</p>}
-        {batches.length === 0 ? <EmptyState title="还没有优惠券" /> : (
-          <ul className="space-y-2">
-            {batches.map(b => <BatchRow key={`${b.id}-${b.discount.kind}-${b.discount.value}-${b.expiresOn}`} batch={b} onChanged={reload} onError={onError} />)}
-          </ul>
-        )}
-      </div>
-    );
-  }
-
-  return <Panel title="优惠券" description={description}>{body}</Panel>;
+      ) : (
+        <p className="text-[11px] font-bold text-brand-clay">这位推荐人已停用，不能再产生优惠券；以前的批次照样看得到。</p>
+      )}
+      {note && <p className="text-[11px] font-bold text-brand-forest">{note}</p>}
+      {list}
+    </div>
+  );
 }

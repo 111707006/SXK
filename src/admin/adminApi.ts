@@ -6,8 +6,10 @@
  * 對方登入狀態的 bug，而那種 bug 在後台最不該出現。
  */
 
+import type { ProxySmsInfo } from '../serviceRelations/proxySms';
 import type { CouponDiscount } from '../t2/coupon';
-import type { LedgerRow, LedgerTotals } from '../revenueSplit/ledger';
+import type { ServiceChange, ServiceTargets, ServiceView } from '../serviceRelations/adminView';
+import type { LedgerPartyTotal, LedgerRow, LedgerTotals } from '../revenueSplit/ledger';
 import type { AdminReceiver, AdminSharingRecord } from '../profitSharing/adminRoutes';
 import type { PartyKind, ProfitSharingConfig, ReceiverType } from '../profitSharing/plan';
 import type { RunResult } from '../profitSharing/run';
@@ -18,6 +20,8 @@ export interface WecomQrList {
 }
 import type { HomeMediaItem, HomeMediaKind, HomeMediaSlot } from '../homeMedia/shape';
 import type { LegalDoc, LegalDocKey, LegalDocs } from '../legal/shape';
+import type { UnitKind } from './units';
+import type { UnitDeletePreview } from './unitDeletion';
 import type { AdminCenterShape } from './companyScope';
 import type { AssessmentRecord } from '../types';
 import type { ActivityImportReport, ActivityPatch } from '../utils/activityAdmin';
@@ -35,6 +39,8 @@ export interface AdminIdentityView {
   email: string;
   companyId: number | null;
   selection: { kind: 'company'; companyId: number } | { kind: 'unassigned' } | null;
+  /** 單位管理者同時是推薦人（個人治療師單位的那個帳號，#117）；只有這種帳號才帶，值恆為 true。 */
+  referrer?: true;
 }
 
 /** 清分（ADR-0016）的一組比例（萬分比；`null`＝沿用上一層）。 */
@@ -43,10 +49,16 @@ export interface AdminSplitRate {
   refId: number;
   platformBp: number | null;
   companyBp: number | null;
+  /** 篩查渠道比例（#122）：只有伺服器的清分改看服務關係時才有；只在單位那一層。 */
+  screeningBp?: number | null;
 }
 
 export interface AdminSplitSettings {
   feeBp: number;
+  /** 清分改看服務關係（#122）：單位那一層多一個篩查渠道比例可設。沒有這一欄＝關。 */
+  screening?: boolean;
+  /** 微信分账開關（`PROFIT_SHARING`）。`false` 時畫面不打 `/profit-sharing`；沒有這一欄（舊伺服器）照舊去打、404 當關著。 */
+  profitSharing?: boolean;
   fallback: { platformBp: number; companyBp: number };
   rates: AdminSplitRate[];
   companies: Array<{ id: number; name: string; active: boolean }>;
@@ -58,7 +70,7 @@ export interface AdminSplitOrders {
   to: string;
   rows: LedgerRow[];
   totals: LedgerTotals;
-  byParty: Array<{ party: string; orders: number; companyFen: number; referrerFen: number; platformFen: number }>;
+  byParty: LedgerPartyTotal[];
 }
 
 /** 微信分账（ADR-0017）：`GET /api/admin/profit-sharing`。 */
@@ -72,6 +84,9 @@ export interface AdminProfitSharing {
 /** 一批 T2 優惠券（`src/admin/adminStore.ts` 的 `CouponBatchRecord`）。 */
 export interface AdminCouponBatch {
   id: number;
+  /** 發給哪位推薦人（2026-11-25 起必填）；之前產的批次是 null。 */
+  referrerId: number | null;
+  referrerName: string | null;
   note: string | null;
   discount: CouponDiscount;
   quantity: number;
@@ -115,6 +130,10 @@ export interface AdminReferrer {
   kind: 'channel' | 'therapist';
   companyId: number | null;
   companyName: string | null;
+  /** 所屬單位的進站代號與類型、推薦人代號（#117）：畫個人連結用（`src/admin/units.ts` 的 `referrerEntryUrl`）。 */
+  companySlug?: string | null;
+  companyKind?: UnitKind | null;
+  code?: string | null;
   active: boolean;
   createdAt: string | null;
 }
@@ -126,6 +145,8 @@ export interface AdminCompany {
   wecomWebhookUrl: string | null;
   /** 家長端頁首與登入卡上的 LOGO 網址。`null` 代表用建置內建的字標。 */
   logoUrl: string | null;
+  /** 合作單位的類型（#117，只在 A 畫）。舊的伺服器不帶。 */
+  kind?: UnitKind;
   active: boolean;
 }
 
@@ -154,6 +175,9 @@ export interface AdminParentListItem {
   handoffUsedAt: string | null;
   /** 從專案 B 轉進來的（ADR-0009，只有 A 會有）：第一次轉入的時間與那時的合作公司；自己進站的是 null。 */
   handoffSource: { at: string; companyName: string | null } | null;
+  /** 服務關係開關開著才有（#119）：現在服務他的單位與推薦人（null＝森心康直属）、篩查渠道（改派不變）。 */
+  service?: ServiceView;
+  screeningChannel?: string;
 }
 
 export interface AdminInviteConfig {
@@ -223,7 +247,8 @@ export interface AdminSpecialist {
 export interface AdminUser {
   id: number;
   email: string;
-  role: 'global_admin' | 'company_member';
+  /** 推薦人帳號（#93）也在這張表裡：伺服器回 `referrer`，`companyId` 一律 null（他的單位記在 `referrers`）。 */
+  role: 'global_admin' | 'company_member' | 'referrer';
   companyId: number | null;
   active: boolean;
 }
@@ -380,8 +405,24 @@ export const adminApi = {
       })
     ),
 
-  parents: (sort: 'newest' | 'oldest', booked: 'all' | 'booked' | 'not_booked') =>
-    request<{ parents: AdminParentListItem[] }>(`/parents?sort=${sort}&booked=${booked}`),
+  /** `assigned`（#119，服務關係開關開著才有作用）：`unassigned` 只列單位裡還沒標注推薦人的。 */
+  parents: (sort: 'newest' | 'oldest', booked: 'all' | 'booked' | 'not_booked', assigned: 'all' | 'unassigned' = 'all') =>
+    request<{ parents: AdminParentListItem[] }>(
+      `/parents?sort=${sort}&booked=${booked}${assigned === 'unassigned' ? '&assigned=unassigned' : ''}`
+    ),
+
+  /** 改派能選的單位與推薦人（#119）。 */
+  serviceTargets: () => request<ServiceTargets>('/service-targets'),
+
+  /** 標注／改派（#119）：`to` 是 null＝拿掉服務關係（只有全域管理員）。 */
+  reassign: (id: number, to: { companyId: number; referrerId: number | null } | null) =>
+    request<{ changed: boolean; relation: { companyId: number; referrerId: number | null } | null }>(`/parents/${id}/service`, {
+      method: 'PUT',
+      body: JSON.stringify({ to }),
+    }),
+
+  /** 一位家長的改派紀錄，新的在前（#119）。 */
+  serviceChanges: (id: number) => request<{ changes: ServiceChange[] }>(`/parents/${id}/service-changes`),
 
   parent: (id: number) => request<{ parent: AdminParentDetail }>(`/parents/${id}`),
 
@@ -453,10 +494,26 @@ export const adminApi = {
 
   companies: () => request<{ companies: AdminCompany[] }>('/companies'),
 
-  createCompany: (name: string, slug: string) =>
-    request<{ company: AdminCompany }>('/companies', {
+  // ── 停用／刪除（使用者 2026-11-23；只在 A 開了合作單位時有，B 是 404）──
+  setCompanyActive: (id: number, active: boolean) =>
+    request<{ ok: true }>(`/companies/${id}/active`, { method: 'POST', body: JSON.stringify({ active }) }),
+  companyDeletePreview: (id: number) => request<{ preview: UnitDeletePreview }>(`/companies/${id}/delete-preview`),
+  deleteCompany: (id: number) => request<{ ok: true; preview: UnitDeletePreview }>(`/companies/${id}`, { method: 'DELETE' }),
+  deleteAdminUser: (id: number) => request<{ ok: true }>(`/admin-users/${id}`, { method: 'DELETE' }),
+  deleteReferrer: (id: number) => request<{ ok: true }>(`/referrers/${id}`, { method: 'DELETE' }),
+
+  /**
+   * 建公司（B）／合作單位（A，#117）。`unit` 只有 A 傳：類型必選；個人治療師一次帶上那個帳號的信箱、密碼、手機號，
+   * 伺服器同時建好單位管理者兼推薦人的帳號。
+   */
+  createCompany: (
+    name: string,
+    slug: string,
+    unit?: { kind: UnitKind; email?: string; password?: string; phone?: string }
+  ) =>
+    request<{ company: AdminCompany; referrer?: AdminReferrer }>('/companies', {
       method: 'POST',
-      body: JSON.stringify({ name, slug }),
+      body: JSON.stringify({ name, slug, ...unit }),
     }),
 
   adminUsers: () => request<{ adminUsers: AdminUser[] }>('/admin-users'),
@@ -537,7 +594,7 @@ export const adminApi = {
 
   // ── 推薦人（客戶 10/22，#93；只有全域管理員）──
   referrers: () => request<{ referrers: AdminReferrer[] }>('/referrers'),
-  createReferrer: (input: { email: string; password: string; name: string; phone: string; kind: 'channel' | 'therapist'; companyId: number | null }) =>
+  createReferrer: (input: { email: string; password: string; name: string; phone: string; kind?: 'channel' | 'therapist'; companyId: number | null; code?: string }) =>
     request<{ referrer: AdminReferrer }>('/referrers', { method: 'POST', body: JSON.stringify(input) }),
   setReferrerActive: (id: number, active: boolean) =>
     request<{ ok: true }>(`/referrers/${id}/active`, { method: 'POST', body: JSON.stringify({ active }) }),
@@ -548,20 +605,36 @@ export const adminApi = {
     request<{ codes: AdminRedeemCode[] }>(`/referrers/${referrerId}/codes`, { method: 'POST', body: JSON.stringify({ months, quantity }) }),
   voidCode: (codeId: number) => request<{ ok: true }>(`/redeem-codes/${codeId}/void`, { method: 'POST', body: '{}' }),
   myCodes: () => request<{ codes: AdminRedeemCode[] }>('/referrer/codes'),
+  /** 單位層的碼（#124）：全域管理員看、產某個單位的；單位管理者看本單位的。 */
+  unitCodes: (unitId: number) => request<{ codes: AdminRedeemCode[] }>(`/units/${unitId}/codes`),
+  createUnitCodes: (unitId: number, months: 1 | 3 | 6 | 12, quantity: number) =>
+    request<{ codes: AdminRedeemCode[] }>(`/units/${unitId}/codes`, { method: 'POST', body: JSON.stringify({ months, quantity }) }),
+  myUnitCodes: () => request<{ codes: AdminRedeemCode[] }>('/unit/codes'),
+  unitCodesCsv: () => download('/unit/codes.csv', { method: 'GET' }, '本单位未用兑换码.csv'),
   /** 兌換碼對帳匯出（#113，只有全域管理員）。 */
   couponBatches: () => request<{ batches: AdminCouponBatch[] }>('/coupons'),
-  createCoupons: (input: { note: string | null; discountKind: CouponDiscount['kind']; discountValue: number; quantity: number; expiresOn: string | null }) =>
+  createCoupons: (input: { referrerId: number; note: string | null; discountKind: CouponDiscount['kind']; discountValue: number; quantity: number; expiresOn: string | null }) =>
     request<{ batchId: number; codes: AdminCouponCode[] }>('/coupons', { method: 'POST', body: JSON.stringify(input) }),
   updateCouponBatch: (id: number, patch: { discountKind?: CouponDiscount['kind']; discountValue?: number; expiresOn?: string | null; note?: string | null }) =>
     request<{ ok: true }>(`/coupons/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   couponCodes: (batchId: number) => request<{ codes: AdminCouponCode[] }>(`/coupons/${batchId}/codes`),
   couponCodesCsv: (batchId: number) => download(`/coupons/${batchId}/codes.csv`, { method: 'GET' }, `未用优惠码-第${batchId}批.csv`),
   voidCoupon: (codeId: number) => request<{ ok: true }>(`/coupon-codes/${codeId}/void`, { method: 'POST', body: '{}' }),
+  /** 推薦人／單位管理者自己的優惠券（只讀；`T2_COUPON` 關著是 404）。 */
+  myCoupons: () => request<{ batches: AdminCouponBatch[]; codes: AdminCouponCode[] }>('/my/coupons'),
+  myCouponsCsv: () => download('/my/coupons.csv', { method: 'GET' }, '未用优惠码.csv'),
   exportRedeemLedger: () => download('/redeem-codes/export', { method: 'POST', body: '{}' }, '兑换码对帐.xlsx'),
 
   // ── 清分（ADR-0016；只有全域管理員、`REVENUE_SPLIT` 開著）──
   splitSettings: () => request<AdminSplitSettings>('/revenue-split'),
-  setSplitRate: (input: { scope: AdminSplitRate['scope']; refId: number; platformPercent: string | null; companyPercent: string | null }) =>
+  setSplitRate: (input: {
+    scope: AdminSplitRate['scope'];
+    refId: number;
+    platformPercent: string | null;
+    companyPercent: string | null;
+    /** 只在 `AdminSplitSettings.screening` 開著、單位那一層送（#122）。 */
+    screeningPercent?: string | null;
+  }) =>
     request<{ ok: true }>('/revenue-split/rates', { method: 'PUT', body: JSON.stringify(input) }),
   splitOrders: (from: string, to: string) =>
     request<AdminSplitOrders>(`/revenue-split/orders?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
@@ -583,10 +656,12 @@ export const adminApi = {
 
   // ── 代填（客戶 10/22，#112；只有推薦人）──
   proxyLookup: (phone: string) =>
-    request<{ status: 'new' } | { status: 'mine' | 'unbound'; child: { name: string; birthDate: string; gender: string } | null }>(
+    request<{ status: 'new' } | { status: 'mine' | 'unbound'; child: { name: string; birthDate: string; gender: string } | null; sms?: ProxySmsInfo }>(
       '/referrer/proxy/lookup', { method: 'POST', body: JSON.stringify({ phone }) }),
   proxyFill: (input: { phone: string; child: { name: string; birthDate: string; gender: 'boy' | 'girl' }; colors: Record<string, string>; tags: string[]; months: 1 | 3 | 6 | 12 }) =>
-    request<{ ok: true; consumedCode: boolean }>('/referrer/proxy', { method: 'POST', body: JSON.stringify(input) }),
+    request<{ ok: true; consumedCode: boolean; sms?: ProxySmsInfo }>('/referrer/proxy', { method: 'POST', body: JSON.stringify(input) }),
+  /** 重發代填簡訊（`PROXY_SMS` 開著才有）。 */
+  proxySms: (phone: string) => request<{ sms: ProxySmsInfo }>('/referrer/proxy/sms', { method: 'POST', body: JSON.stringify({ phone }) }),
 
   // ── 首頁素材（客戶 10/22，#87；伺服器開關 HOME_MEDIA 關著時這幾支是 404）──
   homeMedia: () => request<{ items: HomeMediaItem[] }>('/home-media'),
@@ -659,6 +734,9 @@ export const adminApi = {
 
   updateHomeMedia: (id: number, patch: { link?: string | null; sortOrder?: number; active?: boolean }) =>
     request<{ item: HomeMediaItem }>(`/home-media/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+
+  /** 刪一張素材（連檔案）；停用不想放就好，刪了不能復原。 */
+  deleteHomeMedia: (id: number) => request<{ ok: true }>(`/home-media/${id}`, { method: 'DELETE' }),
 
   // 批量匯入（v2.1 S25）：先 dryRun 試跑、給人看過，再同一份 rows 正式匯入。
   importActivities: (rows: unknown[], dryRun: boolean) =>

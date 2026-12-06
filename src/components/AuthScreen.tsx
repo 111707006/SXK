@@ -1,10 +1,12 @@
 import { LEDO_ART } from './ledo/ui';
 import { PRODUCT } from '../productConfig';
-import { peekCompanySlug } from '../utils/attribution';
+import { peekCompanySlug, peekReferrerCode, peekVisitLink } from '../utils/attribution';
+import { offerServiceSwitch, shouldCheckVisitLink } from '../serviceRelations/promptStore';
 // 條款內文的唯一來源。頁尾那兩個彈窗（App.tsx）渲染的是同一份 —— 見該檔說明。
 // 這裡刻意用完整的兩份，不是以前那個刪節版：使用者在這一頁勾的是「已審閱並同意」。
 import { CombinedLegalBody } from './LegalTerms';
 import { BrandMark } from './BrandMark';
+import { trFor, useLang } from '../i18n/lang';
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, ArrowRight, CheckCircle2, ShieldCheck, Smartphone, KeyRound } from 'lucide-react';
 
@@ -30,6 +32,9 @@ interface AuthScreenProps {
 const PHONE_PATTERN = /^1[3-9]\d{9}$/;
 
 export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, title = PRODUCT.brand.headerTitle }: AuthScreenProps) {
+  // 雙語：畫面上的字換；伺服器回的錯誤訊息（`data.error`）照伺服器的中文。
+  const lang = useLang();
+  const tr = trFor(lang);
   const [phone, setPhone] = useState<string>('');
   const [smsCode, setSmsCode] = useState<string>('');
   const [codeSent, setCodeSent] = useState<boolean>(false);
@@ -57,7 +62,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
       return await resp.json();
     } catch {
       if (!resp.ok) throw new Error(`${what}异常 (HTTP ${resp.status})`);
-      throw new Error('服务器返回了无效的响应格式，请稍后再试');
+      throw new Error(tr('服务器返回了无效的响应格式，请稍后再试', 'The server sent an unexpected response. Please try again later.'));
     }
   };
 
@@ -65,7 +70,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
     setError(null);
     setSuccessMsg(null);
     if (!PHONE_PATTERN.test(phone.trim())) {
-      setError('请填写正确的 11 位手机号码');
+      setError(tr('请填写正确的 11 位手机号码', 'Please enter a valid 11-digit mainland China mobile number.'));
       return;
     }
     setSendingCode(true);
@@ -82,14 +87,14 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
       if (!resp.ok) {
         // 429 會附上還要等幾秒，照著倒數比讓家長盲按有用。
         if (typeof data.retryAfterSec === 'number') setCooldown(data.retryAfterSec);
-        throw new Error(data.error || '验证码发送失败，请稍后再试');
+        throw new Error(data.error || tr('验证码发送失败，请稍后再试', 'Could not send the code. Please try again later.'));
       }
 
       setCodeSent(true);
       setCooldown(typeof data.cooldownSec === 'number' ? data.cooldownSec : 60);
-      setSuccessMsg('验证码已发送，请查收短信。');
+      setSuccessMsg(tr('验证码已发送，请查收短信。', 'Code sent. Please check your text messages.'));
     } catch (err: any) {
-      setError(err.message || '网络连接异常，请重试');
+      setError(err.message || tr('网络连接异常，请重试', 'Network error. Please try again.'));
     } finally {
       setSendingCode(false);
     }
@@ -101,17 +106,17 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
     setSuccessMsg(null);
 
     if (!PHONE_PATTERN.test(phone.trim())) {
-      setError('请填写正确的 11 位手机号码');
+      setError(tr('请填写正确的 11 位手机号码', 'Please enter a valid 11-digit mainland China mobile number.'));
       return;
     }
     if (!/^\d{6}$/.test(smsCode.trim())) {
-      setError('请填写 6 位验证码');
+      setError(tr('请填写 6 位验证码', 'Please enter the 6-digit code.'));
       return;
     }
     // 第一次验证成功就会建立帐号，所以同意条款问在这里 ——
     // 纯验证码登入没有另一个叫「注册」的时刻可以问。
     if (!agreedToTerms) {
-      setError('请先审阅并同意服务及免责条款、隐私保护条款');
+      setError(tr('请先审阅并同意服务及免责条款、隐私保护条款', 'Please read and agree to the Terms of Service and Privacy Policy first.'));
       return;
     }
 
@@ -124,11 +129,17 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
           phone: phone.trim(),
           code: smsCode.trim(),
           companySlug: peekCompanySlug(),
+          // 只有專案 A 多送兩欄（B 的請求一個字都不變，review）：推薦人個人連結的 `&t=`（#118），
+          // 與這次進站的連結（#120：已經有人服務、這次點了別人的連結時，伺服器回換人提示）。
+          ...(PRODUCT.mode === 'full' ? { referrerCode: peekReferrerCode(), visitLink: peekVisitLink() } : {}),
         }),
       });
       const data = await readJson(resp, '登录请求');
 
-      if (!resp.ok) throw new Error(data.error || '登录失败，请重新获取验证码');
+      if (!resp.ok) throw new Error(data.error || tr('登录失败，请重新获取验证码', 'Login failed. Please request a new code.'));
+      // 這次的連結登入時已經帶過了，登入後不再另外問一次；要問家長的話先掛著，登入後的畫面畫出來。
+      shouldCheckVisitLink();
+      if (data.serviceSwitch) offerServiceSwitch(data.serviceSwitch);
 
       onAuthSuccess(
         data.phone,
@@ -139,7 +150,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
         data.reportHistory || []
       );
     } catch (err: any) {
-      setError(err.message || '网络连接异常，请重试');
+      setError(err.message || tr('网络连接异常，请重试', 'Network error. Please try again.'));
       setLoading(false);
     }
   };
@@ -172,8 +183,8 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
               <BrandMark box="mb-3 inline-flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl bg-ledo-accent text-lg font-extrabold text-white" />
             )}
             <p className="text-xs text-ledo-ink-2">{title}</p>
-            <h2 className="text-[22px] font-black leading-snug text-ledo-ink">欢迎，用手机号登录</h2>
-            <p className="text-[13px] leading-relaxed text-ledo-ink-2">首次验证成功即为您创建账户，无需单独注册，也不需要设置密码。</p>
+            <h2 className="text-[22px] font-black leading-snug text-ledo-ink">{tr('欢迎，用手机号登录', 'Welcome! Log in with your phone')}</h2>
+            <p className="text-[13px] leading-relaxed text-ledo-ink-2">{tr('首次验证成功即为您创建账户，无需单独注册，也不需要设置密码。', 'Your account is created the first time you verify. No separate sign-up and no password needed.')}</p>
           </div>
         )}
         {/* Header Title */}
@@ -190,7 +201,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
 
         {/* 手机号是唯一入口，没有分页可切（#27） */}
         <p className="text-center text-xs font-bold text-brand-charcoal/80">
-          手机号验证码登录
+          {tr('手机号验证码登录', 'Log in with a text-message code')}
         </p>
         </>)}
 
@@ -214,7 +225,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <label className={label}>
-              手机号
+              {tr('手机号', 'Mobile number')}
             </label>
             <div className="relative">
               <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-brand-charcoal/80">
@@ -227,7 +238,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
                 maxLength={11}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))}
-                placeholder="请输入 11 位手机号"
+                placeholder={tr('请输入 11 位手机号', '11-digit mobile number')}
                 disabled={loading}
                 className={field}
               />
@@ -236,7 +247,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
 
           <div className="space-y-1.5">
             <label className={label}>
-              短信验证码
+              {tr('短信验证码', 'Verification code')}
             </label>
             <div className="flex gap-2">
               <div className="relative flex-1">
@@ -250,7 +261,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
                   maxLength={6}
                   value={smsCode}
                   onChange={(e) => setSmsCode(e.target.value.replace(/\D/g, ''))}
-                  placeholder="6 位数字"
+                  placeholder={tr('6 位数字', '6 digits')}
                   disabled={loading}
                   className={field}
                 />
@@ -264,7 +275,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
                   ? 'shrink-0 px-4 py-3 rounded-full bg-ledo-accent-soft text-ledo-accent-soft-ink disabled:opacity-50 text-[13px] font-black transition cursor-pointer disabled:cursor-not-allowed whitespace-nowrap'
                   : 'shrink-0 px-4 py-2.5 rounded-2xl border border-brand-forest/30 bg-brand-sage/20 hover:bg-brand-sage/40 disabled:bg-brand-stone/20 disabled:text-brand-charcoal/40 disabled:border-brand-stone/40 text-brand-forest text-xs font-extrabold transition cursor-pointer disabled:cursor-not-allowed whitespace-nowrap'}
               >
-                {cooldown > 0 ? `${cooldown} 秒后重发` : sendingCode ? '发送中…' : codeSent ? '重新获取' : '获取验证码'}
+                {cooldown > 0 ? tr(`${cooldown} 秒后重发`, `Resend in ${cooldown}s`) : sendingCode ? tr('发送中…', 'Sending…') : codeSent ? tr('重新获取', 'Resend') : tr('获取验证码', 'Get code')}
               </button>
             </div>
           </div>
@@ -281,23 +292,23 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
               className={`${PRODUCT.features.ui1022 ? 'mt-0 w-5 h-5' : 'mt-0.5 w-3.5 h-3.5'} rounded border-brand-stone/60 text-brand-forest focus:ring-brand-moss/40 accent-brand-forest shrink-0`}
             />
             <span className="text-xs text-brand-charcoal/80 leading-relaxed">
-              本人已审阅并同意
+              {tr('本人已审阅并同意', 'I have read and agree to the ')}
               <button
                 type="button"
                 onClick={(e) => { e.stopPropagation(); setShowTermsModal(true); }}
                 className="text-brand-forest font-bold hover:underline cursor-pointer"
               >
-                服务及免责条款
+                {tr('服务及免责条款', 'Terms of Service')}
               </button>
-              、
+              {tr('、', ' and ')}
               <button
                 type="button"
                 onClick={(e) => { e.stopPropagation(); setShowTermsModal(true); }}
                 className="text-brand-forest font-bold hover:underline cursor-pointer"
               >
-                隐私保护条款
+                {tr('隐私保护条款', 'Privacy Policy')}
               </button>
-              等声明。
+              {tr('等声明。', '.')}
             </span>
           </label>
 
@@ -314,11 +325,11 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
                 <span className="w-1.5 h-1.5 rounded-full bg-white animate-bounce [animation-delay:-0.3s]"></span>
                 <span className="w-1.5 h-1.5 rounded-full bg-white animate-bounce [animation-delay:-0.15s]"></span>
                 <span className="w-1.5 h-1.5 rounded-full bg-white animate-bounce"></span>
-                <span>请稍后...</span>
+                <span>{tr('请稍后...', 'Please wait...')}</span>
               </span>
             ) : (
               <>
-                <span>验证并登录</span>
+                <span>{tr('验证并登录', 'Verify and log in')}</span>
                 <ArrowRight size={13} />
               </>
             )}
@@ -326,7 +337,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
 
           {!ledo && (
             <p className="text-xs text-brand-charcoal/80 leading-relaxed text-center">
-              首次验证成功即为您创建账户，无需单独注册，也不需要设置密码。
+              {tr('首次验证成功即为您创建账户，无需单独注册，也不需要设置密码。', 'Your account is created the first time you verify. No separate sign-up and no password needed.')}
             </p>
           )}
         </form>
@@ -345,7 +356,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
                   <div className="w-8 h-8 bg-brand-moss rounded-xl flex items-center justify-center">
                     <ShieldCheck size={16} className="text-white" />
                   </div>
-                  <h2 className="text-base font-black text-brand-forest">服务及隐私条款</h2>
+                  <h2 className="text-base font-black text-brand-forest">{tr('服务及隐私条款', 'Terms and Privacy')}</h2>
                 </div>
                 <button
                   onClick={() => setShowTermsModal(false)}
@@ -357,6 +368,11 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
 
               {/* 内容区 */}
               <div className="overflow-y-auto px-6 py-5 space-y-6 text-xs text-brand-charcoal/80 leading-relaxed">
+                {lang === 'en' && (
+                  <p lang="en" className="rounded-xl bg-brand-sage/20 px-3 py-2 font-bold text-brand-forest">
+                    These documents are available in Chinese only. The Chinese text below is the binding version.
+                  </p>
+                )}
                 <CombinedLegalBody />
               </div>
             </div>

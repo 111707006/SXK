@@ -14,6 +14,7 @@
  */
 import type { AdminCompany, AdminErrorCode, AdminIdentityView } from './adminApi';
 import { isProjectA, type AdminCenterShape } from './companyScope';
+import { unitsEnabled } from './units';
 
 // 形狀的型別與伺服器端共用同一份定義（`companyScope.ts`）。那一檔沒有任何 import（純函式），
 // 帶進來的只有 `isProjectA` —— 這個模組仍然不匯入任何會碰資料庫的程式碼。
@@ -105,10 +106,10 @@ export type AdminTabId =
   | 'homeMedia'
   | 'legal'
   | 'referrers'
-  | 'coupons'
   | 'revenueSplit'
   | 'myCodes'
-  | 'proxy';
+  | 'proxy'
+  | 'unitCodes';
 
 export interface AdminTab {
   id: AdminTabId;
@@ -148,12 +149,12 @@ const GLOBAL_TABS: AdminTab[] = [
  */
 const REFERRER_TABS: AdminTab[] = [
   { id: 'parents', label: '我的家长' },
-  { id: 'myCodes', label: '我的兑换码' },
+  { id: 'myCodes', label: '我的兑换码与优惠券' },
   { id: 'proxy', label: '代填' },
 ];
 
 /** 只有專案 A（單一機構）才有的分頁：上傳示範片的端點只在 A 註冊（`activityMediaDir`）。 */
-const SINGLE_COMPANY_ONLY_TABS: readonly AdminTabId[] = ['videos', 'homeMedia', 'legal', 'referrers', 'coupons', 'revenueSplit'];
+const SINGLE_COMPANY_ONLY_TABS: readonly AdminTabId[] = ['videos', 'homeMedia', 'legal', 'referrers', 'revenueSplit'];
 
 /**
  * 只有多合作公司才有意義的分頁 —— 專案 A 上這三個永遠是空的。
@@ -170,18 +171,50 @@ const MULTI_COMPANY_ONLY_TABS: readonly AdminTabId[] = ['company', 'companies', 
 /** 成人 ADHD 的分頁（設計第 2.3 節）：家長列表換成受評者列表，其餘只留合作單位那一套。 */
 const ADHD_TABS: readonly AdminTabId[] = ['parents', 'company', 'companies', 'adminUsers'];
 
-export function visibleTabs(identity: AdminIdentityView, shape: AdminCenterShape): AdminTab[] {
+/** 專案 A 的合作單位帳號（含個人治療師單位）先不顯示的分頁（使用者 2026-11-27）。 */
+const MEMBER_HIDDEN_TABS_A: readonly AdminTabId[] = ['specialists', 'company'];
+
+/**
+ * 「后台帐号」併進「合作单位」（建置期開關 `VITE_ADMIN_UNITS_MERGED`）：開關開著、專案 A、而且開了合作單位，三個都成立才算。
+ * 其他情況（B、A 沒開合作單位、開關關著）兩個分頁照舊分開。
+ */
+export function unitsMergedView(flag: boolean, shape: AdminCenterShape): boolean {
+  return flag && unitsEnabled(shape);
+}
+
+export function visibleTabs(
+  identity: AdminIdentityView,
+  shape: AdminCenterShape,
+  /** `unitsMerged`：建置期開關 `VITE_ADMIN_UNITS_MERGED` 的值（`PRODUCT.features.adminUnitsMerged`）；不給＝關。 */
+  options: { unitsMerged?: boolean } = {}
+): AdminTab[] {
   if (shape.adhd) {
-    return visibleTabs(identity, { ...shape, adhd: false })
+    return visibleTabs(identity, { ...shape, adhd: false }, options)
       .filter(t => ADHD_TABS.includes(t.id))
       .map(t => (t.id === 'parents' ? { ...t, label: '受评者列表' } : t));
   }
   if (identity.role === 'referrer') return REFERRER_TABS;
   const all = identity.role === 'global_admin' ? [...SCOPED_TABS, ...GLOBAL_TABS] : SCOPED_TABS;
+  const merged = unitsMergedView(options.unitsMerged === true, shape);
   // 2026-10-23（#89）：A 也可以有合作公司 —— 「A 才有的分頁」看是不是 A，「多公司才有的分頁」看有沒有合作公司。
-  return all
+  const tabs = all
     .filter(t => isProjectA(shape) || !SINGLE_COMPANY_ONLY_TABS.includes(t.id))
-    .filter(t => shape.multiCompany || !MULTI_COMPANY_ONLY_TABS.includes(t.id));
+    .filter(t => shape.multiCompany || !MULTI_COMPANY_ONLY_TABS.includes(t.id))
+    // 合併之後帳號在「合作单位」那一頁裡管。
+    .filter(t => !(merged && t.id === 'adminUsers'))
+    // ADR-0020（#117）：A 的「合作公司」改叫「合作单位」；B 一個字都不變。
+    .map(t => (t.id === 'companies' && isProjectA(shape) ? { ...t, label: '合作单位' } : t))
+    .map(t => (t.id === 'summary' && isProjectA(shape) ? { ...t, label: '跨单位汇总' } : t))
+    // 2026-11-27 使用者：A 的合作單位與康復師帳號先不給「专家名单」「本机构设定」（怕亂改）。
+    // 只拿掉畫面上的分頁，伺服器端點照舊；全域管理員照舊看得到；B 不變。
+    .filter(t => !(identity.role === 'company_member' && isProjectA(shape) && MEMBER_HIDDEN_TABS_A.includes(t.id)));
+  // 個人治療師單位的那個帳號（#117）：單位管理者，同時是推薦人 —— 多推薦人自己的兩頁（家長列表已經是全單位）。
+  if (identity.role === 'company_member' && identity.referrer === true) return [...tabs, ...REFERRER_TABS.filter(t => t.id !== 'parents')];
+  // 服務關係開關開著（#124）：單位管理者也能代填、用本單位的碼。
+  if (identity.role === 'company_member' && shape.serviceRelations) {
+    return [...tabs, { id: 'unitCodes', label: '本单位兑换码与优惠券' }, ...REFERRER_TABS.filter(t => t.id === 'proxy')];
+  }
+  return tabs;
 }
 
 /**

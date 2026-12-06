@@ -12,6 +12,7 @@
  */
 
 import { DIMENSIONS_DATA } from '../data';
+import { DIMENSION_NAME_EN, DIMENSION_SHORT_EN } from '../i18n/t1En';
 import type { AssessmentStatus } from '../types';
 
 export interface AbilityLink {
@@ -46,9 +47,34 @@ export const ABILITY_RING: ReadonlyArray<string> = [
   'gross_motor', 'self_care', 'cognitive', 'learning_ability',
 ];
 
-/** 網站的維度名稱（同九宮格）。 */
-export function abilityName(id: string): string {
-  return DIMENSIONS_DATA.find(d => d.id === id)?.name ?? id;
+/** 網站的維度名稱（同九宮格）。英文（雙語 `T1_BILINGUAL`）走 `DIMENSION_NAME_EN`。 */
+export function abilityName(id: string, lang: 'zh' | 'en' = 'zh'): string {
+  const zh = DIMENSIONS_DATA.find(d => d.id === id)?.name ?? id;
+  return lang === 'en' ? DIMENSION_NAME_EN[id] ?? zh : zh;
+}
+
+/**
+ * 十二條關聯句的英文（雙語，暫採：照中文意思寫，待客戶審）。鍵是 `linkKey`。
+ * `test/t1Bilingual.test.ts` 核對十二條都有、沒有英文禁字。
+ */
+export const ABILITY_LINK_WHY_EN: Record<string, string> = {
+  'language--social_emotional': 'Speaking and understanding are the main tools for back-and-forth with other people',
+  'language--cognitive': 'Understanding and expressing ideas rely on concepts and memory, the basics of thinking',
+  'language--learning_ability': 'Reading and writing are built on spoken language',
+  'cognitive--learning_ability': 'Reasoning and memory are the groundwork for learning',
+  'cognitive--self_care': 'Remembering steps and understanding rules make everyday tasks doable',
+  'social_emotional--emotion_behavior': 'When feelings settle, getting along with others comes more easily',
+  'emotion_behavior--attention': 'Holding back an impulse and calming a feeling use the same kind of “brakes”',
+  'attention--learning_ability': 'Focus and doing things in order shape how well a child learns',
+  'sensory_processing--attention': 'Being very sensitive, or barely noticing, sounds and touch can make it hard to sit still and stay focused',
+  'sensory_processing--emotion_behavior': 'When something feels uncomfortable, children often show it by getting upset or pulling away',
+  'sensory_processing--gross_motor': 'Balance and a sense of where the body is are the base for walking, running, jumping and coordination',
+  'gross_motor--self_care': 'Dressing, eating and using the toilet all need large and small movements',
+};
+
+/** 關聯圖圓上的短名（英文全名太長，會撞出圖外）。 */
+export function abilityShortName(id: string, lang: 'zh' | 'en' = 'zh'): string {
+  return lang === 'en' ? DIMENSION_SHORT_EN[id] ?? abilityName(id, lang) : abilityName(id);
 }
 
 export const linkKey = (l: Pick<AbilityLink, 'a' | 'b'>) => `${l.a}--${l.b}`;
@@ -78,14 +104,19 @@ export function abilityLinksFor(statusOf: (id: string) => AssessmentStatus | und
 }
 
 /** 兩端都被標記時多的那一句。 */
-export function pairSupportSentence(a: string, b: string): string {
+export function pairSupportSentence(a: string, b: string, lang: 'zh' | 'en' = 'zh'): string {
+  if (lang === 'en') {
+    return `${abilityName(a, 'en')} and ${abilityName(b, 'en')} could both use some support. These two often grow together, so practising one helps the other.`;
+  }
   return `${abilityName(a)}和${abilityName(b)}都需要支持，这两项常常一起进步，练其中一项也会带动另一项。`;
 }
 
 /** 一條線點開時的說明（兩端都被標記就多一句）。 */
-export function linkSentences(link: AbilityLinkView): string[] {
-  const head = `${abilityName(link.a)} ↔ ${abilityName(link.b)}：${link.why}。`;
-  return link.bold ? [head, pairSupportSentence(link.a, link.b)] : [head];
+export function linkSentences(link: AbilityLinkView, lang: 'zh' | 'en' = 'zh'): string[] {
+  const head = lang === 'en'
+    ? `${abilityName(link.a, 'en')} ↔ ${abilityName(link.b, 'en')}: ${ABILITY_LINK_WHY_EN[link.key] ?? link.why}.`
+    : `${abilityName(link.a)} ↔ ${abilityName(link.b)}：${link.why}。`;
+  return link.bold ? [head, pairSupportSentence(link.a, link.b, lang)] : [head];
 }
 
 /** 圖的標題與小字（畫面上的固定句也放這裡，一起進掃描）。 */
@@ -94,4 +125,11 @@ export const ABILITY_MAP_COPY = {
   subtitle: '能力之间会互相带动。颜色是这次的结果；两头都需要支持的线画得比较粗。点一个能力或一条线看说明。',
   hint: '点上面的能力或连线，看看它们怎么互相影响。',
   linksOf: (name: string) => `和「${name}」相连的能力：`,
+} as const;
+
+export const ABILITY_MAP_COPY_EN = {
+  title: 'How the nine abilities connect',
+  subtitle: 'Abilities help each other grow. Colours show this result; a line is thicker when both ends could use support. Tap an ability or a line to read more.',
+  hint: 'Tap an ability or a line above to see how they affect each other.',
+  linksOf: (name: string) => `Abilities connected to “${name}”:`,
 } as const;

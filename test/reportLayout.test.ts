@@ -9,25 +9,25 @@ const ok = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body),
 
 describe('reportLayout', () => {
   it('還沒問完：關、未就緒', () => {
-    expect(reportLayoutSnapshot()).toEqual({ noWeeklyPlan: false, ready: false });
+    expect(reportLayoutSnapshot()).toEqual({ noWeeklyPlan: false, bilingual: false, ready: false });
   });
 
   it('伺服器說開：開', async () => {
     await loadReportLayout(() => ok({ noWeeklyPlan: true }));
-    expect(reportLayoutSnapshot()).toEqual({ noWeeklyPlan: true, ready: true });
+    expect(reportLayoutSnapshot()).toEqual({ noWeeklyPlan: true, bilingual: false, ready: true });
   });
 
   it('伺服器說關：關', async () => {
     await loadReportLayout(() => ok({ noWeeklyPlan: false }));
-    expect(reportLayoutSnapshot()).toEqual({ noWeeklyPlan: false, ready: true });
+    expect(reportLayoutSnapshot()).toEqual({ noWeeklyPlan: false, bilingual: false, ready: true });
   });
 
   it('舊伺服器沒有這一支（404）、斷線：關，但算問完了（捲動不必一直等）', async () => {
     await loadReportLayout(() => Promise.resolve(new Response('', { status: 404 })));
-    expect(reportLayoutSnapshot()).toEqual({ noWeeklyPlan: false, ready: true });
+    expect(reportLayoutSnapshot()).toEqual({ noWeeklyPlan: false, bilingual: false, ready: true });
     resetReportLayoutForTest();
     await loadReportLayout(() => Promise.reject(new TypeError('network')));
-    expect(reportLayoutSnapshot()).toEqual({ noWeeklyPlan: false, ready: true });
+    expect(reportLayoutSnapshot()).toEqual({ noWeeklyPlan: false, bilingual: false, ready: true });
   });
 
   it('只認 true：字串 "1"、1 都不算', () => {

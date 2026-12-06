@@ -51,6 +51,9 @@ const SCOPED_TABLES = [
   'training_passes', 'referrer_bindings',
   // 2026-11-24（成人 ADHD，APP_MODE=adhd）：評估紀錄。沒有 company_id，一律 JOIN users 帶條件。
   'adhd_assessments',
+  // 2026-11-23（#118，ADR-0020）：服務關係與改派紀錄是家長資料。還沒有後台查詢碰它們；先列進來，
+  // 之後的後台範圍（看服務關係）與改派端點一寫進 adminStore，就得帶公司條件或進例外清單。
+  'service_relations', 'service_relation_changes',
 ];
 
 /**
@@ -115,6 +118,31 @@ const CROSS_SCOPE_ALLOWLIST: Record<string, string> = {
   proxyFill:
     '推薦人代填（#112）：同上，一個交易裡找或建家長、擋掉別人名下的（一個字都不寫）、寫孩子資料與代填快照、' +
     '第一次代填才扣碼與綁定。路由限推薦人，推薦人編號取自工作階段。',
+  proxyLookupServed:
+    '代填前找家長，服務關係開關開著（#124）：對象可能還沒有服務關係，範圍條件表達不了。以手機號找啟用中的帳號，' +
+    '本單位、標注給我的優先；能不能碰照 proxyAccess（別單位的、推薦人不是標注給自己的回 other、不回任何資料）；只回孩子姓名、生日、性別。' +
+    '路由限推薦人與單位管理者，單位取自工作階段與資料庫。',
+  proxySmsTarget:
+    '代填簡訊要寄給誰（PROXY_SMS）：同 proxyLookupServed 的查法，只有 proxyAccess 是 mine、而且被代填過才回帳號 id，其他回 null；' +
+    '不回任何家長資料。路由限推薦人與單位管理者，單位取自工作階段與資料庫。',
+  proxyFillServed:
+    '代填，服務關係開關開著（#124）：同上，一個交易裡找或建家長、擋掉不能碰的（一個字都不寫）、寫孩子資料與快照、第一次代填才扣碼，' +
+    '還沒有服務關係就照 proxyTarget 掛上並寫紀錄。',
+  reassignServiceRelation:
+    '後台改派（#119，ADR-0020）：同一個交易裡第一句就以範圍條件把這位家長鎖住（`${scope.sql} … FOR UPDATE`），' +
+    '不在視野裡就 rollback、一個字都不寫；之後寫紀錄與服務關係只以那位家長的 id 為鍵。寫入不能自己再帶範圍：' +
+    '範圍片段會查 service_relations，MySQL 不准更新一張表的同時在子查詢裡讀它（ERROR 1093）。路由層另用 canReassign 判權限。',
+  countUnitOrders:
+    '刪單位、刪推薦人之前數訂單（使用者 2026-11-23）：範圍不是某個視野，而是「記到這個單位或這位推薦人」的付款快照；' +
+    '只回筆數。路由限全域管理員（requireGlobal），只在專案 A 開了合作單位時註冊。',
+  unitDeleteFacts:
+    '刪單位的預覽與重算（使用者 2026-11-23）：數這個單位服務的家長、篩查渠道是它的家長、它與旗下推薦人的碼、' +
+    '重複手機號；只回數字，不回任何一位家長。範圍就是 company_id = 這個單位。路由限全域管理員。',
+  deleteCompany:
+    '刪一個已停用的合作單位（使用者 2026-11-23，ADR-0020 第 11 點）：一個交易裡鎖住單位、重算擋下的條件，' +
+    '把 company_id = 這個單位的服務關係拿掉（各寫一筆改派紀錄）、篩查渠道改成直屬；寫入只以這個單位為鍵。路由限全域管理員。',
+  deleteReferrer:
+    '刪一位已停用的推薦人（使用者 2026-11-23）：數綁定與由他服務的家長（referrer_id = 這位），有就不刪；只回筆數。路由限全域管理員。',
   createSpecialist:
     'INSERT 的 company_id 直接取自條件本身（函式開頭已把 kind !== "company" 擋掉），' +
     '寫不進別家公司。',
@@ -241,6 +269,15 @@ describe('後台的每一句家長查詢都帶公司條件', () => {
     // 開頭這一行是它能被豁免的全部理由 —— 拿掉就等於可以寫進任何一家公司。
     expect(fnBody).toContain("condition.kind !== 'company'");
     expect(fnBody).toContain('condition.companyId');
+  });
+});
+
+describe('改派的例外只靠交易開頭那一句範圍條件', () => {
+  it('第一句是帶範圍的 SELECT … FOR UPDATE，之後的寫入只以家長 id 為鍵', () => {
+    const own = calls.filter(c => c.fn === 'reassignServiceRelation');
+    expect(own[0].sql).toContain('${scope.sql}');
+    expect(own[0].sql).toContain('FOR UPDATE');
+    for (const write of own.slice(1)) expect(write.sql).toMatch(/^\s*['`](INSERT INTO|UPDATE|DELETE FROM) service_relation/);
   });
 });
 

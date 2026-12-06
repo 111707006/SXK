@@ -28,8 +28,12 @@ import {
 import { SLUG_PATTERN } from '../utils/companySlug';
 import { isAllowedAssetUrl, assetUrlError } from '../utils/assetUrl';
 import { generateHandoffCode } from '../handoff/core';
+import { entryCodeOf, entryPathOf, type ProxySmsInfo, type ProxySmsStatus } from '../serviceRelations/proxySms';
 import { INVITE_BATCH_MAX, inviteStatus, type InviteStatus } from '../handoff/invite';
 import { referrerMayCall } from './referrerAccess';
+import { canReassign, type ProxyParty, type ReassignActor, type ServiceRelation } from '../serviceRelations/rules';
+import { withServiceBasis } from '../serviceRelations/scope';
+import { isUnitKind, isValidReferrerCode, unitsEnabled } from './units';
 import { formatCode, generateCode, MAX_BATCH } from '../redeem/codes';
 import {
   DEFAULT_COUPON_DISCOUNT,
@@ -44,6 +48,8 @@ import { redeemLedgerFileName, redeemLedgerWorkbook } from './redeemXlsx';
 import { splitLedgerFileName, splitLedgerWorkbook } from './splitXlsx';
 import { ledgerByParty, ledgerRows, ledgerTotals, SPLIT_ORDERS_MAX, SPLIT_TOO_MANY } from '../revenueSplit/ledger';
 import { DEFAULT_COMPANY_BP, DEFAULT_PLATFORM_BP, bpFromPercent } from '../revenueSplit/split';
+import type { PlanPrices } from '../t2/trainingPlanPrices';
+import { ratesFromRecords, redeemCommission, type RedeemCommission } from '../revenueSplit/redeemCommission';
 import { registerProfitSharingRoutes, type ProfitSharingAdminDeps } from '../profitSharing/adminRoutes';
 import { isPassMonths } from '../t2/trainingPass';
 import { proxyFindings, readProxyInput } from '../t2/proxySnapshot';
@@ -55,9 +61,10 @@ import { readLegalMarkdown } from '../legal/markdown';
 import { isLegalDocKey } from '../legal/shape';
 import { HOME_CARD_SLOTS, isHomeMediaSlot, isSafeMediaLink, MAX_HOME_IMAGE_BYTES, MAX_HOME_VIDEO_BYTES, type HomeMediaKind } from '../homeMedia/shape';
 import path from 'path';
+import { removeHomeMediaFiles } from '../homeMedia/files';
 import crypto from 'crypto';
 import { listWecomQrs, removeWecomQr, saveWecomQr, type WecomQrKey } from '../wecomQr/store';
-import { buildSummaryTable, readSummaryOptions, readSummaryPage, summaryPageOf } from './parentSummary';
+import { buildSummaryTable, channelOf, readSummaryOptions, readSummaryPage, summaryPageOf, type SummarySource } from './parentSummary';
 import { developmentIndex } from '../developmentIndex/developmentIndex';
 import type { DevelopmentIndexOf } from './parentSummary';
 import { summaryFileName, summaryWorkbook } from './summaryXlsx';
@@ -76,11 +83,46 @@ function bearer(req: express.Request): string | null {
 
 function identityView(identity: AdminIdentity) {
   if (identity.role === 'company_member') {
-    return { role: identity.role, email: identity.email, companyId: identity.companyId, selection: null };
+    const base = { role: identity.role, email: identity.email, companyId: identity.companyId, selection: null };
+    // 個人治療師單位的帳號（#117）同時是推薦人：畫面據此多畫「我的兑换码」「代填」。一般單位管理者不帶這一欄。
+    return identity.referrerId === undefined ? base : { ...base, referrer: true as const };
   }
   // 推薦人（#93）：沒有公司、沒有選擇；畫面只畫他那幾個分頁。
   if (identity.role === 'referrer') return { role: identity.role, email: identity.email, companyId: null, selection: null };
   return { role: identity.role, email: identity.email, companyId: null, selection: identity.selection };
+}
+
+/** 改派的人：取自工作階段。公司成員就是單位管理者（ADR-0020 第 5 點）。 */
+function reassignActorOf(identity: AdminIdentity): ReassignActor {
+  if (identity.role === 'global_admin') return { role: 'global_admin' };
+  if (identity.role === 'company_member') return { role: 'unit_manager', companyId: identity.companyId };
+  return { role: 'referrer', referrerId: identity.referrerId, companyId: null };
+}
+
+/** `{to: {companyId, referrerId | null} | null}`；形狀不對回 undefined。 */
+function readRelationTarget(body: unknown): ServiceRelation | null | undefined {
+  if (!body || typeof body !== 'object' || !('to' in body)) return undefined;
+  const to = (body as { to: unknown }).to;
+  if (to === null) return null;
+  if (!to || typeof to !== 'object') return undefined;
+  const { companyId, referrerId } = to as { companyId?: unknown; referrerId?: unknown };
+  if (!Number.isInteger(companyId) || (companyId as number) <= 0) return undefined;
+  if (referrerId !== null && (!Number.isInteger(referrerId) || (referrerId as number) <= 0)) return undefined;
+  return { companyId: companyId as number, referrerId: referrerId as number | null };
+}
+
+/** 開後台帳號（推薦人、個人治療師）共用的三個欄位檢查：信箱、密碼（≥8）、11 位手機號。 */
+function readAccountFields(
+  body: Record<string, unknown>,
+  emailHint = ''
+): { email: string; password: string; phone: string } | { error: string } {
+  const email = typeof body.email === 'string' ? body.email.trim() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+  const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+  if (!email || !/^[^@\s]+@[^@\s]+$/.test(email)) return { error: `请填写有效的信箱${emailHint}。` };
+  if (password.length < 8) return { error: '密码至少 8 个字元。' };
+  if (!/^1\d{10}$/.test(phone)) return { error: '请填写 11 位手机号。' };
+  return { email, password, phone };
 }
 
 function issueToken(identity: AdminIdentity): string {
@@ -146,14 +188,28 @@ export interface AdminRouterHooks {
    * 只有專案 A 傳（`/media` 只在 A 掛）；沒有就那幾支不註冊（404），後台「合作公司」分頁就不畫那一塊。
    */
   wecomQrDir?: string;
+  /**
+   * 代填之後寄給家長的登入簡訊（使用者 2026-11-24，`src/serviceRelations/proxySms.ts`）：只有專案 A、`PROXY_SMS` 開著才傳；
+   * 沒有就不寄、回應不帶 `sms`、重發那一支不註冊。`send` **永不丟例外**。
+   */
+  proxySms?: {
+    ready: () => boolean;
+    reserve: (userId: number, adminUserId: number) => Promise<number | null>;
+    send: (phone: string, entryCode: string) => Promise<{ ok: boolean; detail: string }>;
+    finish: (id: number, ok: boolean, detail: string) => Promise<void>;
+  };
   /** 兌換碼（#110）：只有專案 A、`TRAINING_PLAN` 開著才傳 `true`；沒有就那幾支不註冊。 */
   redeemCodes?: boolean;
   /** 後台可編輯的條款（11/03 第 14 頁）：只有專案 A、`LEGAL_DOCS` 開著才傳 `true`；沒有就那兩支不註冊（404）。 */
   legalDocs?: boolean;
   /** T2 優惠券（客戶 11/03，`T2_COUPON`）：只在專案 A、開關開著才註冊那幾支。 */
   coupons?: boolean;
-  /** 清分（客戶 11/03，`REVENUE_SPLIT`，ADR-0016）：只在專案 A、開關開著才傳；`feeBp` 是伺服器的微信手續費設定。 */
-  revenueSplit?: { feeBp: number };
+  /**
+   * 清分（客戶 11/03，`REVENUE_SPLIT`，ADR-0016）：只在專案 A、開關開著才傳；`feeBp` 是伺服器的微信手續費設定。
+   * `serviceRelations`（#122）：清分改看服務關係——單位層多一個篩查渠道比例可設、兌換碼對帳多列兩方金額
+   * （`planPrices` 是訓練計劃的價錢，當兌換碼的面額）。沒傳＝關，與 #122 之前一樣。
+   */
+  revenueSplit?: { feeBp: number; serviceRelations?: boolean; planPrices?: PlanPrices | null };
   /** 微信分账（`PROFIT_SHARING`，ADR-0017）：只在專案 A、開關開著才傳；資料層與微信 API 由伺服器注入。 */
   profitSharing?: Omit<ProfitSharingAdminDeps, 'partyExists'>;
   /**
@@ -196,6 +252,13 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
    * 「專案 A 上根本建不出合作公司」這句話來說，前者是可以被證明的，後者不是。
    */
   const multiCompanyOnly = shape.multiCompany ? router : express.Router();
+  /**
+   * 合作單位（#117，ADR-0020）：A 開了合作公司（`A_COMPANIES`）時，公司改叫合作單位、分機構與個人治療師，
+   * 新建的推薦人一定要屬於某個單位、有代號。B 一個字都不變；A 沒開合作公司時也照舊（沒有單位可選）。
+   */
+  const unitsOn = unitsEnabled(shape);
+  /** 單位停用（使用者 2026-11-23）：單位管理者與旗下推薦人登不進來、既有工作階段下一個請求就失效。B 不看。 */
+  const unitStopped = (account: { companyActive?: boolean }) => unitsOn && account.companyActive === false;
 
   // ── 資料庫閘門 ──
   // 後台刻意沒有記憶體模式。家長端的記憶體降級是為了讓展示站跑得起來；
@@ -236,7 +299,8 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       // 帳號不存在、密碼錯誤、帳號已停用，回的是同一句話。
       // 分開講等於免費送出一份「這個信箱是不是後台帳號」的查詢服務。
       const ok = account ? await bcrypt.compare(password, account.passwordHash) : false;
-      if (!account || !ok || !account.active) {
+      // 所屬單位停用了（使用者 2026-11-23，只在專案 A 開了合作單位時）：同一句話，不另外說是單位停了。
+      if (!account || !ok || !account.active || unitStopped(account)) {
         res.status(401).json({ error: '帐号或密码错误，或该帐号已停用。' });
         return;
       }
@@ -268,7 +332,7 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       // 角色與啟用狀態一律以資料庫為準。停用一個帳號要立刻生效，
       // 不是等 token 過期 —— 「對方有人離職」是這個功能存在的理由。
       const account = await store.findAdminUserById(payload.aid);
-      const identity = account ? buildIdentity(payload, account) : null;
+      const identity = account && !unitStopped(account) ? buildIdentity(payload, account) : null;
       if (!identity) {
         res.status(401).json({ error: '登入状态已失效，请重新登入。', code: 'ADMIN_UNAUTHENTICATED' });
         return;
@@ -346,7 +410,8 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
    * `null` 時**必須立刻 return**，不可自行決定要不要繼續。
    */
   function withScope(req: AuthedRequest, res: express.Response): CompanyCondition | null {
-    const result = resolveCompanyCondition(req.admin!, shape);
+    // 服務關係開關開著（#119）：條件加上 byService，誰看得到哪位家長改看服務關係。
+    const result = withServiceBasis(resolveCompanyCondition(req.admin!, shape), shape);
     if (!result.ok) {
       res.status(409).json({
         error: '请先选定一家合作公司，才能查看资料。',
@@ -367,8 +432,23 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       const sort = req.query.sort === 'oldest' ? 'oldest' : 'newest';
       const booked =
         req.query.booked === 'booked' ? 'booked' : req.query.booked === 'not_booked' ? 'not_booked' : 'all';
-      const parents = await store.listParents(condition, { sort, booked });
-      res.json({ parents });
+      // 服務關係（#119）：開著才看「還沒標注」的篩選、才多一欄篩查渠道（與匯總表同一個 channelOf，改派不變）。
+      const unassignedOnly = shape.serviceRelations && req.query.assigned === 'unassigned';
+      const parents = await store.listParents(condition, { sort, booked, ...(unassignedOnly ? { unassignedOnly: true } : {}) });
+      res.json({
+        parents: shape.serviceRelations
+          ? parents.map(p => ({
+              ...p,
+              screeningChannel: channelOf(
+                {
+                  companyName: p.screeningCompanyName ?? null,
+                  handoffImports: p.handoffSource ? [{ id: 0, at: p.handoffSource.at, companyName: p.handoffSource.companyName }] : [],
+                } as SummarySource,
+                shape
+              ),
+            }))
+          : parents,
+      });
     } catch (err: any) {
       console.error('[Admin] listParents failed:', err.message);
       res.status(500).json({ error: '读取家长列表失败。' });
@@ -462,6 +542,115 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
     } catch (err: any) {
       console.error('[Admin] getParentDetail failed:', err.message);
       res.status(500).json({ error: '读取家长资料失败。' });
+    }
+  });
+
+  // ── 服務關係：標注與改派（#119，ADR-0020；服務關係開關開著才註冊，關著是 404）──
+  const serviceRelationsOnly = shape.serviceRelations ? router : express.Router();
+
+  /**
+   * 標注／改派一位家長的服務關係。body：`{to: {companyId, referrerId | null} | null}`（null＝拿掉，回森心康直屬）。
+   * 看不到這位家長一律 404（與詳情同一句）；權限照 `canReassign`（單位管理者只在本單位內、推薦人不行，403）；
+   * 單位要存在且啟用、推薦人要啟用且隸屬那個單位（400）。紀錄的原因是「後台改派」。
+   */
+  serviceRelationsOnly.put('/parents/:id/service', async (req: AuthedRequest, res) => {
+    const condition = withScope(req, res);
+    if (!condition) return;
+    const id = Number(req.params.id);
+    const to = readRelationTarget(req.body);
+    if (!Number.isInteger(id)) {
+      res.status(404).json({ error: '找不到该家长。' });
+      return;
+    }
+    if (to === undefined) {
+      res.status(400).json({ error: '请指定要改派到的合作单位与推荐人。', code: 'INVALID_TARGET' });
+      return;
+    }
+    try {
+      const found = await store.getServiceRelation(condition, id);
+      if (!found) {
+        res.status(404).json({ error: '找不到该家长。' });
+        return;
+      }
+      if (!canReassign(reassignActorOf(req.admin!), found.relation, to)) {
+        res.status(403).json({ error: '没有权限这样改派。', code: 'REASSIGN_FORBIDDEN' });
+        return;
+      }
+      if (to !== null) {
+        const unit = await store.findCompanyById(to.companyId);
+        if (!unit || !unit.active) {
+          res.status(400).json({ error: '找不到该合作单位，或已停用。', code: 'UNIT_NOT_FOUND' });
+          return;
+        }
+        if (to.referrerId !== null) {
+          const referrer = await store.findReferrer(to.referrerId);
+          if (!referrer || !referrer.active || referrer.companyId !== to.companyId) {
+            res.status(400).json({ error: '该推荐人不属于这个合作单位，或已停用。', code: 'REFERRER_NOT_IN_UNIT' });
+            return;
+          }
+        }
+      }
+      const result = await store.reassignServiceRelation(condition, {
+        userId: id,
+        from: found.relation,
+        to,
+        adminUserId: req.admin!.adminUserId,
+      });
+      if (!result.ok) {
+        if (result.reason === 'not_found') res.status(404).json({ error: '找不到该家长。' });
+        else res.status(409).json({ error: '服务关系刚被改过，请重新整理后再试。', code: 'STALE' });
+        return;
+      }
+      res.json({ changed: result.changed, relation: result.relation });
+    } catch (err: any) {
+      console.error('[Admin] reassign failed:', err.message);
+      res.status(500).json({ error: '改派失败，请稍后再试。' });
+    }
+  });
+
+  /**
+   * 改派時能選的單位與推薦人（只列啟用中的）：全域管理員全部；單位管理者只有本單位（推薦人不能改派，白名單擋 403）。
+   * 改派紀錄裡的編號也用這一份對名字。
+   */
+  serviceRelationsOnly.get('/service-targets', async (req: AuthedRequest, res) => {
+    const identity = req.admin!;
+    const ownUnit = identity.role === 'company_member' ? identity.companyId : null;
+    if (identity.role !== 'global_admin' && ownUnit === null) {
+      res.status(403).json({ error: '没有权限改派。', code: 'FORBIDDEN' });
+      return;
+    }
+    try {
+      const [companies, referrers] = await Promise.all([store.listCompanies(), store.listReferrers()]);
+      const inScope = (companyId: number | null) => companyId !== null && (ownUnit === null || companyId === ownUnit);
+      const units = companies.filter(c => c.active && inScope(c.id));
+      const unitIds = new Set(units.map(u => u.id));
+      res.json({
+        units: units.map(c => ({ id: c.id, name: c.name, kind: c.kind })),
+        referrers: referrers
+          .filter(r => r.active && r.companyId !== null && unitIds.has(r.companyId))
+          .map(r => ({ id: r.id, name: r.name, companyId: r.companyId })),
+      });
+    } catch (err: any) {
+      console.error('[Admin] service targets failed:', err.message);
+      res.status(500).json({ error: '读取单位与推荐人失败。' });
+    }
+  });
+
+  /** 一位家長的改派紀錄（新的在前）。看得到這位家長才讀得到，否則 404。 */
+  serviceRelationsOnly.get('/parents/:id/service-changes', async (req: AuthedRequest, res) => {
+    const condition = withScope(req, res);
+    if (!condition) return;
+    const id = Number(req.params.id);
+    try {
+      const changes = Number.isInteger(id) ? await store.listServiceRelationChanges(condition, id) : null;
+      if (!changes) {
+        res.status(404).json({ error: '找不到该家长。' });
+        return;
+      }
+      res.json({ changes });
+    } catch (err: any) {
+      console.error('[Admin] service changes failed:', err.message);
+      res.status(500).json({ error: '读取改派纪录失败。' });
     }
   });
 
@@ -721,6 +910,10 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       res.status(400).json({ error: '进站识别码只能用小写英数与连字号，长度 2–64。' });
       return;
     }
+    if (unitsOn) {
+      await createUnit(req, res, name, slug);
+      return;
+    }
     try {
       const company = await store.createCompany(name, slug);
       res.json({ company });
@@ -734,6 +927,138 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       res.status(500).json({ error: '建立合作公司失败。' });
     }
   });
+
+  // ── 停用／啟用單位、刪單位、刪帳號與推薦人（使用者 2026-11-23，ADR-0020 第 11 點）──
+  //
+  // 只在專案 A 開了合作單位時註冊（B 與 A 沒開合作單位時這幾支是 404，一行不動）；只有全域管理員；推薦人不在白名單上。
+  // 刪單位先停用；有訂單記到它就不刪（409，附預覽）。擋下的條件與字在 `src/admin/unitDeletion.ts`，做法在 adminStore。
+  if (unitsOn) {
+    const idOf = (raw: unknown) => (/^\d{1,9}$/.test(String(raw)) ? Number(raw) : NaN);
+
+    router.post('/companies/:id/active', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      const id = idOf(req.params.id);
+      if (typeof req.body?.active !== 'boolean') { res.status(400).json({ error: 'active 要是 true 或 false。' }); return; }
+      try {
+        const affected = Number.isInteger(id) ? await store.setCompanyActive(id, req.body.active) : 0;
+        if (affected === 0) { res.status(404).json({ error: '找不到这个合作单位。' }); return; }
+        res.json({ ok: true });
+      } catch (err: any) {
+        console.error('[Admin] setCompanyActive failed:', err.message);
+        res.status(500).json({ error: '更新合作单位失败。' });
+      }
+    });
+
+    router.get('/companies/:id/delete-preview', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      const id = idOf(req.params.id);
+      try {
+        const preview = Number.isInteger(id) ? await store.companyDeletePreview(id) : null;
+        if (!preview) { res.status(404).json({ error: '找不到这个合作单位。' }); return; }
+        res.json({ preview });
+      } catch (err: any) {
+        console.error('[Admin] companyDeletePreview failed:', err.message);
+        res.status(500).json({ error: '读取删除预览失败。' });
+      }
+    });
+
+    router.delete('/companies/:id', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      const id = idOf(req.params.id);
+      try {
+        const result = Number.isInteger(id) ? await store.deleteCompany(id, req.admin!.adminUserId) : ({ ok: false, reason: 'not_found' } as const);
+        if (!result.ok && result.reason === 'not_found') { res.status(404).json({ error: '找不到这个合作单位。' }); return; }
+        if (!result.ok) {
+          res.status(409).json({ error: result.preview.blockers.map(b => b.message).join(' '), code: 'DELETE_BLOCKED', preview: result.preview });
+          return;
+        }
+        res.json({ ok: true, preview: result.preview });
+      } catch (err: any) {
+        console.error('[Admin] deleteCompany failed:', err.message);
+        res.status(500).json({ error: '删除合作单位失败，什么都没有改。' });
+      }
+    });
+
+    const accountDeleted = (res: express.Response, result: store.DeleteAccountResult, notFound: string) => {
+      if (result.ok) { res.json({ ok: true }); return; }
+      if (result.reason === 'not_found') { res.status(404).json({ error: notFound }); return; }
+      res.status(409).json({ error: result.blockers.map(b => b.message).join(' '), code: 'DELETE_BLOCKED', blockers: result.blockers });
+    };
+
+    router.delete('/admin-users/:id', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      const id = idOf(req.params.id);
+      try {
+        if (!Number.isInteger(id)) { res.status(404).json({ error: '找不到该后台帐号。' }); return; }
+        accountDeleted(res, await store.deleteAdminUser(id, req.admin!.adminUserId), '找不到该后台帐号。');
+      } catch (err: any) {
+        console.error('[Admin] deleteAdminUser failed:', err.message);
+        res.status(500).json({ error: '删除后台帐号失败。' });
+      }
+    });
+
+    router.delete('/referrers/:id', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      const id = idOf(req.params.id);
+      try {
+        if (!Number.isInteger(id)) { res.status(404).json({ error: '找不到该推荐人。' }); return; }
+        accountDeleted(res, await store.deleteReferrer(id), '找不到该推荐人。');
+      } catch (err: any) {
+        console.error('[Admin] deleteReferrer failed:', err.message);
+        res.status(500).json({ error: '删除推荐人失败。' });
+      }
+    });
+  }
+
+  /**
+   * A 的合作單位（#117）：類型必選。個人治療師一次建好單位、帳號（單位管理者）與推薦人那一列；帳號的信箱、密碼、
+   * 手機號與開推薦人同一套檢查，推薦人的名稱就是單位名稱。
+   */
+  async function createUnit(req: AuthedRequest, res: express.Response, name: string, slug: string) {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    if (!isUnitKind(body.kind)) {
+      res.status(400).json({ error: '请选择单位类型（机构或个人治疗师）。' });
+      return;
+    }
+    const duplicate = (err: any): boolean => {
+      if (err?.code !== 'ER_DUP_ENTRY') return false;
+      res.status(409).json({ error: err.dupKey === 'email' ? '这个信箱已经有后台帐号。' : '这个进站识别码已经被使用。' });
+      return true;
+    };
+    if (body.kind === 'institution') {
+      try {
+        res.json({ company: await store.createCompany(name, slug, 'institution') });
+      } catch (err: any) {
+        if (duplicate(err)) return;
+        console.error('[Admin] createCompany failed:', err.message);
+        res.status(500).json({ error: '建立合作单位失败。' });
+      }
+      return;
+    }
+    const account = readAccountFields(body);
+    if ('error' in account) {
+      res.status(400).json({ error: account.error });
+      return;
+    }
+    if (name.length > 50) {
+      res.status(400).json({ error: '个人治疗师的名称请在 50 字以内（也是推荐人的名称）。' });
+      return;
+    }
+    try {
+      const created = await store.createTherapistUnit({
+        name,
+        slug,
+        email: account.email,
+        passwordHash: await bcrypt.hash(account.password, BCRYPT_ROUNDS),
+        phone: account.phone,
+      });
+      res.json(created);
+    } catch (err: any) {
+      if (duplicate(err)) return;
+      console.error('[Admin] createTherapistUnit failed:', err.message);
+      res.status(500).json({ error: '建立个人治疗师单位失败。' });
+    }
+  }
 
   router.get('/admin-users', async (req: AuthedRequest, res) => {
     if (!requireGlobal(req, res)) return;
@@ -803,30 +1128,43 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
   router.post('/referrers', async (req: AuthedRequest, res) => {
     if (!requireGlobal(req, res)) return;
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const email = typeof body.email === 'string' ? body.email.trim() : '';
-    const password = typeof body.password === 'string' ? body.password : '';
     const name = typeof body.name === 'string' ? body.name.trim() : '';
-    const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
-    const kind = body.kind === 'therapist' ? 'therapist' : body.kind === 'channel' ? 'channel' : null;
-    if (!email || !/^[^@\s]+@[^@\s]+$/.test(email)) {
-      res.status(400).json({ error: '请填写有效的信箱（推荐人用它登入后台）。' });
+    // A 有合作單位時（#117）不再分渠道商／治療師：沒給就是治療師（欄位留著，ADR-0020）。
+    const kind =
+      body.kind === 'therapist'
+        ? 'therapist'
+        : body.kind === 'channel'
+          ? 'channel'
+          : unitsOn && body.kind === undefined
+            ? 'therapist'
+            : null;
+    const account = readAccountFields(body, '（推荐人用它登入后台）');
+    if ('error' in account) {
+      res.status(400).json({ error: account.error });
       return;
     }
-    if (password.length < 8) {
-      res.status(400).json({ error: '密码至少 8 个字元。' });
-      return;
-    }
+    const { email, password, phone } = account;
     if (!name || name.length > 50) {
       res.status(400).json({ error: '请填写推荐人名称（50 字以内）。' });
-      return;
-    }
-    if (!/^1\d{10}$/.test(phone)) {
-      res.status(400).json({ error: '请填写 11 位手机号。' });
       return;
     }
     if (!kind) {
       res.status(400).json({ error: '请选择渠道商或治疗师。' });
       return;
+    }
+    // 合作單位（#117）：新建的推薦人一定要屬於某個機構，並有一個單位內唯一的代號（個人連結 `?c=<單位>&t=<代號>`）。
+    // 舊的沒單位的推薦人照舊能登入，等遷移票處理。
+    let code: string | null = null;
+    if (unitsOn) {
+      if (body.companyId === undefined || body.companyId === null) {
+        res.status(400).json({ error: '请选择推荐人属于哪个合作单位。' });
+        return;
+      }
+      if (!isValidReferrerCode(body.code)) {
+        res.status(400).json({ error: '推荐人代号只能用小写英数与连字号，长度 2–64。' });
+        return;
+      }
+      code = body.code;
     }
     let companyId: number | null = null;
     if (body.companyId !== undefined && body.companyId !== null) {
@@ -839,6 +1177,11 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
         res.status(404).json({ error: '找不到该合作公司。' });
         return;
       }
+      // 個人治療師單位恰好一位推薦人（建單位時就建好了），不能再加。
+      if (unitsOn && company.kind === 'therapist') {
+        res.status(400).json({ error: '个人治疗师单位只有一位推荐人，请选择机构。' });
+        return;
+      }
       companyId = company.id;
     }
     try {
@@ -849,9 +1192,14 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
         phone,
         kind,
         companyId,
+        ...(code ? { code } : {}),
       });
       res.json({ referrer });
     } catch (err: any) {
+      if (err?.code === 'ER_DUP_ENTRY' && err.dupKey === 'code') {
+        res.status(409).json({ error: '这个推荐人代号在这个单位里已经有人用了。' });
+        return;
+      }
       if (err?.code === 'ER_DUP_ENTRY') {
         res.status(409).json({ error: '这个信箱已经有后台帐号。' });
         return;
@@ -887,6 +1235,7 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
   // 全域管理員看與改比例（預設＋每家公司、每位推薦人的覆寫）、看一段日期每筆訂單各方金額、匯出對帳。不留修改紀錄（規格）。
   if (hooks.revenueSplit) {
     const feeBp = hooks.revenueSplit.feeBp;
+    const screening = hooks.revenueSplit.serviceRelations === true;
     const DATE = /^\d{4}-\d{2}-\d{2}$/;
     const readRange = (q: any): { from: string; to: string } | null => {
       const from = typeof q?.from === 'string' ? q.from : '';
@@ -907,9 +1256,16 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
     router.get('/revenue-split', async (req: AuthedRequest, res) => {
       if (!requireGlobal(req, res)) return;
       try {
-        const [rates, companies, referrers] = await Promise.all([store.listSplitRates(), store.listCompanies(), store.listReferrers()]);
+        const [rates, companies, referrers] = await Promise.all([
+          screening ? store.listSplitRates({ screening: true }) : store.listSplitRates(),
+          store.listCompanies(),
+          store.listReferrers(),
+        ]);
         res.json({
           feeBp,
+          ...(screening ? { screening: true } : {}),
+          // 微信分账（ADR-0017）開了沒：關著時畫面不去打 `/profit-sharing`（那幾支沒註冊，只會在主控台留一筆 404）。
+          profitSharing: Boolean(hooks.profitSharing),
           fallback: { platformBp: DEFAULT_PLATFORM_BP, companyBp: DEFAULT_COMPANY_BP },
           rates,
           companies: companies.map(c => ({ id: c.id, name: c.name, active: c.active })),
@@ -933,13 +1289,24 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       if (platformBp === undefined || companyBp === undefined) {
         return void res.status(400).json({ error: '比例要是 0 到 100 之间的数字（最多两位小数），留空＝沿用上一层。' });
       }
+      // 篩查渠道比例（#122）：只在服務關係開著、只能在單位那一層設（預設與推薦人沒有這一欄）。
+      let screeningBp: number | null | undefined;
+      if (screening) {
+        screeningBp = bpFromPercent(body.screeningPercent ?? null);
+        if (screeningBp === undefined) {
+          return void res.status(400).json({ error: '比例要是 0 到 100 之间的数字（最多两位小数），留空＝沿用上一层。' });
+        }
+        if (scope !== 'company' && screeningBp !== null) {
+          return void res.status(400).json({ error: '筛查渠道比例只能在合作单位那一层设定。' });
+        }
+      }
       try {
         if (scope === 'company') {
           if (!(await store.findCompanyById(refId))) return void res.status(404).json({ error: '找不到这家合作公司。' });
         } else if (scope === 'referrer') {
           if (!(await store.findReferrer(refId))) return void res.status(404).json({ error: '找不到这位推荐人。' });
         }
-        await store.setSplitRate({ scope, refId, platformBp, companyBp });
+        await store.setSplitRate(screening ? { scope, refId, platformBp, companyBp, screeningBp } : { scope, refId, platformBp, companyBp });
         res.json({ ok: true });
       } catch (err: any) {
         console.error('[Admin] setSplitRate failed:', err.message);
@@ -968,7 +1335,7 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       if (!range) return void res.status(400).json({ error: '日期不正确（YYYY-MM-DD，起日不晚于迄日，一次最多一年）。' });
       try {
         const rows = ledgerRows(await store.listSplitOrders(range.from, range.to));
-        const file = await splitLedgerWorkbook(rows);
+        const file = await splitLedgerWorkbook(rows, { screening });
         await store.recordExport({
           adminUserId: req.admin!.adminUserId,
           condition: { kind: 'all' },
@@ -1032,8 +1399,14 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       if (expiresOn === undefined) return void res.status(400).json({ error: '到期日不正确（YYYY-MM-DD）。' });
       const note = readNote(body.note);
       if (note === undefined && body.note !== undefined) return void res.status(400).json({ error: `备注最多 ${MAX_COUPON_NOTE} 个字。` });
+      // 2026-11-25 起每一批都要綁一位推薦人（使用者 2026-11-23：優惠券的歸屬綁推薦人，規則同兌換碼）。
+      const referrerId = body.referrerId;
+      if (!Number.isInteger(referrerId) || referrerId < 1) return void res.status(400).json({ error: '请选择这批优惠券发给哪位推荐人。' });
       try {
+        const referrer = await store.findReferrer(referrerId);
+        if (!referrer || !referrer.active) return void res.status(404).json({ error: '找不到该推荐人，或已停用。' });
         const batchId = await store.createCouponBatch({
+          referrerId: referrer.id,
           note: note ?? null,
           discount,
           quantity,
@@ -1121,6 +1494,46 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
         res.status(500).json({ error: '作废优惠券失败。' });
       }
     });
+
+    // 推薦人與單位管理者看自己的優惠券（只讀：看、複製、匯出未用的；2026-11-25）。身分取自工作階段，不收參數。
+    // 推薦人（含個人治療師單位的帳號）看自己的；只是單位管理者的看本單位推薦人的。全域管理員用上面那幾支。
+    const myCouponScope = (req: AuthedRequest, res: express.Response): { referrerId: number } | { companyId: number } | null => {
+      const identity = req.admin!;
+      if (identity.role === 'referrer') return { referrerId: identity.referrerId };
+      if (identity.role === 'company_member') {
+        return identity.referrerId !== undefined ? { referrerId: identity.referrerId } : { companyId: identity.companyId };
+      }
+      res.status(403).json({ error: '全域管理员请在「兑换码与优惠券」看全部优惠券。', code: 'FORBIDDEN' });
+      return null;
+    };
+
+    router.get('/my/coupons', async (req: AuthedRequest, res) => {
+      const scope = myCouponScope(req, res);
+      if (scope === null) return;
+      try {
+        const [batches, codes] = await Promise.all([store.listCouponBatches(scope), store.listCouponCodesFor(scope)]);
+        res.json({ batches, codes });
+      } catch (err: any) {
+        console.error('[Admin] list my coupons failed:', err.message);
+        res.status(500).json({ error: '读取优惠券失败。' });
+      }
+    });
+
+    router.get('/my/coupons.csv', async (req: AuthedRequest, res) => {
+      const scope = myCouponScope(req, res);
+      if (scope === null) return;
+      try {
+        const codes = await store.listCouponCodesFor(scope);
+        const lines = ['优惠码', ...codes.filter(c => c.status === 'unused').map(c => formatCode(c.code))];
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent('未用优惠码.csv')}`);
+        res.setHeader('Cache-Control', 'no-store');
+        res.send('﻿' + lines.join('\r\n') + '\r\n');
+      } catch (err: any) {
+        console.error('[Admin] export my coupons failed:', err.message);
+        res.status(500).json({ error: '导出优惠券失败。' });
+      }
+    });
   }
 
   // ── 兌換碼（客戶 10/22，#110；只在 A、`TRAINING_PLAN` 開著才註冊）──
@@ -1190,8 +1603,15 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
     router.post('/redeem-codes/export', async (req: AuthedRequest, res) => {
       if (!requireGlobal(req, res)) return;
       try {
-        const rows = await store.listRedeemLedger();
-        const file = await redeemLedgerWorkbook(rows);
+        const rows = await store.listRedeemLedger({ unitCodes: shape.serviceRelations === true });
+        // 清分改看服務關係（#122，ADR-0020 第 7 點）：多列單位與推薦人兩方的佣金（面額與分法見 redeemCommission 的暫採）。
+        const split = hooks.revenueSplit;
+        let commissions: Array<RedeemCommission | null> | undefined;
+        if (split?.serviceRelations) {
+          const rates = ratesFromRecords(await store.listSplitRates());
+          commissions = rows.map(r => redeemCommission(r, split.planPrices ?? null, rates));
+        }
+        const file = await redeemLedgerWorkbook(rows, commissions);
         await store.recordExport({
           adminUserId: req.admin!.adminUserId,
           condition: { kind: 'all' },
@@ -1224,13 +1644,85 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       }
     });
 
+    // ── 單位層的碼（#124，ADR-0020 第 7 點；服務關係開關開著才註冊）──
+    // 全域管理員替單位產碼、看任一單位的；單位管理者只看與匯出本單位的（單位取自工作階段）。推薦人一律 403（白名單）。
+    const serviceRelationsCodes = shape.serviceRelations ? router : express.Router();
+    const unitParam = (req: AuthedRequest): number | null => (/^\d{1,9}$/.test(String(req.params.id)) ? Number(req.params.id) : null);
+
+    serviceRelationsCodes.get('/units/:id/codes', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      const id = unitParam(req);
+      if (id === null) return void res.status(404).json({ error: '找不到该合作单位。' });
+      try {
+        res.json({ codes: await store.listUnitRedeemCodes(id) });
+      } catch (err: any) {
+        console.error('[Admin] listUnitRedeemCodes failed:', err.message);
+        res.status(500).json({ error: '读取兑换码失败。' });
+      }
+    });
+
+    serviceRelationsCodes.post('/units/:id/codes', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      const id = unitParam(req);
+      const months = req.body?.months;
+      const quantity = req.body?.quantity;
+      if (!isPassMonths(months)) return void res.status(400).json({ error: '方案只有 1、3、6、12 个月。' });
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_BATCH) {
+        return void res.status(400).json({ error: `一次产 1 到 ${MAX_BATCH} 组。` });
+      }
+      try {
+        const unit = id === null ? null : await store.findCompanyById(id);
+        if (!unit || !unit.active) return void res.status(404).json({ error: '找不到该合作单位，或已停用。' });
+        const codes = await store.createRedeemBatch({
+          companyId: unit.id,
+          months,
+          quantity,
+          createdBy: req.admin!.adminUserId,
+          generate: () => generateCode(max => crypto.randomInt(max)),
+        });
+        res.json({ codes });
+      } catch (err: any) {
+        console.error('[Admin] create unit batch failed:', err.message);
+        res.status(500).json({ error: '产生兑换码失败。' });
+      }
+    });
+
+    const myUnitId = (req: AuthedRequest, res: express.Response): number | null => {
+      const identity = req.admin!;
+      if (identity.role === 'company_member') return identity.companyId;
+      res.status(403).json({ error: '只有单位管理者帐号有「本单位兑换码」。', code: 'FORBIDDEN' });
+      return null;
+    };
+
+    serviceRelationsCodes.get('/unit/codes', async (req: AuthedRequest, res) => {
+      const id = myUnitId(req, res);
+      if (id === null) return;
+      try {
+        res.json({ codes: await store.listUnitRedeemCodes(id) });
+      } catch (err: any) {
+        console.error('[Admin] list unit codes failed:', err.message);
+        res.status(500).json({ error: '读取兑换码失败。' });
+      }
+    });
+
+    serviceRelationsCodes.get('/unit/codes.csv', async (req: AuthedRequest, res) => {
+      const id = myUnitId(req, res);
+      if (id === null) return;
+      try {
+        sendCodesCsv(res, await store.listUnitRedeemCodes(id), '本单位未用兑换码.csv');
+      } catch (err: any) {
+        console.error('[Admin] export unit codes failed:', err.message);
+        res.status(500).json({ error: '导出兑换码失败。' });
+      }
+    });
+
     const myReferrerId = (req: AuthedRequest, res: express.Response): number | null => {
       const identity = req.admin!;
-      if (identity.role !== 'referrer') {
-        res.status(403).json({ error: '只有推荐人帐号有「我的兑换码」。', code: 'FORBIDDEN' });
-        return null;
-      }
-      return identity.referrerId;
+      if (identity.role === 'referrer') return identity.referrerId;
+      // 個人治療師單位的帳號（#117）：單位管理者，同時是推薦人。
+      if (identity.role === 'company_member' && identity.referrerId !== undefined) return identity.referrerId;
+      res.status(403).json({ error: '只有推荐人帐号有「我的兑换码」。', code: 'FORBIDDEN' });
+      return null;
     };
 
     router.get('/referrer/codes', async (req: AuthedRequest, res) => {
@@ -1256,8 +1748,82 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       return referrer;
     };
 
+    /**
+     * 服務關係開關開著（#124）：代填的人是推薦人（含個人治療師帳號）或單位管理者，單位取自資料庫；
+     * 推薦人還沒有單位（遷移前）不能代填。關著不走這裡（照舊只有推薦人，`myReferrer`）。
+     */
+    const myProxyParty = async (req: AuthedRequest, res: express.Response): Promise<ProxyParty | null> => {
+      const identity = req.admin!;
+      if (identity.role === 'company_member' && identity.referrerId === undefined) {
+        const unit = await store.findCompanyById(identity.companyId);
+        if (!unit || !unit.active) {
+          res.status(403).json({ error: '合作单位已停用。', code: 'FORBIDDEN' });
+          return null;
+        }
+        return { kind: 'unit', companyId: unit.id };
+      }
+      const referrer = await myReferrer(req, res);
+      if (!referrer) return null;
+      if (referrer.companyId === null) {
+        res.status(403).json({ error: '推荐人还没有所属单位，暂时不能代填。', code: 'FORBIDDEN' });
+        return null;
+      }
+      return { kind: 'referrer', referrerId: referrer.id, companyId: referrer.companyId };
+    };
+    const OTHER_SERVED = { error: '这位家长由其他老师或单位服务', code: 'OTHER_REFERRER' };
+    // 使用者 2026-11-23：要有兌換碼才能代填（第一次代填一位家長扣一組同月數的未用碼），沒有就擋下，不再自動產碼。
+    const noFreeCode = (months: number) => ({
+      error: `你手上没有 ${months} 个月的未用兑换码，请先向森心康申请兑换码再代填。`,
+      code: 'NO_FREE_CODE',
+    });
+
+    // 代填簡訊（使用者 2026-11-24，`PROXY_SMS`）：先佔一列紀錄再送。任何錯都收成 failed。
+    const smsInfo = (party: ProxyParty, status: ProxySmsStatus): ProxySmsInfo => ({ status, entryPath: entryPathOf(entryCodeOf(party)) });
+    const deliverProxySms = async (party: ProxyParty, userId: number, phone: string, adminUserId: number): Promise<ProxySmsInfo> => {
+      const sms = hooks.proxySms!;
+      try {
+        if (!sms.ready()) return smsInfo(party, 'not_ready');
+        const id = await sms.reserve(userId, adminUserId);
+        if (id === null) return smsInfo(party, 'cooldown');
+        const result = await sms.send(phone, entryCodeOf(party));
+        await sms.finish(id, result.ok, result.detail).catch(err => console.error('[Admin] proxy sms log failed:', err.message));
+        return smsInfo(party, result.ok ? 'sent' : 'failed');
+      } catch (err: any) {
+        console.error('[Admin] proxy sms failed:', err.message);
+        return smsInfo(party, 'failed');
+      }
+    };
+
+    if (hooks.proxySms && shape.serviceRelations) {
+      // 重發：只能寄給自己名下、被代填過的家長。
+      router.post('/referrer/proxy/sms', async (req: AuthedRequest, res) => {
+        try {
+          const party = await myProxyParty(req, res);
+          if (!party) return;
+          const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
+          if (!/^1\d{10}$/.test(phone)) return void res.status(400).json({ error: '请填写 11 位手机号。' });
+          const userId = await store.proxySmsTarget(party, phone);
+          if (userId === null) return void res.status(404).json({ error: '找不到由你代填过的这位家长。' });
+          res.json({ sms: await deliverProxySms(party, userId, phone, req.admin!.adminUserId) });
+        } catch (err: any) {
+          console.error('[Admin] proxy sms resend failed:', err.message);
+          res.status(500).json({ error: '发送失败，请再试一次。' });
+        }
+      });
+    }
+
     router.post('/referrer/proxy/lookup', async (req: AuthedRequest, res) => {
       try {
+        if (shape.serviceRelations) {
+          const party = await myProxyParty(req, res);
+          if (!party) return;
+          const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
+          if (!/^1\d{10}$/.test(phone)) return void res.status(400).json({ error: '请填写 11 位手机号。' });
+          const found = await store.proxyLookupServed(party, phone);
+          if (found.status === 'other') return void res.status(409).json(OTHER_SERVED);
+          const canSend = found.status === 'mine' && hooks.proxySms && (await store.proxySmsTarget(party, phone)) !== null;
+          return void res.json({ ...found, ...(canSend ? { sms: smsInfo(party, 'not_sent') } : {}) });
+        }
         const referrer = await myReferrer(req, res);
         if (!referrer) return;
         const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
@@ -1273,13 +1839,34 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
 
     router.post('/referrer/proxy', async (req: AuthedRequest, res) => {
       try {
-        const referrer = await myReferrer(req, res);
-        if (!referrer) return;
+        const party = shape.serviceRelations ? await myProxyParty(req, res) : null;
+        if (shape.serviceRelations && !party) return;
+        const referrer = party ? null : await myReferrer(req, res);
+        if (!party && !referrer) return;
         const now = new Date();
         const input = readProxyInput(req.body, now);
         if ('error' in input) return void res.status(400).json({ error: input.error });
         const ageMonth = calculateAgeMonth(input.child.birthDate, now)!;
         const findings = proxyFindings({ colors: input.colors, tags: input.tags, ageMonth, sex: input.child.gender, now });
+        if (party) {
+          const served = await store.proxyFillServed(party, req.admin!.adminUserId, {
+            phone: input.phone,
+            child: { ...input.child, ageMonth },
+            findings: findings as unknown as { rulesVersion: string; toolkitVersion: string } & Record<string, unknown>,
+            months: input.months,
+            today: calendarDateOf(now),
+            generateCode: () => generateCode(max => crypto.randomInt(max)),
+          });
+          if (!served.ok) return void res.status(409).json(served.reason === 'no_code' ? noFreeCode(input.months) : OTHER_SERVED);
+          // 代填已經寫好：簡訊怎樣都不讓它變成失敗。再代填（沒扣碼）不自動寄。
+          const sms = !hooks.proxySms
+            ? null
+            : served.consumedCodeId !== null
+              ? await deliverProxySms(party, served.userId, input.phone, req.admin!.adminUserId)
+              : smsInfo(party, 'not_sent');
+          return void res.json({ ok: true, consumedCode: served.consumedCodeId !== null, ...(sms ? { sms } : {}) });
+        }
+        if (!referrer) return;
         const result = await store.proxyFill(
           { id: referrer.id, companyId: referrer.companyId, adminUserId: referrer.adminUserId },
           {
@@ -1291,7 +1878,7 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
             generateCode: () => generateCode(max => crypto.randomInt(max)),
           }
         );
-        if (!result.ok) return void res.status(409).json({ error: '这位家长已由其他推荐人服务', code: 'OTHER_REFERRER' });
+        if (!result.ok) return void res.status(409).json(result.reason === 'no_code' ? noFreeCode(input.months) : { error: '这位家长已由其他推荐人服务', code: 'OTHER_REFERRER' });
         res.json({ ok: true, consumedCode: result.consumedCodeId !== null });
       } catch (err: any) {
         console.error('[Admin] proxy fill failed:', err.message);
@@ -1635,7 +2222,8 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
   // ── 首頁素材（客戶 10/22，#87／#88；`src/homeMedia/shape.ts`）──
   //
   // 全域管理員才碰得到（全站一套，不屬於任何一家合作公司）。新增＝上傳一個檔（請求本體就是檔案，同示範片），
-  // 檔名由伺服器決定；連結、排序、啟用走 PATCH；短片的封面另一支（後台瀏覽器抽一格）。沒有刪除：停用就好。
+  // 檔名由伺服器決定；連結、排序、啟用走 PATCH；短片的封面另一支（後台瀏覽器抽一格）。
+  // 刪除（使用者 2026-11-23）：刪那一列，盡力刪檔與封面（`src/homeMedia/files.ts`，只動 `home/` 裡面的檔）。
   const homeDir = hooks.homeMediaDir;
   if (homeDir) {
     const homeFolder = path.join(homeDir, 'home');
@@ -1710,6 +2298,21 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       } catch (err: any) {
         console.error('[Admin] upload home media poster failed:', err.message);
         res.status(500).json({ error: '上传封面失败，请再试一次。' });
+      }
+    });
+
+    router.delete('/home-media/:id', async (req: AuthedRequest, res) => {
+      if (!requireGlobal(req, res)) return;
+      const id = /^\d{1,9}$/.test(String(req.params.id)) ? Number(req.params.id) : NaN;
+      try {
+        const item = Number.isInteger(id) ? await store.findHomeMedia(id) : null;
+        if (!item || !(await store.deleteHomeMedia(id))) { res.status(404).json({ error: '找不到这一张素材。' }); return; }
+        const failed = await removeHomeMediaFiles(homeFolder, [item.url, item.posterUrl]);
+        if (failed.length > 0) console.warn(`[Admin] home media ${id} deleted but files left behind: ${failed.join('; ')}`);
+        res.json({ ok: true });
+      } catch (err: any) {
+        console.error('[Admin] deleteHomeMedia failed:', err.message);
+        res.status(500).json({ error: '删除素材失败。' });
       }
     });
 

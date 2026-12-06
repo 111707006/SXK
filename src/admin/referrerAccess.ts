@@ -13,11 +13,18 @@ const ALLOWED: ReadonlyArray<{ method: string; pattern: RegExp }> = [
   // 我的家长：列表與詳情（範圍＝綁在我名下，`companyWhereSql` 的 referrer 條件）。
   { method: 'GET', pattern: /^\/parents\/?$/ },
   { method: 'GET', pattern: /^\/parents\/\d+\/?$/ },
+  // 改派紀錄（#119，服務關係開關開著才註冊）：看得到這位家長才讀得到。改派本身（PUT）不在這裡——推薦人不能改。
+  { method: 'GET', pattern: /^\/parents\/\d+\/service-changes\/?$/ },
   // 我的兑换码（#110）與代填（#112）。
   { method: 'GET', pattern: /^\/referrer\/codes\/?$/ },
   { method: 'GET', pattern: /^\/referrer\/codes\.csv$/ },
+  // 我的优惠券（2026-11-25，`T2_COUPON` 開著才註冊）：只讀。
+  { method: 'GET', pattern: /^\/my\/coupons\/?$/ },
+  { method: 'GET', pattern: /^\/my\/coupons\.csv$/ },
   { method: 'POST', pattern: /^\/referrer\/proxy\/lookup\/?$/ },
   { method: 'POST', pattern: /^\/referrer\/proxy\/?$/ },
+  // 代填簡訊重發（2026-11-24，`PROXY_SMS` 開著才註冊）。
+  { method: 'POST', pattern: /^\/referrer\/proxy\/sms\/?$/ },
 ];
 
 export function referrerMayCall(method: string, path: string): boolean {

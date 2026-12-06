@@ -93,6 +93,6 @@ describe('接線', () => {
 
   it('建檔頁的標題與說明是新字', () => {
     const app = readFileSync('src/App.tsx', 'utf8');
-    expect(app).toMatch(/PRODUCT\.features\.ui1022\s*\? WORDING_1022\.profile\.title/);
+    expect(app).toMatch(/PRODUCT\.features\.ui1022\s*\? tr\(WORDING_1022\.profile\.title,/);
   });
 });

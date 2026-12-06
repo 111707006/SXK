@@ -29,6 +29,9 @@ CREATE TABLE IF NOT EXISTS `companies` (
   -- `name` 仍然只给后台看。留空则用建置内建的字标（src/productConfig.ts 的 logoMark）。
   -- 只收 https:// 或站内的 /… 路径，理由见 src/utils/assetUrl.ts。
   `logo_url` VARCHAR(512) DEFAULT NULL,
+  -- 合作单位的类型（#117，ADR-0020，专案 A）：institution＝机构（底下可以有好几位推荐人）、therapist＝个人治疗师
+  -- （恰好一位推荐人，他同时是单位管理者）。旧列与 B 的每一家都是机构。迁移 deploy/migrations/2026-11-23-units-and-referrer-codes.sql。
+  `kind` ENUM('institution','therapist') NOT NULL DEFAULT 'institution',
   `active` TINYINT(1) NOT NULL DEFAULT 1,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -79,6 +82,15 @@ CREATE TABLE IF NOT EXISTS `users` (
   -- 来源栏位，MySQL 不允许这个组合（见 2026-08-10 那份迁移里的完整说明）。
   -- 建 sxk_t1_db 时会撞到同一面墙。
   `company_key` INT UNSIGNED AS (COALESCE(`company_id`, 0)) VIRTUAL,
+  --
+  -- 停用与并入（#116，ADR-0020；迁移 deploy/migrations/2026-11-23-users-merged.sql）：专案 A 合并重复手机号时，
+  -- 被并掉的帐号写 disabled_at 与 merged_into（并入哪一个 users.id），登入时换成它并入的那一个。不删列。
+  --
+  -- ⚠️ 专案 A 另外有手机号唯一（生成栏位 active_phone ＋ uk_a_active_phone，停用的帐号不占号），
+  -- **不写在这里**：这份 schema 两个库共用，B 照旧是下面的（归属，手机号）唯一。
+  -- A 的由 deploy/merge-duplicate-phones.mjs 在合并完之后加；全新的 A 库套完这份之后也跑一次那支脚本。
+  `disabled_at` DATETIME NULL,
+  `merged_into` INT UNSIGNED NULL,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   -- email 的 UNIQUE 本身已建索引，不另加 INDEX（避免重复索引）
   INDEX `idx_device_id` (`device_id`),
@@ -772,9 +784,12 @@ CREATE TABLE IF NOT EXISTS `referrers` (
   `kind` ENUM('channel','therapist') NOT NULL,
   -- 可选：隶属哪一家合作公司（代填建帐号时，家长的归属＝这一家；没有就是未归属）。
   `company_id` INT UNSIGNED NULL,
+  -- 推荐人代号（#117）：个人连结 `?c=<单位代号>&t=<推荐人代号>`，格式同进站代号，在同一个单位里唯一；旧的推荐人是 NULL。
+  `code` VARCHAR(64) NULL,
   `active` TINYINT(1) NOT NULL DEFAULT 1,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY `uk_referrers_admin_user` (`admin_user_id`),
+  UNIQUE KEY `uk_referrers_company_code` (`company_id`, `code`),
   CONSTRAINT `fk_referrers_admin_user` FOREIGN KEY (`admin_user_id`) REFERENCES `admin_users` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_referrers_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -795,14 +810,18 @@ CREATE TABLE IF NOT EXISTS `referrer_bindings` (
 -- 兑换码（客户 10/22，#110；迁移 deploy/migrations/2026-10-24-redeem-codes.sql）。
 CREATE TABLE IF NOT EXISTS `redeem_batches` (
   `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  `referrer_id` INT UNSIGNED NOT NULL,
+  -- 一批码发给谁（#124，2026-11-24-unit-redeem-codes.sql）：推荐人的码 referrer_id 有值；单位层的码 company_id 有值、referrer_id NULL。
+  `referrer_id` INT UNSIGNED NULL,
+  `company_id` INT UNSIGNED NULL,
   `months` TINYINT UNSIGNED NOT NULL,
   `quantity` INT UNSIGNED NOT NULL,
   -- 谁产的（后台帐号）；帐号删掉留 NULL，纪录还在。
   `created_by` INT UNSIGNED NULL,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX `idx_redeem_batches_referrer` (`referrer_id`),
+  INDEX `idx_redeem_batches_company` (`company_id`),
   CONSTRAINT `fk_redeem_batches_referrer` FOREIGN KEY (`referrer_id`) REFERENCES `referrers` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_redeem_batches_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_redeem_batches_admin` FOREIGN KEY (`created_by`) REFERENCES `admin_users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -824,6 +843,9 @@ CREATE TABLE IF NOT EXISTS `redeem_codes` (
 -- T2 优惠券（客户 11/03，开关 T2_COUPON，迁移 2026-11-07-t2-coupons.sql）：与兑换码（VIP 兑换）分开的两张表。
 CREATE TABLE IF NOT EXISTS `coupon_batches` (
   `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  -- 这一批发给哪位推荐人（2026-11-25-coupon-referrer.sql）：新产的每一批都有；之前的几批（含测试优惠码那一批）是 NULL。
+  -- 推荐人删掉留 NULL：家长用掉的券还要照折后价付款。
+  `referrer_id` INT UNSIGNED NULL,
   -- 后台自己认批次用的备注（例「11 月门诊」），不给家长看。
   `note` VARCHAR(40) NULL,
   -- percent：打几折，discount_value 是实付的百分比（50＝五折＝半价）；amount：减固定金额，discount_value 是分。
@@ -834,7 +856,9 @@ CREATE TABLE IF NOT EXISTS `coupon_batches` (
   `expires_on` DATE NULL,
   `created_by` INT UNSIGNED NULL,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT `fk_coupon_batches_admin` FOREIGN KEY (`created_by`) REFERENCES `admin_users` (`id`) ON DELETE SET NULL
+  INDEX `idx_coupon_batches_referrer` (`referrer_id`),
+  CONSTRAINT `fk_coupon_batches_admin` FOREIGN KEY (`created_by`) REFERENCES `admin_users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_coupon_batches_referrer` FOREIGN KEY (`referrer_id`) REFERENCES `referrers` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `coupon_codes` (
@@ -896,6 +920,8 @@ CREATE TABLE IF NOT EXISTS `revenue_split_rates` (
   -- platform_bp：平台拿扣掉微信手续费之后的几成；company_bp：三方时合作公司拿「对方那一份」的几成（其余给治疗师）。
   `platform_bp` SMALLINT UNSIGNED NULL,
   `company_bp` SMALLINT UNSIGNED NULL,
+  -- screening_bp：筛查渠道比例（#122，2026-11-24-split-screening.sql）：这个单位当筛查渠道时从对方那一份切几成；只在 company 那几列，NULL＝0。
+  `screening_bp` SMALLINT UNSIGNED NULL,
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`scope`, `ref_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -974,4 +1000,56 @@ CREATE TABLE IF NOT EXISTS `adhd_assessments` (
   INDEX `idx_user_created` (`user_id`, `created_at`),
   INDEX `idx_module_created` (`module`, `created_at`),
   CONSTRAINT `fk_adhd_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 服务关系与改派纪录（#118，ADR-0020，只有专案 A；迁移 deploy/migrations/2026-11-23-service-relations.sql）
+CREATE TABLE IF NOT EXISTS `service_relations` (
+  -- 一位家长最多一列；没有列＝森心康直属。
+  `user_id` INT UNSIGNED NOT NULL PRIMARY KEY,
+  -- 现在服务这位家长的合作单位（companies.id）。
+  `company_id` INT UNSIGNED NOT NULL,
+  -- 现在服务的推荐人（referrers.id）；NULL＝单位里还没标注（只有单位管理者看得到）。
+  `referrer_id` INT UNSIGNED NULL,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX `idx_service_relations_company` (`company_id`, `referrer_id`),
+  INDEX `idx_service_relations_referrer` (`referrer_id`),
+  CONSTRAINT `fk_service_relations_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  -- 删掉一个单位：这位家长回到森心康直属（与 users.company_id 同理：家长资料不跟着单位删）。
+  CONSTRAINT `fk_service_relations_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE CASCADE,
+  -- 删掉一位推荐人：回到单位里还没标注。
+  CONSTRAINT `fk_service_relations_referrer` FOREIGN KEY (`referrer_id`) REFERENCES `referrers` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `service_relation_changes` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT UNSIGNED NOT NULL,
+  -- 改之前、改之后。单位是 NULL＝没有服务关系（森心康直属）；推荐人是 NULL＝还没标注。
+  -- 刻意不设外键：单位或推荐人之后删掉，纪录照样留着。
+  `from_company_id` INT UNSIGNED NULL,
+  `from_referrer_id` INT UNSIGNED NULL,
+  `to_company_id` INT UNSIGNED NULL,
+  `to_referrer_id` INT UNSIGNED NULL,
+  -- 谁改的：admin＝后台帐号（admin_user_id）；parent＝家长自己（连结、兑换码、换人提示选「换」）；system＝迁移。
+  `actor` ENUM('admin','parent','system') NOT NULL,
+  -- 原因：连结／兑换码／后台改派／迁移／优惠券（src/serviceRelations/rules.ts 的 CHANGE_REASONS；coupon 由 2026-11-25-coupon-referrer.sql 加）。
+  `reason` ENUM('link','code','admin','migration','coupon') NOT NULL,
+  -- actor=admin 时是改的那个后台帐号；其他是 NULL。不设外键，理由同上。
+  `admin_user_id` INT UNSIGNED NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_service_relation_changes_user` (`user_id`, `created_at`),
+  CONSTRAINT `fk_service_relation_changes_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 代填短信的发送纪录（只有专案 A；迁移 deploy/migrations/2026-11-26-proxy-sms.sql）
+CREATE TABLE IF NOT EXISTS `proxy_sms` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT UNSIGNED NOT NULL,
+  -- 谁送出的代填（或按了重发）。不设外键：后台帐号删掉，纪录照样留着。
+  `admin_user_id` INT UNSIGNED NOT NULL,
+  -- pending＝占位还没有结果（程序中断会留下，当作送过）。手机号不另存，看 users。
+  `status` ENUM('pending','sent','failed') NOT NULL,
+  `detail` VARCHAR(200) NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_proxy_sms_user` (`user_id`, `created_at`),
+  CONSTRAINT `fk_proxy_sms_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

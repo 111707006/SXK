@@ -1,4 +1,5 @@
 import mysql from 'mysql2/promise';
+import type { ChangeReason, ServiceRelation } from '../serviceRelations/rules';
 import type { ServiceType } from '../utils/serviceTypes';
 import type { UnlockScope } from '../types';
 
@@ -106,15 +107,46 @@ function toCompanyKey(companyId: number | null): number {
  * 查的是生成欄位 `company_key` 而不是 `company_id`：未歸屬在 `company_id` 是
  * NULL，而 `NULL = NULL` 在 SQL 裡不成立，用 `company_id` 查永遠查不到未歸屬的
  * 家長 —— 而專案 A 的家長全部都是未歸屬。
+ *
+ * 被停用的帳號登不進來（#116）：專案 A 合併重複手機號時，被併掉的那一個寫了 `merged_into`，
+ * 找到它就換成它併入的那一個（同一位家長）；停用的帳號本身一律不回。
  */
 export async function findUserByPhone(companyId: number | null, phone: string): Promise<any | null> {
   const p = getPool();
   if (!p) return null;
   const [rows] = await p.execute(
-    'SELECT * FROM users WHERE company_key = ? AND phone = ? LIMIT 1',
+    `SELECT u.* FROM users f JOIN users u ON u.id = COALESCE(f.merged_into, f.id)
+      WHERE f.company_key = ? AND f.phone = ? AND u.disabled_at IS NULL LIMIT 1`,
     [toCompanyKey(companyId), phone]
   );
   return (rows as any[])[0] || null;
+}
+
+/**
+ * 這支手機號底下的每一個帳號，不分歸屬（身分開關 `A_PHONE_IDENTITY`，#115，ADR-0020：只在專案 A）。
+ *
+ * 一般只有一個；重複尚未合併時（同一支手機在不同歸屬各開過一個）不止一個，登入哪一個由
+ * `src/phoneIdentity.ts` 的 `pickPhoneAccount` 決定，所以這裡附上兩個旗標、不排序也不 LIMIT：
+ * `has_reports`＝`user_data.report_history` 非空；`has_orders`＝有付款成功／已退款的 `payments`，
+ * 或 `user_data.orders` 非空（商城訂單只存在那一欄）。
+ *
+ * 停用的帳號（`disabled_at`，#116 合併重複帳號時被併掉的那一個）不回：保留下來的帳號是同一支手機，
+ * 所以不必像 `findUserByPhone` 那樣跟著 `merged_into` 走。
+ */
+export async function listUsersByPhone(phone: string): Promise<any[]> {
+  const p = getPool();
+  if (!p) return [];
+  const [rows] = await p.execute(
+    `SELECT u.id, u.phone, u.company_id,
+            (COALESCE(JSON_LENGTH(d.report_history), 0) > 0) AS has_reports,
+            (COALESCE(JSON_LENGTH(d.orders), 0) > 0
+              OR EXISTS (SELECT 1 FROM payments p WHERE p.user_id = u.id AND p.status IN ('success', 'refunded'))) AS has_orders
+       FROM users u
+       LEFT JOIN user_data d ON d.user_id = u.id
+      WHERE u.phone = ? AND u.disabled_at IS NULL`,
+    [phone]
+  );
+  return rows as any[];
 }
 
 /**
@@ -314,6 +346,188 @@ export async function findCompanyBySlug(slug: string): Promise<CompanyRow | null
   return row ? toCompanyRow(row) : null;
 }
 
+// ---- 服務關係（#118，ADR-0020；SERVICE_RELATIONS 開著才有人呼叫）----
+
+/**
+ * 連結上的推薦人：有代號（`&t=`）＝這個單位裡這個代號的那一位（停用的也回，由 `resolveLinkSource` 當作只帶單位）；
+ * 沒代號＝個人治療師單位（`companies.kind = 'therapist'`）裡啟用的那一位（單位連結同時指向他）；其他回 null。
+ */
+export async function findLinkReferrer(
+  companyId: number,
+  code: string | null
+): Promise<{ id: number; companyId: number | null; active: boolean } | null> {
+  const p = getPool();
+  if (!p) return null;
+  const [rows] =
+    code !== null
+      ? await p.execute('SELECT r.id, r.company_id, r.active FROM referrers r WHERE r.company_id = ? AND r.code = ? LIMIT 1', [companyId, code])
+      : await p.execute(
+          `SELECT r.id, r.company_id, r.active FROM referrers r JOIN companies c ON c.id = r.company_id
+            WHERE c.id = ? AND c.kind = 'therapist' AND r.active = 1 ORDER BY r.id ASC LIMIT 1`,
+          [companyId]
+        );
+  const row = (rows as any[])[0];
+  return row ? { id: Number(row.id), companyId: row.company_id === null ? null : Number(row.company_id), active: Number(row.active) === 1 } : null;
+}
+
+/** 這位家長現在的服務關係；沒有（森心康直屬）回 null。 */
+export async function getServiceRelationByUserId(userId: number): Promise<ServiceRelation | null> {
+  const p = getPool();
+  if (!p) return null;
+  const [rows] = await p.execute('SELECT company_id, referrer_id FROM service_relations WHERE user_id = ? LIMIT 1', [userId]);
+  const row = (rows as any[])[0];
+  return row ? { companyId: Number(row.company_id), referrerId: row.referrer_id === null ? null : Number(row.referrer_id) } : null;
+}
+
+/**
+ * 家長自己掛上（連結、兌換碼）：一個交易裡鎖住這位家長，**還沒有**服務關係才寫那一列與一列紀錄
+ * （actor＝parent、改之前全空）。已經有了（同時進來的另一個請求先寫了）回 false、什麼都不寫——
+ * 「已經有了要先問家長」由呼叫端的規則決定，這裡不覆寫。
+ */
+export async function attachServiceRelation(
+  userId: number,
+  to: ServiceRelation,
+  reason: Extract<ChangeReason, 'link' | 'code' | 'coupon'>
+): Promise<boolean> {
+  const p = getPool();
+  if (!p) throw new Error('MySQL not configured');
+  const conn = await p.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.execute('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
+    const [rows] = await conn.execute('SELECT 1 FROM service_relations WHERE user_id = ? LIMIT 1', [userId]);
+    if ((rows as any[]).length > 0) {
+      await conn.rollback();
+      return false;
+    }
+    await conn.execute('INSERT INTO service_relations (user_id, company_id, referrer_id) VALUES (?, ?, ?)', [userId, to.companyId, to.referrerId]);
+    await conn.execute(
+      `INSERT INTO service_relation_changes (user_id, to_company_id, to_referrer_id, actor, reason) VALUES (?, ?, ?, 'parent', ?)`,
+      [userId, to.companyId, to.referrerId, reason]
+    );
+    await conn.commit();
+    return true;
+  } catch (err) {
+    await conn.rollback().catch(() => undefined);
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+/** 一位推薦人（兌換碼的推薦人，#120）；查不到回 null。 */
+export async function findReferrerById(id: number): Promise<{ id: number; companyId: number | null; active: boolean } | null> {
+  const p = getPool();
+  if (!p) return null;
+  const [rows] = await p.execute('SELECT id, company_id, active FROM referrers WHERE id = ? LIMIT 1', [id]);
+  const row = (rows as any[])[0];
+  return row ? { id: Number(row.id), companyId: row.company_id === null ? null : Number(row.company_id), active: Number(row.active) === 1 } : null;
+}
+
+/**
+ * 這組兌換碼是不是**這位家長自己**用掉的；是就回那一批發給誰（推薦人，或 #124 單位層的碼的單位與它啟用沒），
+ * 否則 null（#120 換人提示的來源）。
+ */
+export async function findUsedCodeOwner(
+  userId: number,
+  codeId: number
+): Promise<{ referrerId: number | null; companyId: number | null; companyActive: boolean } | null> {
+  const p = getPool();
+  if (!p) return null;
+  const [rows] = await p.execute(
+    `SELECT b.referrer_id, b.company_id, co.active AS company_active
+       FROM redeem_codes c JOIN redeem_batches b ON b.id = c.batch_id LEFT JOIN companies co ON co.id = b.company_id
+      WHERE c.id = ? AND c.used_by = ? AND c.status = 'used' LIMIT 1`,
+    [codeId, userId]
+  );
+  const row = (rows as any[])[0];
+  if (!row) return null;
+  return {
+    referrerId: row.referrer_id === null ? null : Number(row.referrer_id),
+    companyId: row.company_id === null || row.company_id === undefined ? null : Number(row.company_id),
+    companyActive: Number(row.company_active) === 1,
+  };
+}
+
+/**
+ * 這張優惠券是不是**這位家長自己**用掉的；是就回那一批發給哪位推薦人（2026-11-25 起每一批都綁推薦人；之前的批次
+ * 是 null），否則 null（換人提示的來源，同兌換碼）。
+ */
+export async function findUsedCouponOwner(userId: number, couponId: number): Promise<{ referrerId: number | null } | null> {
+  const p = getPool();
+  if (!p) return null;
+  const [rows] = await p.execute(
+    `SELECT b.referrer_id
+       FROM coupon_codes c JOIN coupon_batches b ON b.id = c.batch_id
+      WHERE c.id = ? AND c.used_by = ? AND c.status = 'used' LIMIT 1`,
+    [couponId, userId]
+  );
+  const row = (rows as any[])[0];
+  if (!row) return null;
+  return { referrerId: row.referrer_id === null || row.referrer_id === undefined ? null : Number(row.referrer_id) };
+}
+
+/** 提示上要寫的名字（#120）：單位名與推薦人名；查不到是 null。 */
+export async function serviceRelationNames(rel: ServiceRelation): Promise<{ companyName: string | null; referrerName: string | null }> {
+  const p = getPool();
+  if (!p) return { companyName: null, referrerName: null };
+  const [rows] = await p.execute(
+    `SELECT c.name AS company_name, r.name AS referrer_name
+       FROM companies c LEFT JOIN referrers r ON r.id = ?
+      WHERE c.id = ? LIMIT 1`,
+    [rel.referrerId, rel.companyId]
+  );
+  const row = (rows as any[])[0];
+  return { companyName: row?.company_name ?? null, referrerName: rel.referrerId === null ? null : row?.referrer_name ?? null };
+}
+
+/**
+ * 家長在提示裡選「換」（#120）：一個交易裡鎖住這位家長，服務關係還是伺服器剛才重算時讀到的 `from` 才寫
+ * （否則 `stale`）：一列紀錄（actor＝parent）與新的服務關係。
+ */
+export async function parentSwitchServiceRelation(
+  userId: number,
+  from: ServiceRelation | null,
+  to: ServiceRelation,
+  reason: Extract<ChangeReason, 'link' | 'code' | 'coupon'>
+): Promise<'ok' | 'stale'> {
+  const p = getPool();
+  if (!p) throw new Error('MySQL not configured');
+  const conn = await p.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.execute('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
+    const [rows] = await conn.execute('SELECT company_id, referrer_id FROM service_relations WHERE user_id = ? LIMIT 1', [userId]);
+    const row = (rows as any[])[0];
+    const current: ServiceRelation | null = row
+      ? { companyId: Number(row.company_id), referrerId: row.referrer_id === null ? null : Number(row.referrer_id) }
+      : null;
+    const same = current === null || from === null ? current === from : current.companyId === from.companyId && current.referrerId === from.referrerId;
+    if (!same) {
+      await conn.rollback();
+      return 'stale';
+    }
+    await conn.execute(
+      `INSERT INTO service_relation_changes
+         (user_id, from_company_id, from_referrer_id, to_company_id, to_referrer_id, actor, reason)
+       VALUES (?, ?, ?, ?, ?, 'parent', ?)`,
+      [userId, from?.companyId ?? null, from?.referrerId ?? null, to.companyId, to.referrerId, reason]
+    );
+    if (current === null) {
+      await conn.execute('INSERT INTO service_relations (user_id, company_id, referrer_id) VALUES (?, ?, ?)', [userId, to.companyId, to.referrerId]);
+    } else {
+      await conn.execute('UPDATE service_relations SET company_id = ?, referrer_id = ? WHERE user_id = ?', [to.companyId, to.referrerId, userId]);
+    }
+    await conn.commit();
+    return 'ok';
+  } catch (err) {
+    await conn.rollback().catch(() => undefined);
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
 /** 家長所屬公司（含通知位置）。未歸屬回 `null`。 */
 export async function findCompanyByUserId(userId: number): Promise<CompanyRow | null> {
   const p = getPool();
@@ -411,6 +625,34 @@ export async function findActiveCompanyIdByUserId(userId: number): Promise<numbe
   if (!p) return null;
   const [rows] = await p.execute(
     'SELECT c.id FROM companies c JOIN users u ON u.company_id = c.id WHERE u.id = ? AND c.active = 1 LIMIT 1',
+    [userId]
+  );
+  const row = (rows as any[])[0];
+  return row ? Number(row.id) : null;
+}
+
+/**
+ * 服務關係開著時（`SERVICE_RELATIONS`，#121，ADR-0020）頁首徽章與客服二維碼看的單位：`service_relations` 那一列的
+ * 合作單位，不看帳號上的歸屬（`users.company_id`）。沒有列（森心康直屬）或單位停用都回 null。每次都讀，不留快取 ——
+ * 改派之後下一次讀就是新單位。
+ */
+export async function findServiceCompanyBadgeByUserId(userId: number): Promise<CompanyBadgeRow | null> {
+  const p = getPool();
+  if (!p) return null;
+  const [rows] = await p.execute(
+    'SELECT c.name, c.logo_url FROM companies c JOIN service_relations sr ON sr.company_id = c.id WHERE sr.user_id = ? AND c.active = 1 LIMIT 1',
+    [userId]
+  );
+  const row = (rows as any[])[0];
+  return row ? { name: row.name, logoUrl: row.logo_url ?? null } : null;
+}
+
+/** 同上，給客服二維碼（`/api/wecom-qr`）：只取單位 id。 */
+export async function findServiceActiveCompanyIdByUserId(userId: number): Promise<number | null> {
+  const p = getPool();
+  if (!p) return null;
+  const [rows] = await p.execute(
+    'SELECT c.id FROM companies c JOIN service_relations sr ON sr.company_id = c.id WHERE sr.user_id = ? AND c.active = 1 LIMIT 1',
     [userId]
   );
   const row = (rows as any[])[0];

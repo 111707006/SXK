@@ -58,6 +58,8 @@ export interface RenderableReport {
     criticalMetrics: CriticalMetrics | null;
     /** 新版 T1 報告的標記（`src/t1report/shape.ts`）；舊報告沒有。 */
     version?: string;
+    /** 雙語（`T1_BILINGUAL`）：英文生成的報告帶 `'en'`；中文報告沒有這一欄。 */
+    lang?: 'en';
     /** 新版 T1 報告：被標記的每一方面一段說明。舊報告是空陣列。 */
     perDimension: T1DimensionNote[];
   };
@@ -170,6 +172,7 @@ function toRenderable(value: unknown): RenderableReport | null {
       prognosisPrediction: str(ai.prognosisPrediction),
       criticalMetrics: toMetrics(ai.criticalMetrics),
       ...(typeof ai.version === 'string' ? { version: ai.version } : {}),
+      ...(ai.lang === 'en' ? { lang: 'en' as const } : {}),
       perDimension: dimensionNotesOf(ai),
     },
   };

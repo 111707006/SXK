@@ -88,7 +88,8 @@ describe('畫面：只在 A 的新版、有商城時，放在最底下', () => {
   const body = stripComments(fs.readFileSync(path.join(ROOT, 'src/components/ReportBody.tsx'), 'utf8'));
 
   it('條件是新版＋商城', () => {
-    expect(body).toMatch(/\{real && PRODUCT\.features\.mall && <RelatedProducts scores=\{scores\} \/>\}/);
+    // 雙語：英文報告不出（商城只有中文）
+    expect(body).toMatch(/\{real && PRODUCT\.features\.mall && rl === 'zh' && <RelatedProducts scores=\{scores\} \/>\}/);
     expect(body.match(/<RelatedProducts/g)).toHaveLength(1);
   });
 

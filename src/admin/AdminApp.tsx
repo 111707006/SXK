@@ -28,6 +28,7 @@ import {
   switcherOptions,
   tabNeedsCompany,
   unassignedLabel,
+  unitsMergedView,
   visibleTabs,
   type AdminErrorView,
   type AdminTabId,
@@ -48,8 +49,10 @@ import VideoTaggingPanel from './panels/VideoTaggingPanel';
 import HomeMediaPanel from './panels/HomeMediaPanel';
 import LegalPanel from './panels/LegalPanel';
 import ReferrersPanel from './panels/ReferrersPanel';
+import { unitsEnabled } from './units';
 import RedeemCodesBlock from './panels/RedeemCodesBlock';
-import CouponsPanel from './panels/CouponsPanel';
+import MyCouponsBlock from './panels/MyCouponsBlock';
+import { ReferrerCouponsBlock, useCouponBatches } from './panels/CouponsPanel';
 import RevenueSplitPanel from './panels/RevenueSplitPanel';
 import ProxyPanel from './panels/ProxyPanel';
 // 成人 ADHD 的受評者列表：只有 adhd 的建置用得到，lazy 讓 A、B 的後台不多載一份。
@@ -86,6 +89,8 @@ function shapeFrom(raw: unknown): AdminCenterShape {
     ...(typeof r.projectA === 'boolean' ? { projectA: r.projectA } : {}),
     // 成人 ADHD 是建置期決定的，伺服器不回這一欄。
     ...(BUILD_SHAPE.adhd ? { adhd: true } : {}),
+    // 服務關係開關（#119）：伺服器開著才帶。
+    ...(r.serviceRelations === true ? { serviceRelations: true } : {}),
   };
 }
 
@@ -166,6 +171,10 @@ function AdminCenter() {
     },
     [boot]
   );
+
+  // 「兑换码与优惠券」分頁的優惠券批次（2026-11-24：優惠券併進推薦人清單）：整頁只讀一次，每位推薦人那一列依 referrerId 分。
+  // 只有全域管理員在那一頁時才打網路（hook 要在下面的提早 return 之前）。
+  const couponState = useCouponBatches(identity?.role === 'global_admin' && tab === 'referrers', handleError);
 
   async function switchScope(value: string) {
     const selection = parseSwitcherValue(value);
@@ -250,8 +259,15 @@ function AdminCenter() {
 
   // screen 是 needs_company 或 ready，兩者都已經有身分。
   const current = identity!;
-  const tabs = visibleTabs(current, shape);
+  // 「后台帐号」併進「合作单位」（建置期 `VITE_ADMIN_UNITS_MERGED`，只在 A 開了合作單位時）。
+  const unitsMerged = unitsMergedView(PRODUCT.features.adminUnitsMerged, shape);
+  const tabs = visibleTabs(current, shape, { unitsMerged });
   const activeTab = tabs.some(t => t.id === tab) ? tab : 'parents';
+  // ADR-0020：A 開了合作單位就叫「单位」；B 一個字都不變。
+  const unitWord = unitsEnabled(shape) ? '单位' : '公司';
+  const unassignedHint = shape.serviceRelations
+    ? '那些是现在没有由任何合作单位服务的家长'
+    : `那些是没有从合作${unitWord}连结进站的家长`;
 
   return (
     <Shell>
@@ -277,7 +293,7 @@ function AdminCenter() {
                   className="appearance-none rounded-xl border border-brand-stone bg-brand-cream/40 py-2 pl-3 pr-8 text-xs font-medium text-brand-charcoal outline-none focus:border-brand-moss disabled:opacity-50"
                 >
                   <option value="" disabled>
-                    选择要查看的合作公司
+                    选择要查看的合作{unitWord}
                   </option>
                   {switcherOptions(companies, shape).map(o => (
                     <option key={o.value} value={o.value}>
@@ -338,10 +354,10 @@ function AdminCenter() {
       {screen.kind === 'needs_company' && tabNeedsCompany(activeTab) ? (
         <div className="rounded-3xl border border-brand-stone bg-white p-8 text-center">
           <Building2 size={26} className="mx-auto text-brand-moss" />
-          <p className="mt-3 text-xs font-bold text-brand-forest">请先选定要查看的合作公司</p>
+          <p className="mt-3 text-xs font-bold text-brand-forest">请先选定要查看的合作{unitWord}</p>
           <p className="mx-auto mt-2 max-w-md text-[11px] leading-relaxed text-brand-charcoal/60">
-            全域管理员没有「同时看全部公司」这个状态。请从右上角选定一家合作公司，
-            或选择「{unassignedLabel(shape)}」——那些是没有从合作公司连结进站的家长。
+            全域管理员没有「同时看全部{unitWord}」这个状态。请从右上角选定一家合作{unitWord}，
+            或选择「{unassignedLabel(shape)}」——{unassignedHint}。
             <br />
             每一次切换都会被记录下来。
           </p>
@@ -362,42 +378,75 @@ function AdminCenter() {
               canInvite={current.role === 'global_admin' && PRODUCT.features.handoff === 'send'}
               showSource={PRODUCT.features.handoff === 'receive' && current.role !== 'referrer'}
               readOnly={current.role === 'referrer'}
+              serviceRelations={shape.serviceRelations === true}
+              canRemoveRelation={current.role === 'global_admin'}
             />
           )}
           {activeTab === 'specialists' && <SpecialistsPanel onError={handleError} />}
-          {activeTab === 'company' && <CompanySettingsPanel onError={handleError} unassignedName={unassignedLabel(shape)} />}
-          {activeTab === 'companies' && <CompaniesPanel onError={handleError} onChanged={boot} />}
-          {activeTab === 'adminUsers' && <AdminUsersPanel onError={handleError} companies={companies} />}
-          {activeTab === 'summary' && <SummaryPanel onError={handleError} />}
+          {activeTab === 'company' && <CompanySettingsPanel onError={handleError} unassignedName={unassignedLabel(shape)} unitWord={unitWord} />}
+          {activeTab === 'companies' && (
+            <CompaniesPanel onError={handleError} onChanged={boot} units={unitsEnabled(shape)} mergedAccounts={unitsMerged} serviceRelations={shape.serviceRelations === true} />
+          )}
+          {activeTab === 'adminUsers' && <AdminUsersPanel onError={handleError} companies={companies} units={unitsEnabled(shape)} />}
+          {activeTab === 'summary' && <SummaryPanel onError={handleError} unitWord={unitWord} unassignedName={unitsEnabled(shape) ? unassignedLabel(shape) : undefined} />}
           {activeTab === 'activities' && <ActivitiesPanel onError={handleError} />}
           {activeTab === 'videos' && <VideoTaggingPanel onError={handleError} />}
           {activeTab === 'homeMedia' && <HomeMediaPanel onError={handleError} />}
           {activeTab === 'legal' && <LegalPanel onError={handleError} />}
-          {/* 兌換碼與優惠券（2026-11-10 使用者：合成一個分頁）：上面推薦人與兌換碼、下面 T2 優惠券。 */}
+          {/* 兌換碼與優惠券（2026-11-10 使用者：合成一個分頁；2026-11-24：優惠券併進推薦人清單，每一列各自產兌換碼與優惠券）。 */}
           {activeTab === 'referrers' && (
             <div className="space-y-10">
               <div className="rounded-xl border border-stone-200 bg-stone-50 px-5 py-4 text-sm leading-relaxed text-stone-700">
-                <p className="mb-2 font-bold text-stone-900">这一页有两样东西，用途不同：</p>
+                <p className="mb-2 font-bold text-stone-900">
+                  {unitsMerged
+                    ? `推荐人（治疗师）在「合作单位」那一页建立。这一页在每位推荐人底下产生${couponState.off ? '兑换码：' : '两样东西，用途不同：'}`
+                    : couponState.off ? '推荐人与兑换码：' : '这一页有两样东西，用途不同：'}
+                </p>
                 <ul className="list-disc space-y-1.5 pl-5">
                   <li>
-                    <span className="font-bold text-stone-900">推荐人与兑换码（VIP 兑换）</span>：开渠道商、治疗师的推荐人帐号；在每位推荐人底下产生兑换码。
+                    <span className="font-bold text-stone-900">兑换码（VIP 兑换）</span>：{unitsMerged
+                      ? '按推荐人那一列的「兑换码」产生。'
+                      : unitsEnabled(shape)
+                        ? '开推荐人（治疗师）帐号，每位推荐人隶属一个合作单位；在每位推荐人底下产生兑换码。'
+                        : '开渠道商、治疗师的推荐人帐号；在每位推荐人底下产生兑换码。'}
                     家长在「线上家庭个性化训练」方案页点「VIP 兑换」输入，<span className="font-bold">直接开通线上家庭训练</span>（1／3／6／12 个月），不用付钱。
                   </li>
-                  <li>
-                    <span className="font-bold text-stone-900">优惠券</span>：T1 转 T2 的折扣码。家长在报告上「T2 深度评估」价钱下面输入，
-                    <span className="font-bold">T2 照折后价付款</span>（预设半价）；每位家长只能用一张，不开通线上家庭训练。
-                  </li>
+                  {!couponState.off && (
+                    <li>
+                      <span className="font-bold text-stone-900">优惠券</span>：按推荐人那一列的「优惠券」产生。T1 转 T2 的折扣码，家长在报告上「T2 深度评估」价钱下面输入，
+                      <span className="font-bold">T2 照折后价付款</span>（预设半价）；每位家长只能用一张，不开通线上家庭训练。
+                      家长用了谁的券，就跟兑换码一样挂到谁名下。
+                    </li>
+                  )}
                 </ul>
               </div>
-              <ReferrersPanel onError={handleError} companies={companies} renderCodes={r => <RedeemCodesBlock referrerId={r.id} onError={handleError} />} />
-              <div className="border-t border-stone-200 pt-8">
-                <CouponsPanel onError={handleError} />
-              </div>
+              <ReferrersPanel
+                onError={handleError}
+                companies={companies}
+                units={unitsEnabled(shape)}
+                serviceRelations={shape.serviceRelations === true}
+                showCreate={!unitsMerged}
+                renderCodes={r => <RedeemCodesBlock referrerId={r.id} onError={handleError} />}
+                renderCoupons={couponState.off ? undefined : r => <ReferrerCouponsBlock referrer={r} state={couponState} onError={handleError} />}
+              />
+              {/* 單位層的碼（#124，服務關係開關開著）：不指定推薦人，給單位管理者代填、發給本單位用。 */}
+              {shape.serviceRelations && <UnitCodesSection companies={companies.filter(c => c.active)} onError={handleError} />}
             </div>
           )}
-          {activeTab === 'coupons' && <CouponsPanel onError={handleError} />}
           {activeTab === 'revenueSplit' && <RevenueSplitPanel onError={handleError} />}
-          {activeTab === 'myCodes' && <RedeemCodesBlock referrerId={null} onError={handleError} />}
+          {/* 推薦人與單位管理者自己的優惠券（2026-11-25）：放在兌換碼下面，只讀；T2_COUPON 關著整塊不畫。 */}
+          {activeTab === 'myCodes' && (
+            <div className="space-y-8">
+              <RedeemCodesBlock referrerId={null} onError={handleError} />
+              <MyCouponsBlock unit={false} onError={handleError} />
+            </div>
+          )}
+          {activeTab === 'unitCodes' && (
+            <div className="space-y-8">
+              <RedeemCodesBlock referrerId={null} unitId="mine" onError={handleError} />
+              <MyCouponsBlock unit onError={handleError} />
+            </div>
+          )}
           {activeTab === 'proxy' && <ProxyPanel onError={handleError} />}
         </div>
       )}
@@ -512,6 +561,33 @@ function LoginForm({
           后台没有预设帐号，也没有自助注册。需要开通请联系系统管理员。
         </p>
       </div>
+    </div>
+  );
+}
+
+/** 全域管理員替一個合作單位產碼（#124）：選單位，底下是那個單位的碼。 */
+function UnitCodesSection({ companies, onError }: { companies: AdminCompany[]; onError: (view: AdminErrorView) => void }) {
+  const [unitId, setUnitId] = useState<number | null>(null);
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="font-bold text-brand-forest">单位层兑换码</span>
+        <select
+          aria-label="合作单位"
+          className="rounded-xl border border-brand-stone px-3 py-2"
+          value={unitId ?? ''}
+          onChange={e => setUnitId(e.target.value === '' ? null : Number(e.target.value))}
+        >
+          <option value="">选一个合作单位</option>
+          {companies.map(c => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <span className="text-brand-charcoal/60">不指定推荐人；单位管理者代填、发给本单位的家长用，佣金全部算单位。</span>
+      </div>
+      {unitId !== null && <RedeemCodesBlock key={unitId} referrerId={null} unitId={unitId} onError={onError} />}
     </div>
   );
 }

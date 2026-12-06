@@ -529,6 +529,7 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 | `ALI_SMS_ACCESS_KEY_SECRET` | 阿里云短信 AccessKey Secret | **手机号登入必需** |
 | `ALI_SMS_SIGN_NAME` | 已审核的短信签名 | **手机号登入必需** |
 | `ALI_SMS_TEMPLATE_CODE` | 已审核的验证码范本（须含 `${code}` 变数） | **手机号登入必需** |
+| `ALI_SMS_TEMPLATE_CODE_EN` | 英文版登入验证码范本（`T1_BILINGUAL`，2026-12-03）：家长画面是英文时 `/api/auth/sms/request` 带 `lang: 'en'`，用这个范本（须含 `${code}`，另外送审；签名与金钥共用）。**没设就退回中文范本** | 否 |
 | `SMS_PROVIDER` | `aliyun`（预设）或 `console`（本机开发，只印不送） | 否 |
 | `MEDIA_DIR` | 示范片与封面的目录（预设 `<cwd>/media`，正式站 A 即 `/var/www/sxk/media`），`server.ts` 挂在 `/media`，只在专案 A。**不要指到 `dist/` 里面**：每次部署会整个换掉 | 否 |
 | `MEDIA_UPSTREAM` | 只给 Render 展示环境：`/media` 本机找不到的片与封面改由伺服器向这个主机拿（例 `https://sxkscreen.com`，`src/mediaProxy.ts`；只代理 `/activities/A001.mp4\|jpg`，Range 原样转）。浏览器不能直接嵌正式站的片 —— 正式站回 `Cross-Origin-Resource-Policy: same-origin`。只收 https 的「协定＋主机」，认不得的值让程序起不来；**正式站 A 不要设** | 否 |

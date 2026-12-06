@@ -4064,7 +4064,9 @@ app.post('/api/auth/sms/request', async (req, res) => {
       requestIp,
     }), 2000);
 
-    const delivery = await sendVerificationCode(phone, code);
+    // 雙語：英文畫面帶 `lang: 'en'`，送英文範本（`ALI_SMS_TEMPLATE_CODE_EN`，沒設退回中文）；開關關著一律中文。
+    const smsLang = T1_BILINGUAL && req.body?.lang === 'en' ? 'en' : 'zh';
+    const delivery = await sendVerificationCode(phone, code, smsLang);
     if (!delivery.ok) {
       // 沒送出去的那一列必須收回去，否則冷卻期會把家長擋在門外一分鐘，
       // 而他手上並沒有任何一組可以輸入的驗證碼。

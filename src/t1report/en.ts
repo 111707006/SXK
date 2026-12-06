@@ -122,22 +122,22 @@ const questionEn = (id: string, zh: string) => T1_QUESTION_TEXT_EN[id] ?? zh;
 export const DIMENSION_PRACTICE_EN: Record<AgeGroup, Record<string, string>> = {
   young: {
     gross_motor: 'Take your child outside each day to run and jump: kicking a ball, going up and down steps, or walking along a line, for about 15 minutes at a time.',
-    sensory_processing: 'Let your child try new sensations through play: sand, water, play dough, or a new taste. If they don’t want to, stop and try a smaller step next time.',
+    sensory_processing: "Let your child try new sensations through play: sand, water, play dough, or a new taste. If they don't want to, stop and try a smaller step next time.",
     cognitive: 'Play short games of matching, sorting, hide-and-find, and simple puzzles, and name colors, shapes, and uses as you play.',
-    attention: 'Keep a quiet playtime each day and finish one game together before starting the next. Say your child’s name and get eye contact before you speak, and ask for one thing at a time.',
+    attention: "Keep a quiet playtime each day and finish one game together before starting the next. Say your child's name and get eye contact before you speak, and ask for one thing at a time.",
     learning_ability: 'Read a picture book together every day and talk about what happened. When drawing, building, or learning a new game, encourage your child to try first.',
-    language: 'Talk face to face often. When your child tries to say something, say it back as a short, complete sentence. While reading, pause to ask “What’s this?” and wait for an answer.',
+    language: 'Talk face to face often. When your child tries to say something, say it back as a short, complete sentence. While reading, pause to ask "What\'s this?" and wait for an answer.',
     social_emotional: 'Set aside one-on-one playtime each day with back-and-forth games like rolling a ball or taking turns building, and arrange time with other children.',
-    emotion_behavior: 'Keep routines steady. When feelings run high, get down to your child’s level, offer a hug, and name the feeling (“You’re angry”), then solve it together once they’re calm.',
+    emotion_behavior: 'Keep routines steady. When feelings run high, get down to your child\'s level, offer a hug, and name the feeling ("You\'re angry"), then solve it together once they\'re calm.',
     self_care: 'Break dressing, handwashing, eating, and tidying up into small steps. Show each step first, and praise your child as soon as they manage one.',
   },
   school: {
     gross_motor: 'Exercise together a few times a week, such as skipping rope, cycling, or ball games. When writing, check pencil grip and posture, keep sessions short, and take breaks.',
     sensory_processing: 'Work out together which sounds, lights, or clothes bother your child and adjust the setting first. Give them a quiet, low-distraction corner when they need to focus.',
     cognitive: 'Use everyday thinking tasks: working out change when shopping, planning time with a clock, or following steps to finish a job, then look back on it together.',
-    attention: 'Split homework into 15 to 20 minute blocks with short breaks. Keep only what’s needed on the desk, and tick off each block when it’s done.',
+    attention: "Split homework into 15 to 20 minute blocks with short breaks. Keep only what's needed on the desk, and tick off each block when it's done.",
     learning_ability: 'Set a regular time for reading and homework and start with the task your child feels surest about. When learning something new, ask your child to explain it to you.',
-    language: 'At dinner or bedtime, ask your child to tell you about one thing from the day, with a beginning, middle, and end. Ask “why” and listen to the whole reason.',
+    language: 'At dinner or bedtime, ask your child to tell you about one thing from the day, with a beginning, middle, and end. Ask "why" and listen to the whole reason.',
     social_emotional: 'Create more chances to spend time with peers, and talk afterwards about what happened and how others might have felt. After a conflict, think of a few ways to say it together.',
     emotion_behavior: 'Keep a little time to chat each day, and let your child finish before giving advice. After a setback, help them name the feeling, then plan the next step together.',
     self_care: 'Use a checklist for getting ready in the morning and packing the school bag, and let your child follow it on their own. Give them one household job that is theirs.',
@@ -146,7 +146,7 @@ export const DIMENSION_PRACTICE_EN: Record<AgeGroup, Record<string, string>> = {
 
 const GENERAL_PRACTICE_EN: Record<AgeGroup, string[]> = {
   young: [
-    'Keep a screen-free playtime each day that follows your child’s interests, with plenty of talking and responding.',
+    "Keep a screen-free playtime each day that follows your child's interests, with plenty of talking and responding.",
     'Spend some time outdoors every day: running, climbing, and sand play all give the body and senses practice.',
     'Read picture books and chat about the day at bedtime, so talking and listening become a daily habit.',
   ],
@@ -159,9 +159,9 @@ const GENERAL_PRACTICE_EN: Record<AgeGroup, string[]> = {
 
 const HOME_GENERAL_EN: Record<AgeGroup, string[]> = {
   young: [
-    'Mealtimes, bath time, and going out are all chances to practise: slow down a little and let your child try one more step.',
-    'Spend 10 to 15 minutes of focused play each day with your phone put away, following your child’s lead.',
-    'Praise small wins right away and say what your child did (“You put your shoes away by yourself”).',
+    'Mealtimes, bath time, and going out are all chances to practice: slow down a little and let your child try one more step.',
+    "Spend 10 to 15 minutes of focused play each day with your phone put away, following your child's lead.",
+    'Praise small wins right away and say what your child did ("You put your shoes away by yourself").',
   ],
   school: [
     'Give your child one household job to own, and look at the result together so they feel a sense of achievement.',
@@ -171,9 +171,9 @@ const HOME_GENERAL_EN: Record<AgeGroup, string[]> = {
 };
 
 const PRACTICE_ARRANGEMENT_EN: ReadonlyArray<string> = [
-  'Work on one area at a time, and move on to the next once it feels smoother. There’s no need to start everything at once.',
+  "Work on one area at a time, and move on to the next once it feels smoother. There's no need to start everything at once.",
   'Fit practice into a fixed time, such as after dinner or before bath time, when your child finds it easier to join in.',
-  'If your child doesn’t want to, stop and try again the next day, and always end while it’s still fun.',
+  "If your child doesn't want to, stop and try again the next day, and always end while it's still fun.",
 ];
 
 function practiceOf(group: AgeGroup, dimensionId: string): string {
@@ -183,21 +183,21 @@ function practiceOf(group: AgeGroup, dimensionId: string): string {
 function nextStepSentenceEn(nextStep: T1ReportOptions['nextStep'], flagged: number): string {
   const which = flagged === 1 ? 'this area' : 'these areas';
   return nextStep === 'expert'
-    ? `As a next step, we suggest a one-on-one talk with a specialist to look at ${which} more closely before deciding how to practise at home.`
-    : `As a next step, we suggest the T2 in-depth assessment to look at ${which} more closely before deciding how to practise at home.`;
+    ? `As a next step, we suggest a one-on-one talk with a specialist to look at ${which} more closely before deciding how to practice at home.`
+    : `As a next step, we suggest the T2 in-depth assessment to look at ${which} more closely before deciding how to practice at home.`;
 }
 
 function templateNoteEn(d: T1DimensionAnswers, group: AgeGroup): string {
-  const q = (xs: ReadonlyArray<{ questionId: string; text: string }>) => xs.map(x => `“${questionEn(x.questionId, x.text)}”`).join(' and ');
+  const q = (xs: ReadonlyArray<{ questionId: string; text: string }>) => xs.map(x => `"${questionEn(x.questionId, x.text)}"`).join(' and ');
   const seen = (quotes: number): string => {
     const notYet = itemsAnswered(d, 0).slice(0, quotes);
     const partly = itemsAnswered(d, 1).slice(0, quotes - notYet.length);
-    if (notYet.length && partly.length) return `for ${q(notYet)}, the answer was “${OPTION_LABEL_EN[0]}”; for ${q(partly)}, “${OPTION_LABEL_EN[1]}”.`;
-    if (notYet.length) return `for ${q(notYet)}, the answer was “${OPTION_LABEL_EN[0]}”.`;
-    if (partly.length) return `for ${q(partly)}, the answer was “${OPTION_LABEL_EN[1]}”, so it isn’t steady yet.`;
+    if (notYet.length && partly.length) return `for ${q(notYet)}, the answer was "${OPTION_LABEL_EN[0]}"; for ${q(partly)}, "${OPTION_LABEL_EN[1]}".`;
+    if (notYet.length) return `for ${q(notYet)}, the answer was "${OPTION_LABEL_EN[0]}".`;
+    if (partly.length) return `for ${q(partly)}, the answer was "${OPTION_LABEL_EN[1]}", so it isn't steady yet.`;
     return `this area ${STATUS_WORDING_EN[d.status].describe}.`;
   };
-  const noteOf = (n: number) => `${NOTE_OPENING_EN} ${seen(n)} How to practise: ${practiceOf(group, d.dimensionId)}`;
+  const noteOf = (n: number) => `${NOTE_OPENING_EN} ${seen(n)} How to practice: ${practiceOf(group, d.dimensionId)}`;
   const two = noteOf(2);
   return wordCount(two) <= T1_REPORT_LIMITS_EN.note.max ? two : noteOf(1);
 }
@@ -237,7 +237,7 @@ function templateHomeEn(answers: T1Answers, group: AgeGroup): string[] {
     if (out.length >= 2) break;
     const target = itemsAnswered(d, 0)[0] ?? itemsAnswered(d, 1)[0];
     if (!target) continue;
-    out.push(`${nameEn(d)}: in everyday moments, notice how your child does with “${questionEn(target.questionId, target.text)}”, and praise any small step forward.`);
+    out.push(`${nameEn(d)}: in everyday moments, notice how your child does with "${questionEn(target.questionId, target.text)}", and praise any small step forward.`);
   }
   for (const g of HOME_GENERAL_EN[group]) if (out.length < 3) out.push(g);
   return out;
@@ -251,7 +251,7 @@ function templateNextStepsEn(answers: T1Answers, group: AgeGroup): string {
       : 'Keep up a regular routine, exercise, and family chats. Screen again in three months to compare with this one and see how things have changed.';
   }
   return [
-    'Start with one or two of the small activities above, 10 to 15 minutes a day as part of everyday life. There’s no need to do everything at once.',
+    "Start with one or two of the small activities above, 10 to 15 minutes a day as part of everyday life. There's no need to do everything at once.",
     red.length ? `For ${listEn(red)}, we suggest you ${DELAY_ADVICE_EN.toLowerCase()}.` : '',
     'Screen again in three months to see how things have changed.',
   ].filter(Boolean).join(' ');
@@ -285,30 +285,30 @@ export function buildT1ReportPromptEn(input: T1ReportInput, options: T1ReportOpt
   const r = (x: { min: number; max: number }) => `${x.min}–${x.max} words`;
   const expert = options.nextStep === 'expert';
   const system = [
-    'You write the parent-facing version of a child development screening report, in plain, warm English. The readers are the child’s parents, not doctors.',
-    'Your job: from how each question was answered, describe what was seen and how parents can practise with their child at home.',
+    "You write the parent-facing version of a child development screening report, in plain, warm English. The readers are the child's parents, not doctors.",
+    'Your job: from how each question was answered, describe what was seen and how parents can practice with their child at home.',
     '',
     'MOST IMPORTANT RULES',
     '- The result for each area (developing steadily / needs a little support / needs more support) has already been decided. Do not change it or give your own judgement.',
-    `- Write “${DELAY_ADVICE_EN.toLowerCase()}” only for areas that need more support. For areas that need a little support, write “${STATUS_WORDING_EN.borderline.tag.toLowerCase()}”. Never put both kinds of area in the same piece of advice.`,
-    '- Only use what is in the material: which questions were answered “Yes, can do it”, “Sometimes / partly”, or “Not yet”. When quoting a question, copy its text exactly inside “ ”.',
-    '- Describe everyday behaviour parents can see. Do not explain brain mechanisms.',
-    `- This screening is a checklist for an age band; it does not compare the child with other children. If you mention any prediction (what will happen in a number of weeks or months, a percentage of progress), add “${PREDICTION_DISCLAIMER_TEXT_EN}” right after that sentence. If unsure, do not predict.`,
-    '- Do not invent any index or score, and do not count questions (no “3 of 4 questions”, no totals).',
+    `- Write "${DELAY_ADVICE_EN.toLowerCase()}" only for areas that need more support. For areas that need a little support, write "${STATUS_WORDING_EN.borderline.tag.toLowerCase()}". Never put both kinds of area in the same piece of advice.`,
+    '- Only use what is in the material: which questions were answered "Yes, can do it", "Sometimes / partly", or "Not yet". When quoting a question, copy its text exactly inside " ".',
+    '- Describe everyday behavior parents can see. Do not explain brain mechanisms.',
+    `- This screening is a checklist for an age band; it does not compare the child with other children. If you mention any prediction (what will happen in a number of weeks or months, a percentage of progress), add "${PREDICTION_DISCLAIMER_TEXT_EN}" right after that sentence. If unsure, do not predict.`,
+    '- Do not invent any index or score, and do not count questions (no "3 of 4 questions", no totals).',
     '- Do not recommend anything that has to be bought.',
     `- Never use these words: disorder, autism, ADHD, diagnosis, delay, behind, abnormal, deficit, impairment, disability, risk, warning, severe, must, treatment, therapy, problem, fail, percentile, norm.`,
     '',
     'OUTPUT FORMAT',
     'Output a single JSON object and nothing else (no code fences). Fields, and no others:',
-    `- summary: ${r(L.summary)}. The “specialist’s conclusion” at the top of the report, exactly three sentences, each ending with a period:`,
+    `- summary: ${r(L.summary)}. The "specialist's conclusion" at the top of the report, exactly three sentences, each ending with a period:`,
     '  first, the overall picture;',
-    `  second, which areas to focus on first — areas needing more support first, each named, followed by “${DELAY_ADVICE_EN.toLowerCase()}”; then areas needing a little support, followed by “${STATUS_WORDING_EN.borderline.tag.toLowerCase()}”, separated by a semicolon;`,
-    `  third, the next step: if any area is marked, ${expert ? 'suggest a one-on-one talk with a specialist' : 'suggest the “T2 in-depth assessment”'} to look at those areas more closely; if every area is steady, suggest screening again in three months to compare.${expert ? ' Do not mention “T2” or an in-depth assessment.' : ''}`,
+    `  second, which areas to focus on first — areas needing more support first, each named, followed by "${DELAY_ADVICE_EN.toLowerCase()}"; then areas needing a little support, followed by "${STATUS_WORDING_EN.borderline.tag.toLowerCase()}", separated by a semicolon;`,
+    `  third, the next step: if any area is marked, ${expert ? 'suggest a one-on-one talk with a specialist' : 'suggest the "T2 in-depth assessment"'} to look at those areas more closely; if every area is steady, suggest screening again in three months to compare.${expert ? ' Do not mention "T2" or an in-depth assessment.' : ''}`,
     '  If every area is steady, the first sentence says the child is developing steadily in every area, which makes a good baseline for later comparison.',
-    `- perDimension: an array of { dimensionId, note }. Write exactly the areas listed under “Areas that need a note”, no more and no fewer, copying dimensionId. Each note ${r(L.note)}, starting with “${NOTE_OPENING_EN}”: first one sentence on what was seen in this area (from the questions answered “Not yet” or “Sometimes / partly”), then how to practise at home (what, how long, how to join in).`,
+    `- perDimension: an array of { dimensionId, note }. Write exactly the areas listed under "Areas that need a note", no more and no fewer, copying dimensionId. Each note ${r(L.note)}, starting with "${NOTE_OPENING_EN}": first one sentence on what was seen in this area (from the questions answered "Not yet" or "Sometimes / partly"), then how to practice at home (what, how long, how to join in).`,
     `- rehabSuggestions: ${L.rehabCount.min}–${L.rehabCount.max} items, each ${r(L.listItem)}. How to arrange practice for the marked areas at home; nothing to buy.`,
     `- homeGuidance: ${L.homeCount.min}–${L.homeCount.max} items, each ${r(L.listItem)}. Ways to fit practice into meals, bath time, going out, and bedtime.`,
-    `- nextSteps: ${r(L.nextSteps)}. What to do next: which small things to start with${expert ? '' : ''}, for areas needing more support “${DELAY_ADVICE_EN.toLowerCase()}”, and screen again in three months to see the change.`,
+    `- nextSteps: ${r(L.nextSteps)}. What to do next: which small things to start with${expert ? '' : ''}, for areas needing more support "${DELAY_ADVICE_EN.toLowerCase()}", and screen again in three months to see the change.`,
   ].join('\n');
 
   const { child, answers } = input;
@@ -326,7 +326,7 @@ export function buildT1ReportPromptEn(input: T1ReportInput, options: T1ReportOpt
   lines.push('Answers by area:');
   for (const d of answers.dimensions) {
     lines.push(`[${nameEn(d)}] (dimensionId: ${d.dimensionId}) result: ${STATUS_WORDING_EN[d.status].label}`);
-    if (d.items) for (const it of d.items) lines.push(`  - “${questionEn(it.questionId, it.text)}”: ${ANSWER_EN[it.answer]}`);
+    if (d.items) for (const it of d.items) lines.push(`  - "${questionEn(it.questionId, it.text)}": ${ANSWER_EN[it.answer]}`);
     else lines.push('  - (answers to individual questions were not saved for this area)');
   }
   lines.push('');
@@ -349,6 +349,14 @@ function questionTextsEn(answers: T1Answers): string[] {
 }
 
 /** 免責句只留在有預測的那一句（同中文版 `tidyDisclaimers`，簡化：沒有預測的句子拿掉免責）。 */
+/**
+ * 彎引號換成直的：思源黑体的 ’ “ ” 是全形寬（1000 單位，' 只有 231），英文裡會變成「Child’ s」那種空一格。
+ * 我們自己寫的英文一律用直引號（`test/t1Bilingual.test.ts` 掃）；模型寫回來的在這裡換掉。
+ */
+export function straightQuotesEn(text: string): string {
+  return text.replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+}
+
 function tidyEn(text: string): string {
   if (!text.includes(PREDICTION_DISCLAIMER_EN)) return text;
   return sentencesOfEn(text).map(s => {
@@ -371,7 +379,7 @@ export function validateT1ReportEn(value: unknown, input: T1ReportInput, options
       errors.push(`${where}: must be a string`);
       return null;
     }
-    const v = tidyEn(raw.trim());
+    const v = tidyEn(straightQuotesEn(raw.trim()));
     const n = wordCount(v);
     if (n < range.min || n > range.max) errors.push(`${where}: ${n} words, outside ${range.min}–${range.max}`);
     // 孩子的名字可以是中文（家長填的就是中文名），其他地方不能有中文字。

@@ -37,6 +37,7 @@ import HandoffCard from './HandoffCard';
 import type { DimensionAccess } from '../utils/access';
 import { useDesktopLayout } from '../desktop/useDesktopLayout';
 import { trFor, useLang } from '../i18n/lang';
+import { serverErrorText } from '../i18n/serverErrors';
 import { reportLangOf } from '../t1report/shape';
 import { formatAgeIn, genderIn } from '../i18n/common';
 
@@ -98,7 +99,8 @@ const IconComponent = ({ name, size = 20 }: { name: string; size?: number }) => 
  *   - 失敗 → 說出來，不留一個空框。
  */
 function ReportTakeawayCard({ reportId }: { reportId: string | null }) {
-  const tr = trFor(useLang());
+  const lang = useLang();
+  const tr = trFor(lang);
   const [state, setState] = useState<
     | { kind: 'idle' }
     | { kind: 'loading' }
@@ -127,7 +129,7 @@ function ReportTakeawayCard({ reportId }: { reportId: string | null }) {
         });
         const data = await resp.json().catch(() => ({}));
         if (cancelled) return;
-        if (!resp.ok) throw new Error(data.error || tr('报告链接生成失败，请稍后再试。', 'Could not create the report link. Please try again later.'));
+        if (!resp.ok) throw new Error(serverErrorText(lang, data.error, '报告链接生成失败，请稍后再试。', 'Could not create the report link. Please try again later.'));
         if (!data.available) {
           setState({ kind: 'unavailable' });
           return;
@@ -450,11 +452,11 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
       });
 
       const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data.error || '预约提交失败，请稍后重试。');
+      if (!resp.ok) throw new Error(serverErrorText(lang, data.error, '预约提交失败，请稍后重试。', "Your booking couldn't be sent. Please try again later."));
 
       setBookingStatus('success');
     } catch (err: any) {
-      setBookingError(err.message || '预约提交失败，请检查网络后重试。');
+      setBookingError(err.message || tr('预约提交失败，请检查网络后重试。', "Your booking couldn't be sent. Please check your connection and try again."));
     } finally {
       setBookingSubmitting(false);
     }
@@ -476,7 +478,7 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
       });
 
       if (!response.ok) {
-        throw new Error(tr('网络应答异常，请重试', 'The network didn’t respond properly. Please try again.'));
+        throw new Error(tr('网络应答异常，请重试', "The network didn't respond properly. Please try again."));
       }
 
       const ct = response.headers.get('content-type');
@@ -486,7 +488,7 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
 
       const data = await response.json();
       if (data.error) {
-        throw new Error(data.error);
+        throw new Error(serverErrorText(lang, data.error, data.error, 'Please try again later.'));
       }
 
       setAiReport(data.report);

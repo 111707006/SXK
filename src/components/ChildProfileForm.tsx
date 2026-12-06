@@ -42,19 +42,19 @@ export default function ChildProfileForm({ currentChild, onSave }: ChildProfileF
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError(tr('请输入儿童姓名', 'Please enter your child’s name.'));
+      setError(tr('请输入儿童姓名', "Please enter your child's name."));
       return;
     }
     if (!birthDate) {
-      setError(tr('请选择儿童出生日期', 'Please choose your child’s date of birth.'));
+      setError(tr('请选择儿童出生日期', "Please choose your child's date of birth."));
       return;
     }
     if (gender === null) {
-      setError(tr('请选择儿童性别', 'Please choose your child’s sex.'));
+      setError(tr('请选择儿童性别', "Please choose your child's sex."));
       return;
     }
     if (calculatedAgeMonth === null) {
-      setError(tr('出生日期无法识别，请重新选择（不能晚于今天）', 'That date of birth can’t be read. Please choose again (it can’t be after today).'));
+      setError(tr('出生日期无法识别，请重新选择（不能晚于今天）', "That date of birth can't be read. Please choose again (it can't be after today)."));
       return;
     }
     // 三個下拉已經選不到範圍外的日期了，這一條留著是因為 `birthDate` 也可能來自
@@ -101,7 +101,7 @@ export default function ChildProfileForm({ currentChild, onSave }: ChildProfileF
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-left">
           <div className="space-y-2">
             <label className="text-xs font-semibold text-brand-charcoal flex items-center gap-1.5">
-              {tr('儿童姓名', 'Child’s name')} <span className="text-rose-500">*</span>
+              {tr('儿童姓名', "Child's name")} <span className="text-rose-500">*</span>
             </label>
             <div className="relative">
               <input
@@ -152,7 +152,7 @@ export default function ChildProfileForm({ currentChild, onSave }: ChildProfileF
             {birthDate && calculatedAgeMonth === null && (
               <div className="flex items-center gap-1.5 bg-rose-50 rounded-xl p-2.5 border border-rose-100 animate-fade-in">
                 <AlertCircle size={12} className="text-rose-500 shrink-0" />
-                <p className="text-xs text-rose-700 font-bold leading-none">{tr('这个出生日期无法识别，请重新选择', 'That date of birth can’t be read. Please choose again.')}</p>
+                <p className="text-xs text-rose-700 font-bold leading-none">{tr('这个出生日期无法识别，请重新选择', "That date of birth can't be read. Please choose again.")}</p>
               </div>
             )}
             {/* 1022：不寫適用範圍（範圍外的孩子由評估面板另外說明，issue #82）。 */}

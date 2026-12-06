@@ -7,6 +7,7 @@ import { offerServiceSwitch, shouldCheckVisitLink } from '../serviceRelations/pr
 import { CombinedLegalBody } from './LegalTerms';
 import { BrandMark } from './BrandMark';
 import { trFor, useLang } from '../i18n/lang';
+import { serverErrorText } from '../i18n/serverErrors';
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, ArrowRight, CheckCircle2, ShieldCheck, Smartphone, KeyRound } from 'lucide-react';
 
@@ -16,7 +17,7 @@ interface AuthScreenProps {
   dbConfigured: boolean | null;
   /** 電腦版（≥1024px、`VITE_DESKTOP_LAYOUT`，App 給）：左邊插畫、右邊表單；手機一字不改 */
   wide?: boolean;
-  /** 標題換掉產品名（成人篩查的子網域，`src/adhd/AdhdShell.tsx`）；不給＝`PRODUCT.brand.headerTitle`。 */
+  /** 標題換掉產品名（成人篩查的子網域，`src/adhd/AdhdShell.tsx`）；不給＝`PRODUCT.brand.headerTitle`（英文畫面 `headerTitleEn`）。 */
   title?: string;
 }
 
@@ -31,8 +32,8 @@ interface AuthScreenProps {
 /** 與後端 `PHONE_PATTERN` 相同。 */
 const PHONE_PATTERN = /^1[3-9]\d{9}$/;
 
-export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, title = PRODUCT.brand.headerTitle }: AuthScreenProps) {
-  // 雙語：畫面上的字換；伺服器回的錯誤訊息（`data.error`）照伺服器的中文。
+export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, title }: AuthScreenProps) {
+  // 雙語：畫面上的字換；伺服器回的錯誤訊息（`data.error`）英文畫面走 `serverErrorText` 對照（伺服器照舊回中文）。
   const lang = useLang();
   const tr = trFor(lang);
   const [phone, setPhone] = useState<string>('');
@@ -61,7 +62,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
     try {
       return await resp.json();
     } catch {
-      if (!resp.ok) throw new Error(`${what}异常 (HTTP ${resp.status})`);
+      if (!resp.ok) throw new Error(tr(`${what}异常 (HTTP ${resp.status})`, `Something went wrong (HTTP ${resp.status}). Please try again later.`));
       throw new Error(tr('服务器返回了无效的响应格式，请稍后再试', 'The server sent an unexpected response. Please try again later.'));
     }
   };
@@ -80,14 +81,15 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
         headers: { 'Content-Type': 'application/json' },
         // 歸屬只在建立帳號的那一刻寫得進去。識別碼有效與否由後端判斷 ——
         // 前端一律照送，查不到就是未歸屬，不猜任何一家公司。
-        body: JSON.stringify({ phone: phone.trim(), companySlug: peekCompanySlug() }),
+        // `lang`：英文畫面收英文簡訊（伺服器雙語開著、英文範本設了才換）。
+        body: JSON.stringify({ phone: phone.trim(), companySlug: peekCompanySlug(), lang }),
       });
       const data = await readJson(resp, '获取验证码');
 
       if (!resp.ok) {
         // 429 會附上還要等幾秒，照著倒數比讓家長盲按有用。
         if (typeof data.retryAfterSec === 'number') setCooldown(data.retryAfterSec);
-        throw new Error(data.error || tr('验证码发送失败，请稍后再试', 'Could not send the code. Please try again later.'));
+        throw new Error(serverErrorText(lang, data.error, '验证码发送失败，请稍后再试', 'Could not send the code. Please try again later.'));
       }
 
       setCodeSent(true);
@@ -136,7 +138,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
       });
       const data = await readJson(resp, '登录请求');
 
-      if (!resp.ok) throw new Error(data.error || tr('登录失败，请重新获取验证码', 'Login failed. Please request a new code.'));
+      if (!resp.ok) throw new Error(serverErrorText(lang, data.error, '登录失败，请重新获取验证码', 'Login failed. Please request a new code.'));
       // 這次的連結登入時已經帶過了，登入後不再另外問一次；要問家長的話先掛著，登入後的畫面畫出來。
       shouldCheckVisitLink();
       if (data.serviceSwitch) offerServiceSwitch(data.serviceSwitch);
@@ -182,7 +184,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
             {PRODUCT.brand.logoSource === 'company' && (
               <BrandMark box="mb-3 inline-flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl bg-ledo-accent text-lg font-extrabold text-white" />
             )}
-            <p className="text-xs text-ledo-ink-2">{title}</p>
+            <p className="text-xs text-ledo-ink-2">{title ?? tr(PRODUCT.brand.headerTitle, PRODUCT.brand.headerTitleEn)}</p>
             <h2 className="text-[22px] font-black leading-snug text-ledo-ink">{tr('欢迎，用手机号登录', 'Welcome! Log in with your phone')}</h2>
             <p className="text-[13px] leading-relaxed text-ledo-ink-2">{tr('首次验证成功即为您创建账户，无需单独注册，也不需要设置密码。', 'Your account is created the first time you verify. No separate sign-up and no password needed.')}</p>
           </div>
@@ -195,7 +197,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
           <BrandMark box="inline-flex w-12 h-12 bg-brand-forest text-white rounded-2xl items-center justify-center font-extrabold shadow-lg shadow-brand-forest/15 text-lg mb-1" />
           )}
           <h2 className="text-xl font-black text-brand-forest tracking-tight">
-            {title}
+            {title ?? tr(PRODUCT.brand.headerTitle, PRODUCT.brand.headerTitleEn)}
           </h2>
         </div>
 

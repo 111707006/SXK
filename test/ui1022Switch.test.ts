@@ -114,13 +114,13 @@ describe('頁首與頁尾', () => {
   it('頁首的「森」字方塊在 1022 不畫', () => {
     const header = app.slice(app.indexOf('<header'), app.indexOf('</header>'));
     // 專案 B 那一塊是合作公司的 LOGO（logoSource 'company'），1022 照畫（2026-11-19）；A 是「森」字，不畫。
-    expect(header).toMatch(/\{\(!PRODUCT\.features\.ui1022 \|\| PRODUCT\.brand\.logoSource === 'company'\) && \(\s*<div className="w-10 h-10[^"]*">\s*<BrandMark \/>/);
+    expect(header).toMatch(/\{\(!PRODUCT\.features\.ui1022 \|\| PRODUCT\.brand\.logoSource === 'company'\) && \(\s*<BrandMark box="w-10 h-10[^"]*" \/>/);
   });
 
   it('頁尾在 1022 只留版權、兩個條款、備案號', () => {
     const footer = app.slice(app.indexOf('<footer'), app.indexOf('</footer>'));
     expect(footer).toMatch(/\{!PRODUCT\.features\.ui1022 && \(<>[\s\S]*发育评估量表归档声明[\s\S]*<\/>\)\}/);
-    expect(footer).toContain('{PRODUCT.brand.copyright}');
+    expect(footer).toContain('{tr(PRODUCT.brand.copyright, `© 2026 ${PRODUCT.brand.headerTitleEn}`)}');
     expect(footer).toContain('服务及免责条款');
     expect(footer).toContain('隐私保护条款');
     expect(footer).toContain('<BeianFooter />');

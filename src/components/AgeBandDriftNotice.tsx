@@ -38,7 +38,7 @@ export default function AgeBandDriftNotice({ drift, onStartT1Screening }: AgeBan
             <span className="font-bold">{drift.assessedAgeMonth} months</span>, in <span className="font-bold">{bandNameIn('en', drift.assessedBand)}</span>.
             The two bands use different questions and cut-offs, so we suggest screening again.
           </p>
-          <p className="text-xs text-amber-900/55">Earlier reports stay valid and are always available under “Reports”.</p>
+          <p className="text-xs text-amber-900/55">Earlier reports stay valid and are always available under "Reports".</p>
         </div>
         <button
           type="button"

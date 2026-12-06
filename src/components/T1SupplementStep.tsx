@@ -56,7 +56,7 @@ export default function T1SupplementStep({ value, onChange, onBack, onSubmit }: 
     <div id="t1-supplement" className="mx-auto w-full max-w-xl space-y-5 rounded-[32px] bg-white p-4 text-left shadow-[0_22px_50px_-28px_rgba(36,51,44,0.45)] sm:p-6">
       <div className="space-y-1">
         <b className="text-lg font-black text-ledo-ink">{tr(WORDING_1022.supplement.title, 'A few more details')}</b>
-        <p className="text-xs leading-relaxed text-ledo-ink-2">{tr(WORDING_1022.supplement.sub, 'These last questions shape the in-depth assessment and activities we suggest. Choose what fits; if you are unsure, choose “Not sure”.')}</p>
+        <p className="text-xs leading-relaxed text-ledo-ink-2">{tr(WORDING_1022.supplement.sub, 'These last questions shape the in-depth assessment and activities we suggest. Choose what fits; if you are unsure, choose "Not sure".')}</p>
       </div>
 
       <Question title={gestationQuestion} required>
@@ -75,7 +75,7 @@ export default function T1SupplementStep({ value, onChange, onBack, onSubmit }: 
         </select>
       </Question>
 
-      <Question title={tr(TIC_QUESTION, 'Lately, has your child had small movements they can’t seem to stop, like repeated blinking, throat clearing or shoulder shrugging?')} required>
+      <Question title={tr(TIC_QUESTION, "Lately, has your child had small movements they can't seem to stop, like repeated blinking, throat clearing or shoulder shrugging?")} required>
         {([[true, yes], [false, no], ['unknown', unknown]] as const).map(([v, label]) => (
           <button key={label} type="button" id={`t1-supplement-tics-${String(v)}`} className={pill(value.tics === v)} onClick={() => onChange({ ...value, tics: v })}>{label}</button>
         ))}

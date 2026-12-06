@@ -112,7 +112,7 @@ export function AnswersOverview({ scores, notes, lang = 'zh' }: { scores: Dimens
       <div className="border-t border-brand-cream pt-3 space-y-3">
         <p className="text-xs font-extrabold text-brand-forest flex items-center gap-1.5">
           <Sprout size={14} className="text-brand-moss" />
-          {tr('接下来可以多练的', 'What to practise next')}
+          {tr('接下来可以多练的', 'What to practice next')}
         </p>
         {flagged.length === 0 ? (
           <p className="text-xs text-brand-charcoal/80 leading-relaxed">
@@ -233,7 +233,7 @@ export function ScreeningHistory({ history, current, lang = 'zh' }: {
         </h3>
         <p className="text-xs text-brand-charcoal/80 mt-0.5">
           {tr('每个点是一次筛查里这一方面的「关注分」（0–8，分数越高，越建议进一步了解）；图上只有您自己做过的筛查。',
-            'Each dot is this area’s concern score in one screening (0–8; higher means it is worth a closer look). Only your own screenings are shown.')}
+            "Each dot is this area's concern score in one screening (0–8; higher means it is worth a closer look). Only your own screenings are shown.")}
         </p>
       </div>
 

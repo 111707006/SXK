@@ -182,13 +182,28 @@ async function sendViaConsole(phone: string, code: string): Promise<SmsResult> {
 }
 
 /**
+ * 英文版登入驗證碼的範本（雙語 `T1_BILINGUAL`，使用者 2026-12-03：「英文模式简讯码做英文的」）。
+ * 範本要另外在阿里雲送審，簽名與金鑰共用。**沒設就退回中文範本** —— 英文畫面的家長照樣收得到驗證碼，
+ * 不會因為少一個範本而登不進來。
+ */
+export const LOGIN_TEMPLATE_EN_ENV = 'ALI_SMS_TEMPLATE_CODE_EN';
+
+export function loginTemplateEnv(lang: 'zh' | 'en'): string {
+  return lang === 'en' && process.env[LOGIN_TEMPLATE_EN_ENV] ? LOGIN_TEMPLATE_EN_ENV : 'ALI_SMS_TEMPLATE_CODE';
+}
+
+/**
  * 送出一則登入驗證碼。**永不丟例外** —— 呼叫端一律看回傳值。
  *
  * 驗證碼不進 `console.log`（`console` 供應商是唯一的例外，而那需要明確設定）：
  * 應用程式日誌會被貼進工單、聊天室與截圖裡，一則能登入任何帳號的六位數字
  * 不該躺在那些地方。
  */
-export async function sendVerificationCode(phone: string, code: string): Promise<SmsResult> {
+export async function sendVerificationCode(
+  phone: string,
+  code: string,
+  lang: 'zh' | 'en' = 'zh',
+): Promise<SmsResult> {
   let provider: SmsProvider;
   try {
     provider = resolveSmsProvider();
@@ -199,7 +214,7 @@ export async function sendVerificationCode(phone: string, code: string): Promise
 
   const result = provider === 'console'
     ? await sendViaConsole(phone, code)
-    : await sendViaAliyun(phone, code);
+    : await sendViaAliyun(phone, code, loginTemplateEnv(lang));
 
   if (!result.ok) {
     console.error(`[SMS] 验证码未送达 ${phone}（${result.provider}/${result.reason}）：${result.detail}`);

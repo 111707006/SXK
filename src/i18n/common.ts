@@ -60,8 +60,16 @@ export function flaggedSummaryEn(scores: ReadonlyArray<{ dimensionId: string; st
   return parts.join(' ');
 }
 
-/** 「A, B and C」。 */
+/**
+ * 「A, B, and C」（美式，連到最後一項前也加逗號）。方面的名字自己就帶 and（「Emotions and behavior」），
+ * 不加逗號會讀成「Emotions and behavior and Self-care and adaptation」（使用者 2026-12-05 實際看報告時挑出來）。
+ * 兩項時名字帶 and 就用「as well as」接，免得三個 and 連在一起。
+ */
 export function listEn(items: ReadonlyArray<string>): string {
   if (items.length <= 1) return items.join('');
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+  if (items.length === 2) {
+    const joiner = items.some(x => / and /.test(x)) ? ' as well as ' : ' and ';
+    return `${items[0]}${joiner}${items[1]}`;
+  }
+  return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
 }

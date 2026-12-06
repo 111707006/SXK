@@ -45,7 +45,7 @@ export default function PrintButton({
         <Printer size={13} />
         {label ?? tr('打印 / 存成 PDF', 'Print / Save as PDF')}
       </button>
-      {hint && <p className="text-xs text-brand-charcoal/80 max-w-[16rem] leading-relaxed">{tr(PRINT_WECHAT_HINT, 'WeChat can’t print directly. Tap “…” at the top right, choose “Open in browser”, then tap “Print / Save as PDF” again.')}</p>}
+      {hint && <p className="text-xs text-brand-charcoal/80 max-w-[16rem] leading-relaxed">{tr(PRINT_WECHAT_HINT, 'WeChat can\'t print directly. Tap "…" at the top right, choose "Open in browser", then tap "Print / Save as PDF" again.')}</p>}
     </div>
   );
 }

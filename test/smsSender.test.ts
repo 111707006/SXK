@@ -243,3 +243,31 @@ describe('邀請簡訊', () => {
     expect(vi.mocked(console.warn).mock.calls.flat().join(' ')).toContain(LINK);
   });
 });
+
+describe('英文登入驗證碼（T1_BILINGUAL，2026-12-03）', () => {
+  afterEach(() => {
+    process.env.ALI_SMS_TEMPLATE_CODE_EN = '';
+  });
+
+  it('英文且設了英文範本 → 用英文範本', async () => {
+    configureAliyun();
+    process.env.ALI_SMS_TEMPLATE_CODE_EN = 'SMS_EN_1';
+    const result = await sendVerificationCode('13800138000', '123456', 'en');
+    expect(result.ok).toBe(true);
+    expect(new URLSearchParams(posts[0].body).get('TemplateCode')).toBe('SMS_EN_1');
+  });
+
+  it('英文但英文範本沒設 → 退回中文範本，照樣送得出去', async () => {
+    configureAliyun();
+    const result = await sendVerificationCode('13800138000', '123456', 'en');
+    expect(result.ok).toBe(true);
+    expect(new URLSearchParams(posts[0].body).get('TemplateCode')).toBe('SMS_123456');
+  });
+
+  it('中文不看英文範本', async () => {
+    configureAliyun();
+    process.env.ALI_SMS_TEMPLATE_CODE_EN = 'SMS_EN_1';
+    await sendVerificationCode('13800138000', '123456');
+    expect(new URLSearchParams(posts[0].body).get('TemplateCode')).toBe('SMS_123456');
+  });
+});

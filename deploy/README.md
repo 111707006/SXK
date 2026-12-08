@@ -56,8 +56,9 @@ sudo bash setup-server.sh
 >    `mkdir -p /var/www/certbot`、`nginx -t && systemctl reload nginx`；
 > 4. `certbot certonly --webroot -w /var/www/certbot -d arscreen.cn -d www.arscreen.cn -d adhd.arscreen.cn -d psy.arscreen.cn`；
 > 5. 再放 443 那一段与旧网址 301 那几段（旧网址的证书路径、webroot 照伺服器上现在写的），`nginx -t && systemctl reload nginx`；
-> 6. **用 arscreen.cn 自己的备案号重建**：`VITE_APP_MODE=adhd VITE_ICP_BEIAN="<arscreen.cn 的备案号>" pnpm run build`，
->    整个 `dist/` 传到 `/var/www/sxk-adhd/`；`.env` 的 `ICP_BEIAN` 也换成这个号码；`bash deploy/deploy-app.sh adhd`。
+> 6. **用 arscreen.cn 自己的备案号重建**（`沪ICP备2026009790号-4`，与 sxkscreen.com 的 `-3` 同一个主体、网站序号不同，**照抄**）：
+>    `VITE_APP_MODE=adhd VITE_ICP_BEIAN="沪ICP备2026009790号-4" pnpm run build`，
+>    整个 `dist/` 传到 `/var/www/sxk-adhd/`；`.env` 的 `ICP_BEIAN` 也换成 `沪ICP备2026009790号-4`；`bash deploy/deploy-app.sh adhd`。
 >    同一份 `dist/` 只能挂一个号码，所以旧网址只转址、不再自己出页面。
 > 7. 验收（每一项都实际打开）：
 >    - 受评者端：`https://arscreen.cn` 首页两项都列、`https://adhd.arscreen.cn` 只有成人 ADHD、`https://psy.arscreen.cn` 只有成人心理；

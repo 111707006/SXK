@@ -14,6 +14,10 @@ describe('成人篩查平台的進站連結（每個模組一條，2026-12-03）
   });
 
   it('沒有子網域的網域在前面加', () => {
+    expect(adultEntryLinks('https://www.arscreen.cn', 'a').map(l => l.url)).toEqual([
+      'https://adhd.arscreen.cn/?c=a',
+      'https://psy.arscreen.cn/?c=a',
+    ]);
     expect(adultEntryLinks('https://arscreen.cn', 'a').map(l => l.url)).toEqual([
       'https://adhd.arscreen.cn/?c=a',
       'https://psy.arscreen.cn/?c=a',

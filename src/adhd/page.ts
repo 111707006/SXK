@@ -147,7 +147,8 @@ export function adultEntryLinks(origin: string, slug: string): AdultEntryLink[] 
     return [{ label: '成人筛查平台', url: `${u.protocol}//${u.host}/?c=${slug}`, code: slug }];
   }
   const [first, ...rest] = host.split('.');
-  const base = Object.hasOwn(MODULE_SUBDOMAINS, first) ? rest.join('.') : host;
+  // 後台開在 www.arscreen.cn 也一樣：www 不算網域的一段（2026-12-08，換到 arscreen.cn）。
+  const base = Object.hasOwn(MODULE_SUBDOMAINS, first) || first === 'www' ? rest.join('.') : host;
   return Object.entries(MODULE_SUBDOMAINS).map(([sub, module]) => ({
     label: ADULT_PAGES[module].label,
     url: `${u.protocol}//${sub}.${base}${port}/?c=${slug}`,

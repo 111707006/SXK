@@ -59,8 +59,12 @@ sudo bash setup-server.sh
 > 6. **用 arscreen.cn 自己的备案号重建**：`VITE_APP_MODE=adhd VITE_ICP_BEIAN="<arscreen.cn 的备案号>" pnpm run build`，
 >    整个 `dist/` 传到 `/var/www/sxk-adhd/`；`.env` 的 `ICP_BEIAN` 也换成这个号码；`bash deploy/deploy-app.sh adhd`。
 >    同一份 `dist/` 只能挂一个号码，所以旧网址只转址、不再自己出页面。
-> 7. 验收：三个网址都是 HTTPS 200、首页各显示总入口／成人 ADHD／成人心理、页尾是 arscreen.cn 的备案号；
->    `https://adhd.sxkscreen.com/?c=<代号>` 转到 `https://adhd.arscreen.cn/?c=<代号>`；后台「合作单位」的进站连结变成 arscreen.cn（`adultEntryLinks` 看后台开在哪个网址）。
+> 7. 验收（每一项都实际打开）：
+>    - 受评者端：`https://arscreen.cn` 首页两项都列、`https://adhd.arscreen.cn` 只有成人 ADHD、`https://psy.arscreen.cn` 只有成人心理；
+>      各登入一次，作答到报告存得进去，`/assess/`、`/psych/` 页首「返回首页」回到同一个网址的首页；页尾是 arscreen.cn 的备案号。
+>    - 后台：`https://arscreen.cn/admin` 登入（另外两个网址的 `/admin` 是同一个后台）；受评者列表两个模组都看得到，
+>      「查看报告」的只读画面打得开（成人 ADHD 与成人心理各点一笔）；「合作单位」的进站连结是 `adhd.arscreen.cn`／`psy.arscreen.cn`。
+>    - 旧网址：`https://adhd.sxkscreen.com/?c=<代号>` 转到 `https://adhd.arscreen.cn/?c=<代号>`、`https://psy.sxkscreen.com/admin` 转到 `https://psy.arscreen.cn/admin`。
 >
 > ⚠️ 登入通行证存在浏览器、跟着网域走：从旧网址转过来的人要重新用手机验证码登入一次，资料都在。
 

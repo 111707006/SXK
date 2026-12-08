@@ -1,0 +1,14 @@
+# 三個產品的 PM2 日誌（deploy/ecosystem.config.cjs 寫到 /var/log/sxk/）。
+# 裝法：cp deploy/logrotate-sxk /etc/logrotate.d/sxk && logrotate -d /etc/logrotate.d/sxk
+# copytruncate：PM2 一直開著同一個檔，不能改名後叫它重開；截斷的那一瞬間可能掉幾行，換來不必重啟程序。
+/var/log/sxk/*.log {
+    daily
+    rotate 30
+    maxsize 50M
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+    dateext
+}

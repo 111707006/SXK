@@ -101,6 +101,7 @@
 │   │   ├── payload.ts     # 存檔前的形狀檢查（不重算分數）；routes.ts 受評者三支；adminRoutes.ts／adminRows.ts／adminXlsx.ts 後台
 │   │   ├── AdhdShell.tsx  # 受評者端外殼：登入（B 的 AuthScreen、?c=）、歷次結果、開始新的評估
 │   │   └── AdhdPeoplePanel.tsx # 後台「受评者列表」：列表、iframe 只讀報告、導出
+│   ├── security/          # csp.ts（CSP 指令、客戶單頁的雜湊政策）；staticGuard.ts（`dist/` 裡不給下載的檔：`server.cjs`、`.map`、點開頭的；SPA 兜底只回「像一頁」的路徑，像檔案的 404）
 │   ├── serviceRelations/  # 服务关系（ADR-0020，开关 `SERVICE_RELATIONS`，只在专案 A）：rules.ts 挂上／问家长／不动、改派与代填权限（纯函式）；
 │   │                      # scope.ts 后台范围看服务关系；switch.ts 开关；switchSource.ts／promptStore.ts／parentCopy.ts 换人提示；adminView.ts 后台改派画面的字
 │   ├── handoff/           # B→A 交接（ADR-0009、docs/specs/b-to-a-handoff.md）
@@ -444,7 +445,7 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 > 這個程序只開白名單上的路徑（`src/adhd/routeGate.ts`）：簡訊登入、後台、`/api/company-brand`、`/api/db/status`、`/api/adhd/*`；其他一律 404。
 > 新表 `adhd_assessments`（`deploy/migrations/2026-11-24-adhd-assessments.sql`），沒有 `company_id`，後台經 `users` 帶公司條件。
 > 本機測試站：`deploy/demo/Dockerfile.adhd`（驗證碼 246810、`?c=demo-unit`）。
-> ⚠️ `CSP_MODE=enforce` 會擋掉客戶頁面的內嵌 script。⚠️ 跑 vitest 要加 `--dir test`：不然會把 `.claude/worktrees/` 裡別的 session 的測試一起收進來。
+> `CSP_MODE` 開著時客戶頁面有自己的一份 CSP（內嵌 script 以雜湊放行，`test/cspPages.test.ts`）；客戶換版後雜湊在啟動時重算。⚠️ 跑 vitest 要加 `--dir test`：不然會把 `.claude/worktrees/` 裡別的 session 的測試一起收進來。
 > 護栏：`test/adhdPage.test.ts`、`test/adhdRoutes.http.test.ts`、`test/adhdAssessments.http.test.ts`、`test/adminScope.structure.test.ts`。
 
 > 新版 T1 报告（`T1_REPORT_REAL`，使用者 2026-10-08：「每份报告都长一样」；**只在专案 A，B 一个字都不变**）。
@@ -575,7 +576,8 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 | `WECHAT_MP_APPSECRET` | 在微信里付款（JSAPI，2026-11-08，**只在专案 A**）：服务号的 AppSecret（AppID 用 `WECHATPAY_APPID`）。与 `PUBLIC_BASE_URL`（https 的协定＋网域，要等于服务号的「网页授权域名」）一起设了才开：前端在微信里下单带 `channel: 'jsapi'`，没有 openid 先走一次服务号网页授权（`src/wechatOauth.ts`、`src/utils/wechatPayClient.ts`）；微信外照旧 H5。商户平台要加 JSAPI 支付授权目录 `https://sxkscreen.com/`。不设＝跟以前一样。**要先跑 `2026-11-08-wechat-openids.sql`** | 否 |
 | `PAYWALL_FREE` | 免费期间（微信支付还没开通时，使用者 2026-10-06）：`1` ＝ 后端闸门不执行、付费墙**不出现**；`TRAINING_PLAN` 开着时居家训练也不要使用权（2026-10-27）（登入的家长 `/api/unlocks` 拿到 `t2: true`）。与 `PAYWALL_DEMO_OPEN` 的差别只在画面：那一个让付费墙照样出现、附「展示用」的略过键。只收 `1`/`true`/`0`/`false`，认不得的值起不来。**接上微信支付后拿掉** | 否 |
 | `LISTEN_HOST` | 伺服器绑在哪个位址（2026-11-10 稽核）：不设＝`0.0.0.0`（照旧，Render 要这个）；正式站 A、B 都在 nginx 后面，设 `127.0.0.1` 外面就连不到 5000／5001。只收 `0.0.0.0`/`127.0.0.1`/`::`/`::1`，认不得起不来 | 否 |
-| `CSP_MODE` | Content-Security-Policy（`src/security/csp.ts`）：不设／`off` ＝不送（照旧）；`report` ＝送 Report-Only，违规写进日志（`/api/csp-report`，`[CSP report]` 开头，同一种只记一次）；`enforce` ＝真的挡。**先 report、看过日志再 enforce**。只收 `off`/`0`/`report`/`enforce` | 否 |
+| `CSP_MODE` | Content-Security-Policy（`src/security/csp.ts`）：不设／`off` ＝不送（照旧）；`report` ＝送 Report-Only，违规写进日志（`/api/csp-report`，`[CSP report]` 开头，同一种只记一次）；`enforce` ＝真的挡。**先 report、看过日志再 enforce**。成人筛查的客户单页（`/assess/`、`/psych/`）另送自己的一份：`script-src` 只放行档案里那几段内嵌 script 的 sha256（`clientPageCspDirectives`，2026-12-08），所以 ADHD 也能开 enforce。只收 `off`/`0`/`report`/`enforce` | 否 |
+| `RATE_AUTH_MAX` 等 | 登入類端點的限流（2026-12-08 拆開，`server.ts`）：後台登入、索取驗證碼、核對驗證碼、B→A 交接**各算各的**（以前共用一格 30 次，同一條網路上的人互相鎖住）。`RATE_AUTH_MAX`（預設 30／15 分鐘）是每一組的預設；簡訊兩支沒設時是 120；要單獨調設 `RATE_ADMIN_LOGIN_MAX`／`RATE_SMS_REQUEST_MAX`／`RATE_SMS_VERIFY_MAX`。後台登入另外按**信箱**算失敗次數（`RATE_ADMIN_ACCOUNT_MAX`，預設 10／15 分鐘，換 IP 也一樣） | 否 |
 | `PAY_RECONCILE_MINUTES` | 对帐补结（`src/payments/reconcile.ts`）：不设／`0` ＝关；5–1440 ＝每 N 分钟把开单 5 分钟以上、48 小时以内、还是 pending 的单问微信，付了的走同一个 `settlePayment`（核对金额、挡重复）。只在专案 A、微信支付与资料库都设好时跑 | 否 |
 | `ALERT_WEBHOOK_URL` | 出事通知（`src/alerts.ts`）：企业微信群机器人的网址（`https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…`，其他网址起不来）。程序要挂、付款金额对不上或结算失败、5 分钟内 5 次以上 5xx 时送；同一种事 10 分钟一次、一小时最多 20 则，不带手机号与孩子资料。不设＝不送 | 否 |
 

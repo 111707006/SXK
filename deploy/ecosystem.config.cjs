@@ -54,7 +54,13 @@ const base = {
   instances: 1,
   autorestart: true,
   watch: false,
-  max_memory_restart: '512M',
+  // 記憶體（2026-12-08，主機 1.6 GB 跑三個程序，各約 160–180 MB）：
+  // - 堆積上限 320 MB：平時用不到，擋的是尖峰（大量匯出）把整台主機吃光；超過時這個程序自己 OOM、PM2 重開，
+  //   不會拖垮另外兩個產品。
+  // - 常駐記憶體到 400 MB 就重開（以前 512）：擋慢慢漏的那一種。重開那一兩秒的請求會失敗。
+  // 主機另有 2 GB swap 接尖峰（deploy/README.md）。
+  node_args: '--max-old-space-size=320',
+  max_memory_restart: '400M',
   log_date_format: 'YYYY-MM-DD HH:mm:ss',
 };
 

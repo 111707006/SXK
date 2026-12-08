@@ -31,7 +31,7 @@ sudo bash setup-server.sh
 |---|---|---|---|---|---|---|
 | `/var/www/sxk` | 专案 A | `sxk-app` | `full` | `sxk_db` | 5000 | `sxkscreen.com` |
 | `/var/www/sxk-b` | 专案 B | `sxk-b` | `t1only` | `sxk_t1_db` | 5001 | `t1.sxkscreen.com` |
-| `/var/www/sxk-adhd` | 成人 ADHD | `sxk-adhd` | `adhd` | `sxk_adhd_db` | 5002 | `adhd.sxkscreen.com`（`arscreen.cn` 备案通过后） |
+| `/var/www/sxk-adhd` | 成人筛查平台（成人 ADHD＋成人心理） | `sxk-adhd` | `adhd` | `sxk_adhd_db` | 5002 | `arscreen.cn`、`adhd.arscreen.cn`、`psy.arscreen.cn`（2026-12-08 备案通过；旧的 `adhd.`／`psy.sxkscreen.com` 301 转过来） |
 
 > 成人 ADHD（2026-11-24 已部署，临时网址 `https://adhd.sxkscreen.com`，后台 `/admin`，`docs/specs/adhd-product-design.md`）：
 > nginx 在 `/etc/nginx/sites-available/sxk-adhd`，证书 certbot webroot 自动续期。更新：本机
@@ -48,6 +48,21 @@ sudo bash setup-server.sh
 > 3. `certbot certonly --webroot -w <同 adhd 那一份的 webroot> --expand -d adhd.sxkscreen.com -d psy.sxkscreen.com`，
 >    `nginx -t && systemctl reload nginx`；
 > 4. 跑迁移 `2026-12-02-adult-assessment-module.sql`（`sxk_adhd_db`）后再换 `dist/`、`bash deploy/deploy-app.sh adhd`。
+>
+> **成人筛查平台换到 arscreen.cn**（2026-12-08 备案通过；nginx 照 `deploy/nginx.conf` 最后一段）：
+> 1. 阿里云 DNS（arscreen.cn）加 `adhd`、`psy` 两笔 A 记录，指到同一台主机（`arscreen.cn`、`www` 已经有）；
+> 2. 停用原本给 `/var/www/arscreen/` 纯静态客户页面的那一份 nginx 站点（`server_name` 会撞）；`/var/www/arscreen/` 目录留着不删；
+> 3. `/etc/nginx/sites-available/sxk-adhd` 先只放 arscreen.cn 的 80 端口那一段（`/.well-known/acme-challenge/` 走 webroot），
+>    `mkdir -p /var/www/certbot`、`nginx -t && systemctl reload nginx`；
+> 4. `certbot certonly --webroot -w /var/www/certbot -d arscreen.cn -d www.arscreen.cn -d adhd.arscreen.cn -d psy.arscreen.cn`；
+> 5. 再放 443 那一段与旧网址 301 那几段（旧网址的证书路径、webroot 照伺服器上现在写的），`nginx -t && systemctl reload nginx`；
+> 6. **用 arscreen.cn 自己的备案号重建**：`VITE_APP_MODE=adhd VITE_ICP_BEIAN="<arscreen.cn 的备案号>" pnpm run build`，
+>    整个 `dist/` 传到 `/var/www/sxk-adhd/`；`.env` 的 `ICP_BEIAN` 也换成这个号码；`bash deploy/deploy-app.sh adhd`。
+>    同一份 `dist/` 只能挂一个号码，所以旧网址只转址、不再自己出页面。
+> 7. 验收：三个网址都是 HTTPS 200、首页各显示总入口／成人 ADHD／成人心理、页尾是 arscreen.cn 的备案号；
+>    `https://adhd.sxkscreen.com/?c=<代号>` 转到 `https://adhd.arscreen.cn/?c=<代号>`；后台「合作单位」的进站连结变成 arscreen.cn（`adultEntryLinks` 看后台开在哪个网址）。
+>
+> ⚠️ 登入通行证存在浏览器、跟着网域走：从旧网址转过来的人要重新用手机验证码登入一次，资料都在。
 
 **A 已经在服务了**（2026-08-11 实测：`https://sxkscreen.com` 回 200）。它的目录与
 进程名不对称，是因为它在双产品拆分之前就上线了。这里照实记录，不改成好看的

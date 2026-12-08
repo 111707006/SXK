@@ -68,7 +68,7 @@ describe('客戶 12/02 簡報的改字（20261202 版）', () => {
   it('報告頁 2026-12-06（使用者）：拿掉「查看图像结果与下一步。」與 NYU 連結；六題標題放大加深；改善曲线下留白', () => {
     expect(original).not.toContain('查看图像结果与下一步');
     expect(original).not.toContain('官方来源与使用条件');
-    expect(original).toContain('ASRS v1.1 六题 © New York University and the President and Fellows of Harvard College.</p></div>');
+    expect(original).not.toContain('sr-copyright">ASRS v1.1 六题'); // 2026-12-08 使用者：整條取消
     expect(original).toContain('@media screen{.sr-answer-row .sr-item-name{font-size:17px;font-weight:600;color:var(--ink)}}');
     expect(original).toContain('.tc-comparison+.sr-conclusion{margin-top:20px}');
   });

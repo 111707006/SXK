@@ -2158,7 +2158,7 @@ reg('obs',{ready:ready,state:function(){return ready()?'done':answered(ans)||inf
       carePaths() +
       visualConclusion(s,result) +
       (result.status === 'incomplete' || result.status === 'adult-unknown' ? '<section class="sr-followup" aria-labelledby="sr-next-title"><div class="sr-followup-heading">' + icon('route') + '<h2 id="sr-next-title">' + html(result.next) + '</h2></div><div class="sr-cta-actions">' + button + '</div></section>' : '') +
-      '<p class="sr-copyright">ASRS v1.1 六题 © New York University and the President and Fellows of Harvard College.</p></div>';
+      '</div>';
   }
   function payload(s) {
     return {system:'SXK-ADHD-S2', version:'1.6-visual', stage:2, complete:s.complete, basics:copy(s.basics),

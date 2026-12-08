@@ -22,11 +22,14 @@ export default function CompanySettingsPanel({
   onError,
   unassignedName = '未归属的家长',
   unitWord = '公司',
+  adult = false,
 }: {
   onError: (view: AdminErrorView) => void;
   unassignedName?: string;
   /** A 開了合作單位叫「单位」（ADR-0020）；B 照舊「公司」。 */
   unitWord?: '公司' | '单位';
+  /** 成人篩查（`shape.adhd`）：沒有專家預約，只留 LOGO；做評估的是受評者本人，不叫家長。 */
+  adult?: boolean;
 }) {
   const load = useCallback(() => adminApi.company(), []);
   const { data, loading, failure, reload } = useAsyncData(load, [], onError);
@@ -86,7 +89,11 @@ export default function CompanySettingsPanel({
   return (
     <Panel
       title="本机构设定"
-      description="家长送出专家预约后，通知会送到这里。留空则退回系统的全域通知位置，并在伺服器日志记录这件事。"
+      description={
+        adult
+          ? '设定受评者从本机构的连结进站时，页首与登入卡上显示的 LOGO。'
+          : '家长送出专家预约后，通知会送到这里。留空则退回系统的全域通知位置，并在伺服器日志记录这件事。'
+      }
     >
       {loading ? (
         <Spinner />
@@ -113,23 +120,25 @@ export default function CompanySettingsPanel({
             </div>
           </dl>
 
-          <Field
-            label="企业微信群机器人 Webhook"
-            hint="必须是 https:// 开头。在企业微信群组「添加群机器人」后取得，留空表示改用全域设定。"
-          >
-            <TextInput
-              value={url}
-              onChange={e => {
-                setUrl(e.target.value);
-                setSaved(false);
-              }}
-              placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…"
-            />
-          </Field>
+          {!adult && (
+            <Field
+              label="企业微信群机器人 Webhook"
+              hint="必须是 https:// 开头。在企业微信群组「添加群机器人」后取得，留空表示改用全域设定。"
+            >
+              <TextInput
+                value={url}
+                onChange={e => {
+                  setUrl(e.target.value);
+                  setSaved(false);
+                }}
+                placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…"
+              />
+            </Field>
+          )}
 
           <Field
-            label="家长端 LOGO"
-            hint="家长端页首与登入卡上那颗方块。必须是 https:// 开头的图片网址，或站内的 / 路径（例如 /logo-abc.png）。留空则显示系统内建的字标。"
+            label={adult ? '受评者端 LOGO' : '家长端 LOGO'}
+            hint={`${adult ? '受评者端' : '家长端'}页首与登入卡上那颗方块。必须是 https:// 开头的图片网址，或站内的 / 路径（例如 /logo-abc.png）。留空则显示系统内建的字标。`}
           >
             <TextInput
               value={logo}
@@ -168,7 +177,7 @@ export default function CompanySettingsPanel({
                 </span>
               </div>
               <p className="text-[10px] leading-relaxed text-brand-charcoal/45">
-                预览。这颗方块在家长端是 40×40（页首）与 48×48（登入卡），
+                预览。这颗方块在{adult ? '受评者端' : '家长端'}是 40×40（页首）与 48×48（登入卡），
                 建议用正方形、去背的图。
               </p>
             </div>
@@ -182,20 +191,22 @@ export default function CompanySettingsPanel({
             保存
           </Button>
 
-          <p className="text-[10px] leading-relaxed text-brand-charcoal/40">
-            {unitWord === '单位' ? (
-              // A 開了合作單位（ADR-0020）：通知照帳號歸屬（`findCompanyByUserId`，篩查渠道）送，不看服務關係。
-              <>
-                预约通知按家长注册时的单位（筛查渠道）送，之后不会因为从别的单位连结进站或被改派而改变。
-                因此这个位置收到的，是从本单位连结注册的那些家长的预约。
-              </>
-            ) : (
-              <>
-                家长的归属在注册那一刻写入，之后不会因为从别家公司的连结进站而改变。
-                因此这个位置收到的，就是从贵机构连结注册的那些家长的预约。
-              </>
-            )}
-          </p>
+          {!adult && (
+            <p className="text-[10px] leading-relaxed text-brand-charcoal/40">
+              {unitWord === '单位' ? (
+                // A 開了合作單位（ADR-0020）：通知照帳號歸屬（`findCompanyByUserId`，篩查渠道）送，不看服務關係。
+                <>
+                  预约通知按家长注册时的单位（筛查渠道）送，之后不会因为从别的单位连结进站或被改派而改变。
+                  因此这个位置收到的，是从本单位连结注册的那些家长的预约。
+                </>
+              ) : (
+                <>
+                  家长的归属在注册那一刻写入，之后不会因为从别家公司的连结进站而改变。
+                  因此这个位置收到的，就是从贵机构连结注册的那些家长的预约。
+                </>
+              )}
+            </p>
+          )}
         </div>
       )}
     </Panel>

@@ -265,9 +265,11 @@ function AdminCenter() {
   const activeTab = tabs.some(t => t.id === tab) ? tab : 'parents';
   // ADR-0020：A 開了合作單位就叫「单位」；B 一個字都不變。
   const unitWord = unitsEnabled(shape) ? '单位' : '公司';
+  // 成人篩查沒有家長：做評估的是受評者本人。
+  const personWord = shape.adhd ? '受评者' : '家长';
   const unassignedHint = shape.serviceRelations
     ? '那些是现在没有由任何合作单位服务的家长'
-    : `那些是没有从合作${unitWord}连结进站的家长`;
+    : `那些是没有从合作${unitWord}连结进站的${personWord}`;
 
   return (
     <Shell>
@@ -383,7 +385,7 @@ function AdminCenter() {
             />
           )}
           {activeTab === 'specialists' && <SpecialistsPanel onError={handleError} />}
-          {activeTab === 'company' && <CompanySettingsPanel onError={handleError} unassignedName={unassignedLabel(shape)} unitWord={unitWord} />}
+          {activeTab === 'company' && <CompanySettingsPanel onError={handleError} unassignedName={unassignedLabel(shape)} unitWord={unitWord} adult={shape.adhd === true} />}
           {activeTab === 'companies' && (
             <CompaniesPanel onError={handleError} onChanged={boot} units={unitsEnabled(shape)} mergedAccounts={unitsMerged} serviceRelations={shape.serviceRelations === true} />
           )}
@@ -521,7 +523,7 @@ function LoginForm({
       <div className="rounded-3xl border border-brand-stone bg-white p-6">
         <h1 className="text-sm font-bold text-brand-forest">管理中心</h1>
         <p className="mt-1 text-[11px] leading-relaxed text-brand-charcoal/50">
-          这是给合作公司与系统管理员使用的后台，与家长端是两个各自独立的登入。
+          这是给合作公司与系统管理员使用的后台，与{BUILD_SHAPE.adhd ? '受评者端' : '家长端'}是两个各自独立的登入。
         </p>
 
         {notice && (

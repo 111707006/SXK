@@ -444,8 +444,10 @@ export const adminApi = {
   deleteParent: (id: number) => request<{ ok: true }>(`/parents/${id}`, { method: 'DELETE' }),
 
   /** 成人篩查（`APP_MODE=adhd`）：受評者評估列表，一頁 `ADHD_PAGE_SIZE` 筆；`module` 不帶＝這個帳號看得到的全部。 */
-  adhdAssessments: (page: number, module?: string) =>
-    request<AdhdAdminPage>(`/adhd/assessments?page=${page}${module ? `&module=${encodeURIComponent(module)}` : ''}`),
+  adhdAssessments: (page: number, module?: string, q?: string) =>
+    request<AdhdAdminPage>(
+      `/adhd/assessments?page=${page}${module ? `&module=${encodeURIComponent(module)}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`,
+    ),
 
   /** 成人篩查：導出一個模組的 `.xlsx`，每按一次伺服器記一筆導出紀錄。 */
   exportAdhdAssessments: (module: string) =>

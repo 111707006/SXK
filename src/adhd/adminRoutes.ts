@@ -6,7 +6,8 @@
  *   （改了權限立刻生效，同停用帳號）。
  *
  * - `GET  /adhd/modules`：我看得到哪些模組（畫面用來決定有哪些分頁）
- * - `GET  /adhd/assessments?page=&module=`：列表，一頁 `ADHD_PAGE_SIZE` 筆；`module` 不帶＝看得到的全部
+ * - `GET  /adhd/assessments?page=&module=&q=`：列表，一頁 `ADHD_PAGE_SIZE` 筆；`module` 不帶＝看得到的全部；
+ *   `q` 搜姓名或手機號（包含，最多 40 字）
  * - `GET  /adhd/assessments/:id`：那一筆的 `{payload, module}`（後台用客戶頁面只讀打開）
  * - `POST /adhd/assessments/export`：`{module}`，導出那一個模組的 `.xlsx`（兩個模組欄位不同）；
  *   每次在 `admin_exports` 記一筆，記不下就 500、不給檔
@@ -46,7 +47,7 @@ export function registerAdhdAdminRoutes(router: express.Router, withScope: WithS
       const modules = modulesForRequest(await allowedModules(req), req.query.module);
       if (!modules) return res.status(400).json({ error: '模组不对', code: 'BAD_MODULE' });
       res.setHeader('Cache-Control', 'no-store');
-      res.json(await store.listAdhdAssessmentsPage(condition, page, modules));
+      res.json(await store.listAdhdAssessmentsPage(condition, page, modules, req.query.q));
     } catch (err: any) {
       console.error('[Admin] adhd list failed:', err?.message);
       res.status(500).json({ error: '读取评估列表失败。' });

@@ -43,8 +43,15 @@ export default function AdhdPeoplePanel({ onError, isGlobal = false }: { onError
   const [module, setModule] = useState<string>('');
   const loadMine = useCallback(() => adminApi.adhdModules(), []);
   const mine = useAsyncData(loadMine, [], onError);
-  const load = useCallback(() => adminApi.adhdAssessments(page, module || undefined), [page, module]);
-  const { data, loading, failure, reload } = useAsyncData(load, [page, module], onError);
+  /** 搜尋框裡打的字，與按下「搜索」後真的拿去查的那一段分開：不是每打一個字就查一次。 */
+  const [draft, setDraft] = useState('');
+  const [query, setQuery] = useState('');
+  const load = useCallback(() => adminApi.adhdAssessments(page, module || undefined, query || undefined), [page, module, query]);
+  const { data, loading, failure, reload } = useAsyncData(load, [page, module, query], onError);
+  const search = (q: string) => {
+    setQuery(q.trim());
+    setPage(1);
+  };
   const [open, setOpen] = useState<AdhdAdminListItem | null>(null);
   const [exporting, setExporting] = useState<string | null>(null);
 
@@ -74,6 +81,10 @@ export default function AdhdPeoplePanel({ onError, isGlobal = false }: { onError
       >
         <iframe
           title="评估报告"
+          // 報告頁是客戶的單頁 HTML：只給它跑程式、讀同源（後台通行證）、開列印對話框；
+          // 不准它把整個後台導走、開新視窗或送表單。
+          sandbox="allow-scripts allow-same-origin allow-modals"
+          referrerPolicy="no-referrer"
           src={`${pageOf(open.module).path}?admin-view=${open.id}`}
           className="w-full rounded-2xl border border-brand-stone"
           style={{ height: '80vh' }}
@@ -119,9 +130,43 @@ export default function AdhdPeoplePanel({ onError, isGlobal = false }: { onError
             ))}
           </div>
         )}
+        {modules.length > 0 && (
+          <form
+            className="mb-3 flex flex-wrap items-center gap-2 text-xs"
+            onSubmit={e => {
+              e.preventDefault();
+              search(draft);
+            }}
+          >
+            <input
+              type="search"
+              value={draft}
+              onChange={e => setDraft(e.target.value)}
+              maxLength={40}
+              placeholder="搜索姓名或手机号"
+              aria-label="搜索姓名或手机号"
+              className="w-56 rounded-full border border-brand-stone px-3 py-1.5 outline-none focus:border-brand-forest"
+            />
+            <Button type="submit">搜索</Button>
+            {query && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setDraft('');
+                  search('');
+                }}
+              >
+                清除
+              </Button>
+            )}
+            {data && <span className="text-brand-charcoal/50">共 {data.total} 笔</span>}
+          </form>
+        )}
         {loading && <Spinner />}
         {failure && <ErrorNote message={failure} onRetry={reload} />}
-        {data && data.rows.length === 0 && modules.length > 0 && <EmptyState title="还没有完成的评估" />}
+        {data && data.rows.length === 0 && modules.length > 0 && (
+          <EmptyState title={query ? `找不到「${query}」` : '还没有完成的评估'} />
+        )}
         {data && data.rows.length > 0 && (
           <>
             <div className="overflow-x-auto">

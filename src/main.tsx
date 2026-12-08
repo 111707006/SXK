@@ -21,7 +21,8 @@ if (PRODUCT.mode === 'full') captureVisitLink();
  * 報告版面的開關（`GET /api/report-config`，#71）一進站就開始問：家長端、後台、掃碼頁都畫 `ReportBody`，
  * 等報告畫出來時通常已經回來了，版面不會在家長眼前換一次。
  */
-void loadReportLayout();
+// 成人篩查沒有這種報告、伺服器也不開這一支（白名單外是 404）：不問，免得每次開頁都多一筆 404。
+if (PRODUCT.mode !== 'adhd') void loadReportLayout();
 
 /**
  * 管理中心走 `/admin`，與家長端共用同一個部署與資料庫。

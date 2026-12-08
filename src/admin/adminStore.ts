@@ -407,16 +407,34 @@ function moduleWhereSql(modules: readonly AdultModule[]): { sql: string; params:
   return { sql: `a.module IN (${modules.map(() => '?').join(', ')})`, params: [...modules] };
 }
 
+/**
+ * 列表的搜尋字 → SQL 條件：姓名或手機號「包含」這段字。`%`、`_` 當成一般字（不讓人自己下萬用字元），
+ * 去頭尾空白、最多 `ADHD_SEARCH_MAX` 字；空的＝不篩。
+ */
+export const ADHD_SEARCH_MAX = 40;
+export function adhdSearchSql(raw: unknown): { sql: string; params: string[] } | null {
+  const q = typeof raw === 'string' ? raw.trim().slice(0, ADHD_SEARCH_MAX) : '';
+  if (!q) return null;
+  // 跳脫字元用 `|`（不用反斜線：SQL 字串、JS 樣板字串各吃一層，容易寫錯）。
+  const like = `%${q.replace(/[|%_]/g, c => `|${c}`)}%`;
+  return { sql: `(a.subject_name LIKE ? ESCAPE '|' OR u.phone LIKE ? ESCAPE '|')`, params: [like, like] };
+}
+
 export async function listAdhdAssessmentsPage(
   condition: CompanyCondition,
   page: number,
-  modules: readonly AdultModule[]
+  modules: readonly AdultModule[],
+  search?: unknown
 ): Promise<AdhdAdminPage> {
   if (modules.length === 0) return { rows: [], total: 0, page: 1, pageSize: ADHD_PAGE_SIZE };
   const p = requirePool();
   const company = companyWhereSql(condition);
   const mod = moduleWhereSql(modules);
-  const scope = { sql: `${company.sql} AND ${mod.sql}`, params: [...company.params, ...mod.params] };
+  const found = adhdSearchSql(search);
+  const scope = {
+    sql: `${company.sql} AND ${mod.sql}${found ? ` AND ${found.sql}` : ''}`,
+    params: [...company.params, ...mod.params, ...(found?.params ?? [])],
+  };
   const [countRows] = await p.execute(
     `SELECT COUNT(*) AS n FROM adhd_assessments a JOIN users u ON u.id = a.user_id WHERE ${scope.sql}`,
     scope.params

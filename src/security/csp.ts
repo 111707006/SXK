@@ -14,6 +14,8 @@
  *   後台抽封面用 blob。
  * - 影音：`/media` 是自己站上的；後台上傳前在瀏覽器裡預覽用 blob；首頁短片連結可以是 https。
  */
+import { createHash } from 'node:crypto';
+
 export type CspMode = 'off' | 'report' | 'enforce';
 
 export function readCspMode(raw: string | undefined): CspMode {
@@ -40,6 +42,52 @@ export function cspDirectives(): Record<string, string[]> {
     'frame-ancestors': ["'self'"],
     'report-uri': [CSP_REPORT_PATH],
   };
+}
+
+/**
+ * 一頁 HTML 裡每一段**內嵌** `<script>`（沒有 `src` 的）的 `'sha256-…'`，給 `script-src` 用。
+ *
+ * 成人篩查的作答頁是客戶的單頁 HTML（`ADHD/`、`PSY/`），程式整段寫在 `<script>` 裡，`script-src 'self'` 會把它擋掉；
+ * 放 `'unsafe-inline'` 又等於沒有 CSP。改成只放行「檔案裡本來就有的那幾段」：內容一個位元組不同雜湊就不同，
+ * 之後被注入的 script 不在名單上、跑不起來。頁面沒有 `onclick=` 這類內嵌事件、也不用 `eval`（`test/cspPages.test.ts` 釘住）。
+ */
+export function inlineScriptHashes(html: string): string[] {
+  const hashes: string[] = [];
+  const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+  for (let m = re.exec(html); m; m = re.exec(html)) {
+    if (/\bsrc\s*=/i.test(m[1])) continue;
+    // 瀏覽器先把換行正規化（CRLF、單獨的 CR → LF）才算雜湊；檔案是 CRLF 時照原文算會對不上、整段被擋
+    // （2026-12-08 本機實測：`PSY/` 那一頁在 Windows 簽出是 CRLF）。
+    const text = m[2].replace(/\r\n?/g, '\n');
+    hashes.push(`'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`);
+  }
+  return hashes;
+}
+
+/**
+ * 客戶單頁（`/assess/`、`/psych/`）自己的一份政策：同一組來源，`script-src` 多放行頁面裡那幾段內嵌 script 的雜湊；
+ * 圖片只收自己站上的與 data／blob（頁面沒有外站圖；少一條把資料帶出去的路）。後台用 iframe 開這一頁看報告，
+ * 這一頁讀得到後台通行證，所以它比外殼更需要這一層。
+ */
+export function clientPageCspDirectives(html: string): Record<string, string[]> {
+  return {
+    ...cspDirectives(),
+    'script-src': ["'self'", ...inlineScriptHashes(html)],
+    'img-src': ["'self'", 'data:', 'blob:'],
+    'media-src': ["'self'"],
+  };
+}
+
+/** 指令表 → 標頭的值。 */
+export function cspHeaderValue(directives: Record<string, string[]>): string {
+  return Object.entries(directives)
+    .map(([k, v]) => `${k} ${v.join(' ')}`)
+    .join('; ');
+}
+
+/** 標頭的名字：`report` 只回報、`enforce` 真的擋。 */
+export function cspHeaderName(mode: Exclude<CspMode, 'off'>): string {
+  return mode === 'report' ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy';
 }
 
 /** 一筆違規回報 → 日誌一行（只留指令、被擋的來源與頁面路徑；掃碼 token 與查詢字串不進日誌）。 */

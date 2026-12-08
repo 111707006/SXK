@@ -51,6 +51,7 @@ process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-session-secret'
 process.env.RATE_API_MAX = '100000';
 process.env.RATE_AI_MAX = '100000';
 process.env.RATE_AUTH_MAX = '100000';
+process.env.RATE_ADMIN_ACCOUNT_MAX = '100000';
 process.env.RATE_BOOKING_MAX = '100000';
 
 // 這一個相反 —— 要釘在**預設值**上，因為有測試就是在驗那個邊界（第 50 筆擋、

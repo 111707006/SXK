@@ -13,10 +13,16 @@ describe('靜態檔快取與壓縮', () => {
   it('/assets 一年 immutable，而且排在一般 static 與 SPA 兜底前面', () => {
     const assets = server.indexOf("'/assets',\n      express.static(path.join(distPath, 'assets'), {");
     const general = server.indexOf('app.use(express.static(distPath));');
-    const fallback = server.indexOf("app.get('*', (req, res) => {\n      res.sendFile(path.join(distPath, 'index.html'));");
+    const fallback = server.indexOf("app.get('*', (req, res) => {");
+    // 伺服器那一包（server.cjs、.map）與點開頭的檔在一般 static 之前就擋掉；像檔案而沒找到的路徑不回首頁（2026-12-08）。
+    const guard = server.indexOf('if (isPrivateDistPath(req.path)) return res.status(404)');
     expect(assets).toBeGreaterThan(-1);
     expect(assets).toBeLessThan(general);
+    expect(guard).toBeGreaterThan(-1);
+    expect(guard).toBeLessThan(general);
     expect(general).toBeLessThan(fallback);
+    expect(server.slice(fallback, fallback + 400)).toContain("spaFallbackVerdict(req.path) === 'not_found'");
+    expect(server.slice(fallback, fallback + 400)).toContain("res.sendFile(path.join(distPath, 'index.html'))");
     const block = server.slice(assets, general);
     expect(block).toContain('immutable: true');
     expect(block).toContain("maxAge: '365d'");

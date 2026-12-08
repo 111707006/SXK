@@ -128,7 +128,16 @@ import { createHandoffSourceRouter, createHandoffTargetRouter, type ParentData a
 import { createHandoffCode, recordHandoffImport, redeemHandoffCode } from './src/db/handoffs';
 import axios from 'axios';
 import rateLimit from 'express-rate-limit';
-import { CSP_REPORT_PATH, cspDirectives, readCspMode, summariseCspReport } from './src/security/csp';
+import {
+  CSP_REPORT_PATH,
+  clientPageCspDirectives,
+  cspDirectives,
+  cspHeaderName,
+  cspHeaderValue,
+  readCspMode,
+  summariseCspReport,
+} from './src/security/csp';
+import { isPrivateDistPath, spaFallbackVerdict } from './src/security/staticGuard';
 import { checkPaidOrder, type PaidOrderFacts } from './src/payments/paidOrderCheck';
 import { readReconcileMinutes, reconcilePendingOnce } from './src/payments/reconcile';
 import { Alerter, readAlertWebhook, wecomSender } from './src/alerts';
@@ -686,11 +695,31 @@ const aiLimiter = rateLimit({
   legacyHeaders: false,
   handler: jsonTooMany,
 });
-const authLimiter = rateLimit({
+// 登入這一類的端點**各有各的計數**（2026-12-08）。以前四組共用一個 `authLimiter`：同一個來源（一家診所、
+// 一間教室共用一條網路）索取驗證碼、核對驗證碼、後台登入全算在同一格 30 次裡，幾十個人同時登入就互相鎖住。
+// 拆開之後每一組各自 15 分鐘一格；`RATE_AUTH_MAX` 仍是每一組的預設（舊的設定照樣生效），要單獨調再設各自的變數。
+// 簡訊另有按號碼（一天 10 封）、按來源（`SMS_IP_DAILY_MAX`）與每個驗證碼 5 次的上限，這裡只是擋迴圈。
+const RATE_AUTH_MAX = readIntEnv('RATE_AUTH_MAX', 30);
+// 簡訊兩支沒特別設時是 120（一條網路上幾十個人各要一次、錯一兩次都夠用）；明講了 `RATE_AUTH_MAX` 就照它。
+const RATE_SMS_DEFAULT = (process.env.RATE_AUTH_MAX ?? '').trim() === '' ? 120 : RATE_AUTH_MAX;
+const authWindow = (limit: number) =>
+  rateLimit({ windowMs: 15 * 60 * 1000, limit, standardHeaders: true, legacyHeaders: false, handler: jsonTooMany });
+const adminLoginLimiter = authWindow(readIntEnv('RATE_ADMIN_LOGIN_MAX', RATE_AUTH_MAX));
+const smsRequestLimiter = authWindow(readIntEnv('RATE_SMS_REQUEST_MAX', RATE_SMS_DEFAULT));
+const smsVerifyLimiter = authWindow(readIntEnv('RATE_SMS_VERIFY_MAX', RATE_SMS_DEFAULT));
+const handoffLimiter = authWindow(RATE_AUTH_MAX);
+// 後台登入另外**按信箱**算失敗次數：換 IP 也猜不了同一個帳號的密碼。成功的登入不算；
+// 沒帶信箱的請求歸在同一格（反正登不進去）。
+const adminLoginAccountLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: readIntEnv('RATE_AUTH_MAX', 30),
-  standardHeaders: true,
+  limit: readIntEnv('RATE_ADMIN_ACCOUNT_MAX', 10),
+  standardHeaders: false,
   legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  keyGenerator: req => {
+    const email = (req.body as { email?: unknown } | undefined)?.email;
+    return `admin-email:${typeof email === 'string' ? email.trim().toLowerCase().slice(0, 200) : ''}`;
+  },
   handler: jsonTooMany,
 });
 
@@ -732,16 +761,17 @@ if (CSP_MODE !== 'off') {
 // 防暴力破解 —— 是防一支迴圈把一條打得到資料庫的公開路徑當成免費的壓力測試。
 app.use('/r', apiLimiter);
 app.use('/api/expert-booking', bookingLimiter);
-// 後台登入與家長端登入是兩個不同的表面，但被爆破的方式一樣，套同一個預算。
-app.use('/api/admin/login', authLimiter);
+// 後台登入：按來源一格、按信箱（只算失敗）一格。
+app.use('/api/admin/login', adminLoginLimiter, adminLoginAccountLimiter);
 app.use(['/api/report', '/api/specialized-report', '/api/motion-eval',
   '/api/motion-report', '/api/ali-language-eval', '/api/asr'], aiLimiter);
 // 生成 T2 報告也叫模型（審查 #7）。只限 POST：讀報告（`GET /api/t2/findings/latest`）不算進 AI 的額度。
 app.post('/api/t2/findings', aiLimiter);
-app.use(['/api/auth/sms/request', '/api/auth/sms/verify'], authLimiter);
+app.use('/api/auth/sms/request', smsRequestLimiter);
+app.use('/api/auth/sms/verify', smsVerifyLimiter);
 // B→A 交接的兩支公開端點與登入同一道速率限制。內部兌換（/internal/handoff/redeem）不套：
 // 呼叫它的是 A 的伺服器（永遠是同一個 127.0.0.1），套了等於全站共用一格額度；那一支靠密鑰擋。
-app.use(['/api/handoff/start', '/api/handoff/redeem'], authLimiter);
+app.use(['/api/handoff/start', '/api/handoff/redeem'], handoffLimiter);
 
 // ── Auth: password hashing (bcrypt) + stateless HMAC session tokens ──
 const BCRYPT_ROUNDS = 10;
@@ -5151,6 +5181,9 @@ if (APP_MODE === 'adhd') {
       process.env.NODE_ENV === 'production'
         ? readBuiltPageFiles(path.join(process.cwd(), 'dist'), page)
         : buildPageFiles(process.cwd(), page);
+    // 這一頁自己的 CSP（`CSP_MODE` 開著才送）：外殼那一份的 `script-src 'self'` 會擋掉客戶寫在頁面裡的程式，
+    // 這裡改成只放行檔案裡那幾段的雜湊（src/security/csp.ts 的 `clientPageCspDirectives`）。啟動時算一次。
+    const pageCsp = CSP_MODE === 'off' ? null : cspHeaderValue(clientPageCspDirectives(files.html));
     // Express 預設不分結尾斜線，`/assess` 與 `/assess/` 會進同一支：沒有斜線的轉一次（頁面裡的相對路徑才對）。
     app.get([page.path, `${page.path}index.html`], (req, res) => {
       const [pathname, query] = req.originalUrl.split(/\?(.*)/s, 2);
@@ -5158,6 +5191,7 @@ if (APP_MODE === 'adhd') {
         return res.redirect(302, page.path + (query ? `?${query}` : ''));
       }
       res.setHeader('Cache-Control', 'no-cache');
+      if (pageCsp && CSP_MODE !== 'off') res.setHeader(cspHeaderName(CSP_MODE), pageCsp);
       res.type('html').send(files.html);
     });
     app.get(page.bridgePath, (_req, res) => {
@@ -5335,8 +5369,15 @@ export async function startServer() {
         maxAge: '365d',
       })
     );
+    // `dist/` 裡也放著伺服器自己那一包（`server.cjs`、`.map`）：先擋掉，再交給 static（src/security/staticGuard.ts）。
+    app.use((req, res, next) => {
+      if (isPrivateDistPath(req.path)) return res.status(404).type('text/plain').send('Not found');
+      next();
+    });
     app.use(express.static(distPath));
+    // SPA 兜底只回「像一頁」的路徑；像一個檔而沒找到的（`/robots.txt`、`/x.js`）是 404。
     app.get('*', (req, res) => {
+      if (spaFallbackVerdict(req.path) === 'not_found') return res.status(404).type('text/plain').send('Not found');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

@@ -20,14 +20,14 @@ export function parseAdultModules(raw: string | null): AdultModule[] {
 }
 
 /**
- * 設定值 → 資料庫那一欄。`null` ＝ 全部；陣列裡認不得的值回 `undefined`（呼叫端回 400），
- * 剛好是全部模組也存成 `null`（以後加新模組，「通用」的帳號自動看得到）。
+ * 設定值 → 資料庫那一欄。`null` ＝ 全部（通用）；陣列裡認不得的值回 `undefined`（呼叫端回 400）。
+ * 陣列一律照勾的存，**全部勾滿也不變回通用**（2026-12-13 修）：以前勾滿會存成 `null`，後台取消「通用」那一下
+ * 送的正是「全部模組」，於是永遠存回通用、底下的格子永遠是灰的，權限改不掉。要通用只能明講（`null`）。
  */
 export function serializeAdultModules(input: unknown): string | null | undefined {
   if (input === null) return null;
   if (!Array.isArray(input) || input.some(m => !(ADULT_MODULES as readonly unknown[]).includes(m))) return undefined;
-  const chosen = ADULT_MODULES.filter(m => input.includes(m));
-  return chosen.length === ADULT_MODULES.length ? null : chosen.join(',');
+  return ADULT_MODULES.filter(m => input.includes(m)).join(',');
 }
 
 /**

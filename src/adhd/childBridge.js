@@ -75,6 +75,43 @@
     if (!retry) setTimeout(function () { if (toastEl) toastEl.style.display = 'none'; }, 2500);
   }
 
+  // ───────────────────────── 報告裡的「添加医助」二維碼（同成人 ADHD 的 bridge.js）─────────────────────────
+  var QR_ID = 'sxk-assistant-qr';
+  var QR_TITLE = '添加医助，了解后续安排';
+  var qrSrc = '';
+  function paintQr() {
+    var rep = document.querySelector('#main .report');
+    if (!qrSrc || !rep || document.getElementById(QR_ID)) return;
+    var box = document.createElement('section');
+    box.id = QR_ID;
+    box.style.cssText = 'margin-top:24px;padding:20px;border:1px solid rgba(22,45,34,.14);border-radius:16px;background:#fff;' +
+      'display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;break-inside:avoid';
+    var title = document.createElement('h3');
+    title.textContent = QR_TITLE;
+    title.style.cssText = 'margin:0;font-size:17px';
+    var img = document.createElement('img');
+    img.alt = '医助二维码';
+    img.src = qrSrc;
+    img.style.cssText = 'width:168px;height:168px;object-fit:contain';
+    var hint = document.createElement('p');
+    hint.className = 'noPrint';
+    hint.textContent = '微信内长按二维码即可识别添加。';
+    hint.style.cssText = 'margin:0;font-size:13px;opacity:.7';
+    box.appendChild(title);
+    box.appendChild(img);
+    box.appendChild(hint);
+    rep.appendChild(box);
+  }
+  /** `token`：受評者的通行證（看他歸屬單位自己的那一張）；後台檢視不帶。 */
+  function watchReport(token) {
+    fetch('/api/wecom-qr', token ? { headers: { Authorization: 'Bearer ' + token } } : {})
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .catch(function () { return {}; })
+      .then(function (d) { qrSrc = (d && typeof d.url === 'string' && d.url) || '/kefu-qr.jpg'; paintQr(); });
+    var main = document.getElementById('main');
+    if (main) new MutationObserver(paintQr).observe(main, { childList: true });
+  }
+
   // ───────────────────────── 只讀檢視 ─────────────────────────
   if (viewId || adminViewId) {
     var admin = !!adminViewId;
@@ -125,6 +162,7 @@
       try {
         // 頁首的導覽、報告裡「返回本次量表」都收起來（只讀）；頁首的字標不能點回首頁。
         addStyle('.headerIn nav,.report>.crumb{display:none!important}.headerIn .brand{pointer-events:none}');
+        watchReport(admin ? '' : token);
         window.go('report');
       } catch (e2) {
         document.body.textContent = '这份结果读取失败（' + (e2 && e2.message || '') + '）。';
@@ -165,11 +203,39 @@
     return false;
   }
 
+  /** 節點的關注程度（客戶頁面 Overview 的 levelOf，字要跟 src/adhd/childPayload.ts 的 CHILD_TIERS 一樣）。 */
+  function levelText(n) {
+    var l = n && n.level;
+    if (l === 'priority' || l === '显著') return '重点关注';
+    if (l === 'review' || l === '中等') return '进一步关注';
+    if (l === '轻微') return '适度关注';
+    return l === 'observe' ? '常规关注' : '仅看分数';
+  }
+
+  /** 已完成的量表各維度的分數與關注程度（用客戶頁面自己的計分，同報告「本次结果一览」）；算不出來回 undefined。 */
+  function summaryOf(session) {
+    try {
+      var forms = [];
+      for (var id in session.records) {
+        var r = session.records[id];
+        var f = (window.FORMS && window.FORMS[id]) || (window.LEGACY_FORMS && window.LEGACY_FORMS[id]);
+        if (!r || r.status !== 'done' || !f) continue;
+        var nodes = window.Nodes.get(f, r, session) || [];
+        if (id === 'chexi') nodes = nodes.filter(function (n) { return n.groupKind === 'factor'; });
+        nodes = nodes.slice(0, 40).map(function (n) {
+          return { label: String(n.label).slice(0, 100), value: String(n.value).slice(0, 200), level: levelText(n) };
+        });
+        if (nodes.length) forms.push({ id: id, title: String(f.title || id).slice(0, 100), nodes: nodes });
+      }
+      return forms.length ? { forms: forms } : undefined;
+    } catch (_) { return undefined; }
+  }
+
   function sendOne(session) {
     var body = JSON.stringify({
       module: 'child',
       clientCaseId: session.id,
-      payload: { format: FORMAT, version: 1, session: session },
+      payload: { format: FORMAT, version: 1, session: session, summary: summaryOf(session) },
     });
     if (sent[session.id] === body) return;
     fetch(SAVE_URL, {
@@ -211,6 +277,7 @@
         return r;
       };
     }
+    watchReport(userToken);
     // 這台裝置上原本就有、還沒送過的也補送一次（`state` 是客戶頁面頂層的 let，別的 script 讀得到）。
     try { later(state); } catch (_) {} // eslint-disable-line no-undef
 

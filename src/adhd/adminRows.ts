@@ -6,7 +6,7 @@
  */
 
 import { PSYCH_AREAS, PSYCH_TIERS, psychResult } from './psychPayload';
-import { childDoneIds } from './childPayload';
+import { CHILD_TIERS, childDoneIds, childSummaryOf, childTopTier } from './childPayload';
 
 export const ADHD_PAGE_SIZE = 100;
 
@@ -127,10 +127,12 @@ export function psychExportCellsOf(payload: unknown): (string | number | null)[]
   ];
 }
 
-// ── 兒少 ADHD（2026-12-13）：導出的欄位。存的是客戶頁面的備份（`childPayload.ts`），裡面沒有分數（報告是頁面畫的時候才算），
-// 所以只列孩子的基本資料與完成了哪幾份量表；分數看報告。
+// ── 兒少 ADHD（2026-12-13）：導出的欄位。孩子的基本資料讀客戶頁面的備份；分數讀 bridge 用頁面自己的計分算好、
+// 一起存下的摘要（`childPayload.ts` 的 `summary`，同報告「本次结果一览」），伺服器不重算。每個孩子適用的量表不同，
+// 所以分數放在一格裡、一份量表一行。
 export const CHILD_EXPORT_HEADER: readonly string[] = [
-  '孩子称呼', '电话', '单位', '评估日期', '出生日期', '性别', '在读年级', '填写人', '关注方向', '已完成量表（份）', '已完成的量表',
+  '孩子称呼', '电话', '单位', '评估日期', '出生日期', '性别', '在读年级', '填写人', '关注方向', '已完成量表（份）',
+  '最高关注程度', ...CHILD_TIERS.slice(0, 3).map(t => `${t.title}（项）`), '各量表分数',
 ];
 const CHILD_FOCUS: Record<string, string> = { both: '注意力与学习', attention: '注意力与多动', learning: '学习困难' };
 const CHILD_SEX: Record<string, string> = { male: '男', female: '女' };
@@ -140,6 +142,8 @@ export function childExportCellsOf(payload: unknown): (string | number | null)[]
   const s = obj(obj(payload)?.session);
   const grade = num(s?.grade);
   const done = childDoneIds(payload);
+  const forms = childSummaryOf(payload);
+  const nodes = forms ? forms.flatMap(f => f.nodes) : [];
   return [
     str(s?.dob),
     CHILD_SEX[str(s?.sex)] ?? '',
@@ -147,6 +151,10 @@ export function childExportCellsOf(payload: unknown): (string | number | null)[]
     str(s?.role),
     CHILD_FOCUS[str(s?.focus)] ?? str(s?.focus),
     done.length,
-    done.join('、'),
+    childTopTier(forms)?.title ?? '',
+    ...CHILD_TIERS.slice(0, 3).map(t => (forms ? nodes.filter(n => n.level === t.title).length : null)),
+    forms
+      ? forms.map(f => `${f.title}：${f.nodes.map(n => `${n.label} ${n.value}（${n.level}）`).join('；')}`).join('\n')
+      : '',
   ];
 }

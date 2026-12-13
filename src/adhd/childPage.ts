@@ -4,7 +4,8 @@
  * 「家长离线版」（`window.OFFLINE_FAMILY===true`），登入、存檔、只讀檢視由 `childBridge.js` 接到我們的伺服器
  * （同成人那兩頁：存進 `adhd_assessments`，`module = 'child'`，後台一起看）。
  *
- * 站上那一份跟原檔差兩處：離線版開關的 `false` 換成 `true`；`<head>` 後面多一行 bridge。
+ * 站上那一份跟原檔的差別：離線版開關的 `false` 換成 `true`；`<head>` 後面多一行 bridge；
+ * `CHILD_TEXT_PATCHES` 那幾句字（使用者 2026-12-13：「離線版」「保存在當前瀏覽器」在我們站上不對，品牌字不出現在 arscreen）。
  * bridge 放在 `<head>`（不是 `</body>` 前）：頁面的程式一跑就讀本機紀錄，只讀檢視要趕在那之前把本機儲存換掉。
  * 純函式，不碰檔案系統。
  */
@@ -25,11 +26,46 @@ export const CHILD_PAGE_PROBES: readonly { name: string; text: string }[] = [
   { name: 'state（一開頁就讀本機紀錄）', text: "let state=Vault.load(),screen='home'" },
   { name: 'go（換頁）', text: 'function go(to){' },
   { name: '整體報告', text: 'function report(s){' },
+  { name: '各量表的判定（bridge 存分數摘要用）', text: 'window.Nodes = ' },
 ];
 
 /** 原檔裡的開關，與換上去的值。 */
 export const CHILD_OFFLINE_OFF = 'window.OFFLINE_FAMILY=false;';
 export const CHILD_OFFLINE_ON = 'window.OFFLINE_FAMILY=true;';
+
+/**
+ * 換字（每一句在原檔要恰好出現一次，否則丟錯）。只換頁面外框與離線版的說明；
+ * 量表題目、計分、出處（含《森心康…量表》這類量表名）一個字不動。
+ */
+export const CHILD_TEXT_PATCHES: readonly (readonly [from: string, to: string])[] = [
+  ['<title>森心康 · 儿童注意力与学习评估</title>', '<title>儿童注意力与学习评估</title>'],
+  ['aria-label="森心康评估首页"', 'aria-label="评估首页"'],
+  ['<span>森心康</span></button>', '<span>儿少评估</span></button>'],
+  ['<b>森心康</b><span>儿童注意力与学习评估</span>', '<b>儿童注意力与学习评估</b>'],
+  ["'森心康 · 家长离线版'", "'家长填写'"],
+  ['<div class="eyebrow">森心康 · 家庭观察</div>', '<div class="eyebrow">家庭观察</div>'],
+  ["'森心康_家庭评估_'", "'家庭评估_'"],
+  [
+    '在这台设备上填写量表并查看图示报告。进度保存在当前浏览器，完成后可打印报告或导出记录。',
+    '填写量表并查看图示报告，可以分次完成。每完成一份量表，结果会保存到您的账号，之后可以再次查看或打印报告。',
+  ],
+  [
+    '请把 HTML 保存到设备，用浏览器打开。在同一位置用同一浏览器打开文件，可从“我的记录”继续。若要换设备，在记录中导出备份，再到另一台设备的“我的记录”导入。',
+    '点击选项后，填写进度会保存在当前浏览器，用同一设备和浏览器可从“我的记录”继续。每完成一份量表，结果会保存到您的账号；换设备登录后，可在首页“我的结果”查看报告。',
+  ],
+  [
+    '打开整体报告，选择“打印 / 保存 PDF”即可留存结果。要向他人提供报告，可自行发送保存的 PDF。转发这个空白 HTML 文件，接收者可以在自己的设备上开始填写。',
+    '打开整体报告，选择“打印 / 保存 PDF”即可留存结果。要向他人提供报告，可自行发送保存的 PDF。',
+  ],
+  [
+    '本次记录保存在这个浏览器。共享设备上的其他使用者也可能看到，请按需导出备份、清除记录。',
+    '填写进度保存在这个浏览器；每完成一份量表，结果会保存到您的账号。使用共享设备时，填完请回首页退出登录。',
+  ],
+  [
+    '在这台设备上继续填写、查看报告或导入家庭交回的记录。',
+    '继续填写或查看这台设备上的评估记录。已完成的结果也保存在您的账号里。',
+  ],
+];
 
 export function childBridgeTag(bridgeVersion: string): string {
   if (!/^[0-9a-f]{8,64}$/.test(bridgeVersion)) throw new Error(`bridge 版本格式不對：${bridgeVersion}`);
@@ -42,7 +78,13 @@ export function patchChildPage(original: string, bridgeVersion: string): string 
   if (missing.length) throw new Error(`兒少頁面少了：${missing.join('、')}。客戶換版了？先看 ${CHILD_BRIDGE_FILE}。`);
   const sw = original.split(CHILD_OFFLINE_OFF);
   if (sw.length !== 2) throw new Error(`兒少頁面的離線版開關（${CHILD_OFFLINE_OFF}）不是恰好一個。客戶換版了？`);
-  const head = sw.join(CHILD_OFFLINE_ON).split('<head>');
+  let text = sw.join(CHILD_OFFLINE_ON);
+  for (const [from, to] of CHILD_TEXT_PATCHES) {
+    const parts = text.split(from);
+    if (parts.length !== 2) throw new Error(`兒少頁面要換的字不是恰好一個：${from.slice(0, 20)}…。客戶換版了？`);
+    text = parts.join(to);
+  }
+  const head = text.split('<head>');
   if (head.length !== 2) throw new Error('兒少頁面的 <head> 不是恰好一個，不知道 bridge 插在哪裡。');
   return `${head[0]}<head>${childBridgeTag(bridgeVersion)}${head[1]}`;
 }

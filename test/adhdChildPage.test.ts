@@ -7,12 +7,13 @@ import {
   CHILD_OFFLINE_ON,
   CHILD_PAGE_FILE,
   CHILD_PAGE_PROBES,
+  CHILD_TEXT_PATCHES,
   childBridgeTag,
   patchChildPage,
 } from '../src/adhd/childPage';
 import { ADULT_MODULES, ADULT_PAGES, patchPage } from '../src/adhd/page';
 import { CLIENT_CASE_ID, checkModulePayload } from '../src/adhd/payload';
-import { CHILD_PAYLOAD_FORMAT, checkChildPayload } from '../src/adhd/childPayload';
+import { CHILD_PAYLOAD_FORMAT, CHILD_TIERS, checkChildPayload } from '../src/adhd/childPayload';
 import { CHILD_EXPORT_HEADER, childExportCellsOf } from '../src/adhd/adminRows';
 
 const root = join(__dirname, '..');
@@ -30,11 +31,18 @@ describe('兒少 ADHD 頁面（src/adhd/childPage.ts）', () => {
     for (const p of CHILD_PAGE_PROBES) expect(original.includes(p.text), p.name).toBe(true);
   });
 
-  it('站上那一份只差兩處：離線版開關換成 true、<head> 後多一行 bridge', () => {
+  it('站上那一份只差：離線版開關換成 true、<head> 後多一行 bridge、CHILD_TEXT_PATCHES 那幾句字', () => {
     const patched = patchPage(ADULT_PAGES.child, original, V);
     expect(patched).toBe(patchChildPage(original, V));
     expect(patched).not.toContain(CHILD_OFFLINE_OFF);
-    expect(patched.replace(childBridgeTag(V), '').replace(CHILD_OFFLINE_ON, CHILD_OFFLINE_OFF)).toBe(original);
+    let back = patched.replace(childBridgeTag(V), '').replace(CHILD_OFFLINE_ON, CHILD_OFFLINE_OFF);
+    for (const [from, to] of CHILD_TEXT_PATCHES) {
+      expect(back.split(to), to).toHaveLength(2);
+      back = back.replace(to, from);
+    }
+    expect(back).toBe(original);
+    // 頁面外框不再出現品牌字與「離線版」；剩下的都是量表出處／量表名與機構功能（離線版走不到）。
+    expect(patched).not.toMatch(/家长离线版|<title>森心康|<span>森心康<\/span>|<b>森心康<\/b>/);
     // bridge 要在頁面所有 script 之前（頁面一載入就讀本機紀錄）。
     expect(patched.indexOf(childBridgeTag(V))).toBeLessThan(patched.indexOf('<script>'));
     expect(patched.indexOf(CHILD_OFFLINE_ON)).toBeLessThan(patched.indexOf('window.OFFLINE_FAMILY===true'));
@@ -56,6 +64,8 @@ describe('兒少 ADHD 頁面（src/adhd/childPage.ts）', () => {
     expect(bridge).toContain("VAULT_PREFIX = 'sxk.family.records.v1.'");
     expect(bridge).toContain(`CASE_ID = ${CLIENT_CASE_ID}`);
     expect(bridge).toContain("module: 'child'");
+    // 關注程度的字兩邊要一樣（列表的結論、標紅、導出都靠它）。
+    for (const t of CHILD_TIERS) expect(bridge).toContain(`'${t.title}'`);
     // 純 ES5 寫法，跟客戶頁面同一個執行環境：不 import、不用箭頭函式。
     expect(bridge).not.toMatch(/^\s*import\s|=>/m);
   });
@@ -99,6 +109,30 @@ describe('兒少 ADHD 的存檔檢查（src/adhd/childPayload.ts）', () => {
     expect(checkChildPayload(bad).ok).toBe(false);
   });
 
+  it('帶 bridge 算的分數摘要：列表寫最高的關注程度，導出有分數', () => {
+    const summary = {
+      forms: [
+        {
+          id: 'snap',
+          title: 'SNAP-IV 家长评量表',
+          nodes: [
+            { label: '注意力不足', value: '均分 2.00 / 3', level: '重点关注' },
+            { label: '过动与冲动', value: '均分 1.00 / 3', level: '常规关注' },
+          ],
+        },
+      ],
+    };
+    const check = checkChildPayload({ ...payload, summary });
+    expect(check).toEqual({
+      ok: true,
+      summary: { subjectName: '小明', conclusionStatus: 'priority', conclusionTitle: '重点关注 · 已完成 1 份量表' },
+    });
+    expect(childExportCellsOf({ ...payload, summary }).slice(5)).toEqual([
+      1, '重点关注', 1, 0, 0, 'SNAP-IV 家长评量表：注意力不足 均分 2.00 / 3（重点关注）；过动与冲动 均分 1.00 / 3（常规关注）',
+    ]);
+    expect(checkChildPayload({ ...payload, summary: { forms: [{ id: 'snap' }] } }).ok).toBe(false);
+  });
+
   it('成人的檢查不收兒少的備份（模組送錯）', () => {
     expect(checkModulePayload('adhd', payload).ok).toBe(false);
     expect(checkModulePayload('psych', payload).ok).toBe(false);
@@ -107,7 +141,7 @@ describe('兒少 ADHD 的存檔檢查（src/adhd/childPayload.ts）', () => {
   it('導出的欄位與表頭對得上', () => {
     const cells = childExportCellsOf(payload);
     expect(cells).toHaveLength(CHILD_EXPORT_HEADER.length - 4);
-    expect(cells).toEqual(['2017-03-01', '男', '小学三年级', '母亲', '注意力与学习', 1, 'snap']);
-    expect(childExportCellsOf(null)).toEqual(['', '', '', '', '', 0, '']);
+    expect(cells).toEqual(['2017-03-01', '男', '小学三年级', '母亲', '注意力与学习', 1, '', null, null, null, '']);
+    expect(childExportCellsOf(null)).toEqual(['', '', '', '', '', 0, '', null, null, null, '']);
   });
 });

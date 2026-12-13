@@ -160,12 +160,20 @@ function brandFont(): Plugin {
  * 其他模式這個外掛什麼都不做。開發時 `/assess/` 由伺服器現組（`server.ts`）。
  */
 export const ADHD_DOCUMENT_TITLE = '成人 ADHD 筛查';
+/** `VITE_ADHD_AGE_HOME=1`（先選儿少／成人）時的靜態標題，同 `AdhdShell.tsx` 的 `AGE_HOME_TITLE`：分享卡不寫「成人」。 */
+export const ADHD_AGE_HOME_DOCUMENT_TITLE = 'ADHD注意力与执行功能筛查';
 
 function adhdAssess(): Plugin {
   const on = process.env.VITE_APP_MODE === 'adhd';
   return {
     name: 'sxk-adhd-assess',
-    transformIndexHtml: html => (on ? html.replace(/<title>[^<]*<\/title>/, `<title>${ADHD_DOCUMENT_TITLE}</title>`) : html),
+    transformIndexHtml: html =>
+      on
+        ? html.replace(
+            /<title>[^<]*<\/title>/,
+            `<title>${process.env.VITE_ADHD_AGE_HOME === '1' ? ADHD_AGE_HOME_DOCUMENT_TITLE : ADHD_DOCUMENT_TITLE}</title>`,
+          )
+        : html,
     async generateBundle() {
       if (!on) return;
       const { buildPageFiles } = await import('./src/adhd/pageFiles');

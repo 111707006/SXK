@@ -27,6 +27,7 @@ export const CHILD_PAGE_PROBES: readonly { name: string; text: string }[] = [
   { name: 'go（換頁）', text: 'function go(to){' },
   { name: '整體報告', text: 'function report(s){' },
   { name: '各量表的判定（bridge 存分數摘要用）', text: 'window.Nodes = ' },
+  { name: '舊版題庫（只讀檢視檢查舊資料用）', text: 'window.LEGACY_FORMS=' },
 ];
 
 /** 原檔裡的開關，與換上去的值。 */

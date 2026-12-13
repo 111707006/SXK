@@ -15,10 +15,13 @@ import {
 } from './adminRows';
 import type { AdultModule } from './page';
 
-const SHEET: Record<AdultModule, { name: string; header: readonly string[]; cells: (p: unknown) => (string | number | null)[] }> = {
+const SHEET: Record<
+  AdultModule,
+  { name: string; header: readonly string[]; cells: (p: unknown) => (string | number | null)[]; wrapLast?: boolean }
+> = {
   adhd: { name: '成人ADHD评估', header: EXPORT_HEADER, cells: exportCellsOf },
   psych: { name: '情绪行为筛查', header: PSYCH_EXPORT_HEADER, cells: psychExportCellsOf },
-  child: { name: '儿少ADHD评估', header: CHILD_EXPORT_HEADER, cells: childExportCellsOf },
+  child: { name: '儿少ADHD评估', header: CHILD_EXPORT_HEADER, cells: childExportCellsOf, wrapLast: true },
 };
 
 /** `成人ADHD评估-YYYYMMDD.xlsx`／`情绪行为筛查-YYYYMMDD.xlsx`，日期是中國時間的今天。 */
@@ -47,6 +50,12 @@ export async function adhdWorkbook(
   sheet.columns.forEach(c => {
     c.width = 14;
   });
+  // 兒少最後一欄「各量表分数」一份量表一行：加寬、自動換行、靠上。
+  if (spec.wrapLast) {
+    const last = sheet.getColumn(spec.header.length);
+    last.width = 70;
+    last.alignment = { wrapText: true, vertical: 'top' };
+  }
   sheet.views = [{ state: 'frozen', ySplit: 1 }];
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

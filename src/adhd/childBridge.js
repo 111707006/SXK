@@ -136,38 +136,39 @@
     };
     try { Object.defineProperty(window, 'localStorage', { value: fake, configurable: true }); } catch (_) {}
 
-    // 客戶頁面一載入就讀本機紀錄，所以這一筆要在它之前同步拿到、放進（記憶體裡的）本機紀錄。
-    var problem = '';
-    try {
-      var xhr = new XMLHttpRequest();
-      xhr.open('GET', (admin ? '/api/admin/adhd/assessments/' : SAVE_URL + '/') + encodeURIComponent(id), false);
-      xhr.setRequestHeader('Authorization', 'Bearer ' + token);
-      xhr.send(null);
-      if (xhr.status === 401 && !admin) { toLogin(); return; }
-      if (xhr.status !== 200) throw new Error(String(xhr.status));
-      var payload = JSON.parse(xhr.responseText).payload;
-      var session = payload && payload.session;
-      if (!payload || payload.format !== FORMAT || !session || typeof session.id !== 'string') throw new Error('format');
-      mem[VAULT_PREFIX + 'view'] = JSON.stringify({
-        at: new Date().toISOString(),
-        parents: [],
-        state: { version: 1, active: session.id, sessions: [session] },
-      });
-    } catch (e) {
-      problem = '这份结果读取失败（' + (e && e.message || '') + '）。';
-    }
+    var fetched = fetch((admin ? '/api/admin/adhd/assessments/' : SAVE_URL + '/') + encodeURIComponent(id), {
+      headers: { Authorization: 'Bearer ' + token },
+      cache: 'no-store',
+    }).then(function (r) {
+      if (r.status === 401 && !admin) { toLogin(); throw new Error('401'); }
+      if (!r.ok) throw new Error(String(r.status));
+      return r.json();
+    });
+    // 讓 rejection 有人接（DOMContentLoaded 之前就失敗時不要變成 unhandled）。
+    fetched.catch(function () {});
 
     whenReady(function () {
-      if (problem) { document.body.textContent = problem; showPage(); return; }
-      try {
-        // 頁首的導覽、報告裡「返回本次量表」都收起來（只讀）；頁首的字標不能點回首頁。
-        addStyle('.headerIn nav,.report>.crumb{display:none!important}.headerIn .brand{pointer-events:none}');
+      function failed(e) {
+        document.body.textContent = '这份结果读取失败（' + (e && e.message || '') + '）。';
+        showPage();
+      }
+      fetched.then(function (body) {
+        var payload = body && body.payload;
+        if (!payload || payload.format !== FORMAT || !payload.session) throw new Error('format');
+        // 存下的那一份是受評者端送上來的，不能直接拿去畫：先過客戶頁面自己對「匯入的備份」做的那一套檢查
+        //（Vault.normalize：欄位型別、值域、題號都要對得上題庫），不過就不畫（code review 2026-12-14）。
+        var forms = Object.assign({}, window.LEGACY_FORMS, window.FORMS);
+        var session = window.Vault.normalize(payload.session, forms, false);
+        // 頁面此時讀到的是空的本機紀錄（上面換成記憶體裡的了）；`state` 是客戶頁面頂層的 let。
+        state.sessions = [session]; // eslint-disable-line no-undef
+        state.active = session.id; // eslint-disable-line no-undef
+        // 只讀：頁首導覽、報告裡「返回本次量表」、頁尾的說明鈕、匯出／匯入都收起來，頁首的字標不能點回首頁。
+        addStyle('.headerIn nav,.report>.crumb,footer.footer button,[data-act="export"],[data-act="import"]{display:none!important}' +
+          '.headerIn .brand{pointer-events:none}');
         watchReport(admin ? '' : token);
         window.go('report');
-      } catch (e2) {
-        document.body.textContent = '这份结果读取失败（' + (e2 && e2.message || '') + '）。';
-      }
-      showPage();
+        showPage();
+      }).catch(failed);
     });
     return;
   }
@@ -191,7 +192,11 @@
     set(OWNER_KEY, me);
   }
 
-  /** 每一次評估上一次送出去的內容（一樣就不再送）。 */
+  /**
+   * 每一次評估上一次送出去時「會進報告的那一部分」（`reportKey`）。一樣就不再送：
+   * 客戶頁面每點一個選項都存一次本機，草稿階段的作答不必每一題都上傳（code review 2026-12-14：
+   * 一個孩子兩百多題，同一條網路幾個家庭一起填會撞到 /api 的限流）。草稿留在本機，那一份量表按完成時才一起送。
+   */
   var sent = {};
   var timer = null;
   var pending = null;
@@ -231,23 +236,47 @@
     } catch (_) { return undefined; }
   }
 
-  function sendOne(session) {
-    var body = JSON.stringify({
-      module: 'child',
-      clientCaseId: session.id,
-      payload: { format: FORMAT, version: 1, session: session, summary: summaryOf(session) },
+  /** 孩子的基本資料＋已完成的量表：這些變了才需要再存一次。 */
+  function reportKey(session) {
+    var done = {};
+    Object.keys(session.records).sort().forEach(function (id) {
+      var r = session.records[id];
+      if (r && r.status === 'done') done[id] = r;
     });
-    if (sent[session.id] === body) return;
-    fetch(SAVE_URL, {
+    return JSON.stringify([session.name, session.role, session.dob, session.date, session.grade, session.sex,
+      session.focus, session.concern, done]);
+  }
+
+  function post(session, withSummary) {
+    return fetch(SAVE_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + userToken },
-      body: body,
+      body: JSON.stringify({
+        module: 'child',
+        clientCaseId: session.id,
+        payload: { format: FORMAT, version: 1, session: session, summary: withSummary ? summaryOf(session) : undefined },
+      }),
+    });
+  }
+
+  function sendOne(session) {
+    var key = reportKey(session);
+    if (sent[session.id] === key) return;
+    post(session, true).then(function (r) {
+      // 400＝伺服器不收這一份的形狀。先當成是分數摘要的問題，不帶摘要再送一次（報告照樣看得到，只是列表沒有結論）。
+      return r.status === 400 ? post(session, false) : r;
     }).then(function (r) {
       if (r.status === 401) { toLogin(); return; }
-      // 400＝這一份形狀伺服器不收（例如稱呼太長）：記下來不再重送，本機那一份還在。
-      if (r.ok || r.status === 400) sent[session.id] = body;
-      if (r.ok) toast('结果已保存到您的账号');
-      else if (r.status !== 400) throw new Error(String(r.status));
+      if (r.ok) { sent[session.id] = key; toast('结果已保存到您的账号'); return; }
+      if (r.status === 400) {
+        // 還是不收（例如內容超過上限）：不再自動重送，但要講，不能讓家長以為存了。
+        sent[session.id] = key;
+        toast('「' + String(session.name).slice(0, 20) + '」的结果未能保存到账号，请先在“我的记录”导出备份，并联系工作人员。', function () {
+          if (toastEl) toastEl.style.display = 'none';
+        });
+        return;
+      }
+      throw new Error(String(r.status));
     }).catch(function () {
       toast('结果尚未保存到账号，点这里重试', function () { sync(pending); });
     });
@@ -278,6 +307,7 @@
       };
     }
     watchReport(userToken);
+    // 匯入的備份（「导入记录」）也會存進帳號、本機刪掉的不會從帳號刪：帳號裡的是完成過的評估的紀錄（同成人那兩項）。
     // 這台裝置上原本就有、還沒送過的也補送一次（`state` 是客戶頁面頂層的 let，別的 script 讀得到）。
     try { later(state); } catch (_) {} // eslint-disable-line no-undef
 

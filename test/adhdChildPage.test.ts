@@ -66,6 +66,11 @@ describe('兒少 ADHD 頁面（src/adhd/childPage.ts）', () => {
     expect(bridge).toContain("module: 'child'");
     // 關注程度的字兩邊要一樣（列表的結論、標紅、導出都靠它）。
     for (const t of CHILD_TIERS) expect(bridge).toContain(`'${t.title}'`);
+    // 只讀檢視：存下的那一份要先過客戶頁面自己的 Vault.normalize 才畫（它是別的帳號送上來的），不直接塞進本機紀錄。
+    expect(bridge).toContain('window.Vault.normalize(payload.session, forms, false)');
+    expect(bridge).not.toMatch(/XMLHttpRequest|mem\[VAULT_PREFIX/);
+    // 草稿階段不每一題都上傳：比的是「會進報告的那一部分」。
+    expect(bridge).toContain('if (sent[session.id] === key) return;');
     // 純 ES5 寫法，跟客戶頁面同一個執行環境：不 import、不用箭頭函式。
     expect(bridge).not.toMatch(/^\s*import\s|=>/m);
   });

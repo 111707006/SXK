@@ -58,8 +58,10 @@ export type AdultModule = (typeof ADULT_MODULES)[number];
 
 export interface AdultPage {
   module: AdultModule;
-  /** 給人看的名字（外殼、後台）。 */
+  /** 給人看的短名（後台的列表、篩選、導出，歷次結果那一行）。 */
   label: string;
+  /** 受評者端的全名：外殼頁首、登入卡、那一張卡的標題（使用者 2026-12-13：成人 ADHD 要寫全）。 */
+  title: string;
   /** 客戶原檔，相對於 repo 根目錄。 */
   file: string;
   /** 客戶頁面的版本，每一筆存檔都記這個值。 */
@@ -76,6 +78,7 @@ export const ADULT_PAGES: Record<AdultModule, AdultPage> = {
   adhd: {
     module: 'adhd',
     label: '成人 ADHD 筛查',
+    title: '成人ADHD注意力与执行功能筛查',
     file: ADHD_PAGE_FILE,
     version: ADHD_PAGE_VERSION,
     bridgeFile: ADHD_BRIDGE_FILE,
@@ -88,6 +91,7 @@ export const ADULT_PAGES: Record<AdultModule, AdultPage> = {
   psych: {
     module: 'psych',
     label: '情绪行为综合筛查',
+    title: '情绪行为综合筛查',
     file: 'PSY/情绪行为综合筛查量表_成人版_4.html',
     version: 'SXK-PSY-12-v2-4',
     bridgeFile: 'src/adhd/psychBridge.js',

@@ -541,7 +541,8 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
     },
     expertBooking: {
       wechatId: null,
-      wechatQrSrc: null,
+      // 「添加医助」二維碼（使用者 2026-12-13：同 T1 那一張）；後台「合作公司」分頁可以換。
+      wechatQrSrc: '/kefu-qr.jpg',
       specialistSource: 'company',
     },
     // 合作單位 `?c=` 照 B（ADR-0001）；分頁只留受評者列表與合作單位那一套。

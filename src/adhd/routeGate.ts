@@ -14,6 +14,8 @@ const EXACT = new Set([
   '/api/auth/sms/request',
   '/api/auth/sms/verify',
   '/api/company-brand',
+  // 「添加医助」二維碼（使用者 2026-12-13）：只回一個圖片網址，同 B。
+  '/api/wecom-qr',
   '/api/db/status',
   '/api/csp-report',
   '/api/admin',

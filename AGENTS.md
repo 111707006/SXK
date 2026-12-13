@@ -99,7 +99,8 @@
 │   │   ├── bridge.js      # 插進客戶頁面的唯一一支（純 ES5）：擋未登入、走到報告存 casePayload()、?view=／?admin-view= 只讀；換人清本機草稿
 │   │   ├── routeGate.ts   # adhd 這個程序只開哪些路徑（白名單，fail-closed）
 │   │   ├── payload.ts     # 存檔前的形狀檢查（不重算分數）；routes.ts 受評者三支；adminRoutes.ts／adminRows.ts／adminXlsx.ts 後台
-│   │   ├── AdhdShell.tsx  # 受評者端外殼：登入（B 的 AuthScreen、?c=）、歷次結果、開始新的評估
+│   │   ├── AdhdShell.tsx  # 受評者端外殼：登入（B 的 AuthScreen、?c=）、歷次結果、開始新的評估；頁尾「添加医助」二維碼（`/api/wecom-qr`，2026-12-13）；`VITE_ADHD_AGE_HOME` 開著時 `adhd.` 子網域先選「儿少／成人」
+│   │   ├── childPage.ts   # 兒少 ADHD 的 DEMO（2026-12-13）：客戶單頁 `CHILD/` 的離線版（只把 `OFFLINE_FAMILY` 換成 true），掛在 `/child/`，不登入、不存伺服器
 │   │   └── AdhdPeoplePanel.tsx # 後台「受评者列表」：列表、iframe 只讀報告、導出
 │   ├── security/          # csp.ts（CSP 指令、客戶單頁的雜湊政策）；staticGuard.ts（`dist/` 裡不給下載的檔：`server.cjs`、`.map`、點開頭的；SPA 兜底只回「像一頁」的路徑，像檔案的 404）
 │   ├── serviceRelations/  # 服务关系（ADR-0020，开关 `SERVICE_RELATIONS`，只在专案 A）：rules.ts 挂上／问家长／不动、改派与代填权限（纯函式）；
@@ -558,6 +559,7 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 | `DEV_INDEX_BASIS` | 后台汇总与导出的「发育指数」怎么算（使用者 2026-10-18：「两个都做，用开关来调整」，规格 `docs/specs/client-changes-2026-10-17.md` D21、§3.2b，A、B 都适用）：不设／`peer` ＝ 同龄估算（#68，`src/developmentIndex/developmentIndex.ts`）；`attainment` ＝ 达成率（客户 SXK-ASQ3 HTML 的 85／70／55 参考带，55 以下以 40 切成 75／70 是暂采，`src/developmentIndex/attainment.ts`；不要逐题作答，旧成绩也有数字）。两种都只出 100／90／80／75／70，栏位不变。只收 `peer`/`attainment`，认不得的值起不来 | 否 |
 | `VITE_UI_1022` | **建置期**（客戶 10/22 修改，#78，規格 `docs/specs/client-changes-2026-10-22-1-ui.md`，**只在專案 A**）：`1` ＝ 家長端改叫「家庭评估与训练平台」（網頁標題、頁首、歡迎語、頁尾版權；頁首不畫「森」字方塊；頁尾只留版權、兩個條款、備案號），靜態頁寫新的 title／description 與視覺隱藏的歡迎句（給微信分享卡）；家長端的字從 `src/wording1022.ts` 取。法律文字不改。B 的建置不讀（開不開逐位元相同）。不設或 `0` ＝ 一行不動。只收 `1`/`0`，認不得的值建置失敗 | 否 |
 | `VITE_MALL_OPEN` | **建置期**（#85，只在專案 A、只在 `VITE_UI_1022` 開著時有作用）：1022 開著時商城預設藏（導覽列「商城」、個人中心「商城订单明细」、商城頁、報告底下的相关产品）；`1` 才出現。只收 `1`/`0`，認不得的值建置失敗 | 否 |
+| `VITE_ADHD_AGE_HOME` | **建置期**（成人篩查，使用者 2026-12-13）：`1` ＝ `adhd.` 子網域先出「儿少／成人」選擇頁（`src/adhd/AdhdShell.tsx`）：儿少 → `/child/`（兒少 DEMO，`src/adhd/childPage.ts`）、成人 → 照舊登入。不設＝直接進成人。只收 `1` | 否 |
 | `VITE_ADMIN_UNITS_MERGED` | **建置期**（只在專案 A、只在伺服器開了合作單位 `A_COMPANIES` 時有作用，`src/admin/adminView.ts` 的 `unitsMergedView`）：`1` ＝ 後台拿掉「后台帐号」分頁，帳號併進「合作单位」：每個單位展開列出底下的帳號（单位管理者／推荐人，推薦人的單位看 `GET /referrers`）、機構可新增单位管理者、最下面「全域管理员」（新增、停用／启用）與「未挂单位的帐号」（只停用／启用）。只用現有端點，伺服器不改。B 的建置不讀。不設或 `0` ＝ 一行不動。只收 `1`/`0`，認不得的值建置失敗 | 否 |
 | `HOME_MEDIA` | 首页素材（客户 10/22，#87／#88，规格 `docs/specs/client-changes-2026-10-22-2-media.md`，**只在专案 A**）：`1` ＝ 后台「首页素材」（全域管理员）上传开屏、首页轮播与首页两张卡的图（11/03 第 7 页，`card_t1`／`card_training`；`home_media` 表，档案在 `MEDIA_DIR/home/`），家长端读公开端点 `GET /api/home/media`（Ledo 首页大图换成轮播）；`GET /api/home/config` 多带 `homeMedia`。不设或 `0` ＝ 后台那几支不注册、公开端点回空、首页照旧。B 设了不生效（启动印一行）。只收 `1`/`true`/`0`/`false`。**要先跑 `2026-10-23-home-media.sql` 与 `2026-11-07-home-media-cards.sql`**，nginx 要放宽那两支的上传上限（`deploy/nginx.conf`） | 否 |
 | `LEGAL_DOCS` | 后台可编辑的条款（客户 11/03 第 14 页，**只在专案 A**）：`1` ＝ 后台「条款」分页（全域管理员）编辑服务及免责条款、隐私保护条款（Markdown＋工具列＋即时预览，`legal_documents` 表），家长端条款弹窗读 `GET /api/legal`，没存过的那一份照旧画内建条款。不设或 `0` ＝ 后台两支不注册、家长端照旧。B 设了不生效。只收 `1`/`true`/`0`/`false`。**要先跑 `2026-11-07-legal-documents.sql`** | 否 |

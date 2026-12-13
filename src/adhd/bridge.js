@@ -122,6 +122,63 @@
     var kids = node.childNodes;
     if (kids) for (var k = 0; k < kids.length; k++) fixWording(kids[k]);
   }
+  // ───────────────────── 報告裡的「添加医助」二維碼（使用者 2026-12-13） ─────────────────────
+  // 報告（#r2_report）最後面加一塊：後台上傳的那一張（`/api/wecom-qr`：登入的人看他的合作單位，沒有退預設），
+  // 都沒有用內建的（同 T1）。圖先讀成 data:（列印、另存時不必再連一次）；拿不到圖就不加。
+  // 客戶頁面每次重畫報告都會把這一塊清掉，所以由下面的 MutationObserver 補回去。
+  var QR_TITLE = '添加医助，了解后续安排';
+  var QR_HINT = '微信内长按二维码即可识别添加。';
+  var QR_FALLBACK = '/kefu-qr.jpg';
+  var QR_ID = 'sxk-assistant-qr';
+  var qrData = '';
+  function paintQr() {
+    if (!qrData || typeof document.getElementById !== 'function') return;
+    var rep = document.getElementById('r2_report');
+    if (!rep || !rep.firstChild || document.getElementById(QR_ID)) return;
+    var box = document.createElement('section');
+    box.id = QR_ID;
+    box.style.cssText = 'margin-top:24px;padding:20px;border:1px solid rgba(22,45,34,.14);border-radius:16px;background:#fff;' +
+      'display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;break-inside:avoid';
+    var title = document.createElement('h3');
+    title.textContent = QR_TITLE;
+    title.style.cssText = 'margin:0;font-size:17px';
+    var img = document.createElement('img');
+    img.alt = '医助二维码';
+    img.src = qrData;
+    img.style.cssText = 'width:168px;height:168px;object-fit:contain';
+    var hint = document.createElement('p');
+    hint.className = 'noprint';
+    hint.textContent = QR_HINT;
+    hint.style.cssText = 'margin:0;font-size:13px;opacity:.7';
+    box.appendChild(title);
+    box.appendChild(img);
+    box.appendChild(hint);
+    rep.appendChild(box);
+  }
+  if (typeof fetch === 'function' && typeof FileReader === 'function') {
+    var qrHeaders = {};
+    var qrToken = adminViewId ? null : get(USER_TOKEN_KEY);
+    if (qrToken) qrHeaders.Authorization = 'Bearer ' + qrToken;
+    fetch('/api/wecom-qr', { headers: qrHeaders, cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (body) {
+        var u = body && typeof body.url === 'string' && body.url.indexOf('/media/wecom/') === 0 ? body.url : QR_FALLBACK;
+        return fetch(u);
+      })
+      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.blob(); })
+      .then(function (blob) {
+        return new Promise(function (resolve, reject) {
+          var fr = new FileReader();
+          fr.onload = function () { resolve(String(fr.result)); };
+          fr.onerror = reject;
+          fr.readAsDataURL(blob);
+        });
+      })
+      .then(function (d) { if (d.indexOf('data:image/') === 0) { qrData = d; paintQr(); } })
+      .catch(function () {});
+  }
+
   if (typeof MutationObserver === 'function') {
     new MutationObserver(function (list) {
       for (var m = 0; m < list.length; m++) {
@@ -129,6 +186,7 @@
         var added = list[m].addedNodes;
         if (added) for (var a = 0; a < added.length; a++) fixWording(added[a]);
       }
+      paintQr();
     }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
   }
   if (document.body) fixWording(document.body);

@@ -31,11 +31,18 @@ describe('APP_MODE=adhd 的路由', () => {
     '/api/handoff/config',
     '/api/home/config',
     '/api/legal',
-    '/api/wecom-qr',
     '/api/r/abc',
   ])('GET %s 是 404', async path => {
     const res = await client.get(path);
     expect(res.status).toBe(404);
+  });
+
+  it('GET /api/wecom-qr 開著（「添加医助」二維碼，2026-12-13）：只回一個圖片網址或 null', async () => {
+    const res = await client.get('/api/wecom-qr');
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(Object.keys(body)).toEqual(['url']);
+    expect(body.url === null || String(body.url).startsWith('/media/wecom/')).toBe(true);
   });
 
   it.each(['/api/report', '/api/db/save', '/api/expert-booking', '/api/handoff/start', '/internal/handoff/redeem'])(
@@ -55,6 +62,18 @@ describe('APP_MODE=adhd 的路由', () => {
     // 沒帶手機號 → 端點自己回 400，代表有走到端點
     expect((await client.postJson('/api/auth/sms/request', {})).status).toBe(400);
     expect((await client.get('/api/company-brand')).status).not.toBe(404);
+  });
+
+  it('/child/ 回兒少 DEMO 的離線版（開關是 true），/child 轉到 /child/', async () => {
+    const res = await client.get('/child/');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toMatch(/text\/html/);
+    const html = await res.text();
+    expect(html).toContain('window.OFFLINE_FAMILY=true;');
+    expect(html).not.toContain('window.OFFLINE_FAMILY=false;');
+    const bare = await client.request('/child', { redirect: 'manual' });
+    expect(bare.status).toBe(302);
+    expect(bare.headers.get('location')).toBe('/child/');
   });
 
   it('/assess/ 回客戶頁面，</body> 前多一行 bridge', async () => {
@@ -97,6 +116,8 @@ describe('adhdRouteVerdict', () => {
     ['/api/adhd/assessments', 'pass'],
     ['/api/admin/me', 'pass'],
     ['/api/admin', 'pass'],
+    ['/api/wecom-qr', 'pass'],
+    ['/api/wecom-qr/x', 'not_found'],
     ['/api/administrator', 'not_found'],
     ['/api/adhd', 'not_found'],
     ['/api/report', 'not_found'],

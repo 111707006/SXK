@@ -9,6 +9,8 @@ import { ClipboardList, FileText, LogOut, Plus } from 'lucide-react';
 import AuthScreen from '../components/AuthScreen';
 import { BrandMark } from '../components/BrandMark';
 import { BeianFooter } from '../components/BeianFooter';
+import { useWecomQrSrc } from '../components/useWecomQrSrc';
+import { CHILD_PAGE_LABEL, CHILD_PATH } from './childPage';
 import { ADULT_MODULES, ADULT_PAGES, ASSESS_PATH, moduleForHost, type AdultModule } from './page';
 
 /** 這幾個鍵 `bridge.js` 也用（`test/adhdShell.structure.test.ts` 比對兩邊一致）。 */
@@ -73,12 +75,77 @@ const when = (iso: string) => {
 /** 總入口的名字（`arscreen.cn`、本機）。 */
 export const PLATFORM_TITLE = '成人筛查平台';
 
+/** 「添加医助」那一塊的標題（使用者 2026-12-13）；`bridge.js` 在報告裡用同一句（結構測試比對）。 */
+export const ASSISTANT_QR_TITLE = '添加医助，了解后续安排';
+
+/**
+ * ADHD 入口先選「儿少／成人」（使用者 2026-12-13：之後要加兒少 ADHD）。**建置期開關** `VITE_ADHD_AGE_HOME=1` 才出現，
+ * 只在 `adhd.` 子網域；兒少連到 DEMO（`/child/`，`childPage.ts`）。選「成人」記在這個分頁（sessionStorage）。
+ */
+const AGE_HOME = import.meta.env.VITE_ADHD_AGE_HOME === '1';
+export const AGE_GROUP_KEY = 'sxk_adhd_age_group';
+export const AGE_HOME_TITLE = 'ADHD注意力与执行功能筛查';
+
+function readGroup(): string | null {
+  try {
+    return sessionStorage.getItem(AGE_GROUP_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** 頁尾的「添加医助」二維碼：後台上傳的那一張，沒有就用內建的（同 T1）。 */
+function AssistantQr() {
+  const src = useWecomQrSrc();
+  if (src === null) return null;
+  return (
+    <section id="assistant-qr" className="bg-white rounded-3xl border border-brand-stone/60 p-5 flex flex-col items-center gap-2 text-center">
+      <h2 className="text-sm font-black text-brand-forest">{ASSISTANT_QR_TITLE}</h2>
+      {src ? (
+        <img src={src} alt="医助二维码" className="w-40 h-40 rounded-2xl bg-white p-2 border border-brand-stone/60" />
+      ) : (
+        <div className="w-40 h-40 rounded-2xl bg-white border border-brand-stone/60" aria-hidden="true" />
+      )}
+      <p className="text-xs leading-relaxed text-brand-charcoal/70">微信内长按二维码即可识别添加。</p>
+    </section>
+  );
+}
+
+function AgeHome({ onAdult }: { onAdult: () => void }) {
+  const card = 'w-full rounded-3xl border p-6 text-left space-y-1';
+  return (
+    <div className="min-h-screen bg-brand-cream/40 flex flex-col items-center justify-center gap-5 p-4 text-brand-charcoal">
+      <h1 className="text-lg font-black text-brand-forest text-center">{AGE_HOME_TITLE}</h1>
+      <p className="text-xs text-brand-charcoal/70">请选择要做的筛查</p>
+      <div className="w-full max-w-md grid gap-3 sm:grid-cols-2">
+        <a href={CHILD_PATH} className={`${card} block bg-white border-brand-forest/40 hover:bg-brand-sage/20`}>
+          <span className="block text-base font-black text-brand-forest">儿少</span>
+          <span className="block text-xs text-brand-charcoal/70">{CHILD_PAGE_LABEL}</span>
+        </a>
+        <button
+          type="button"
+          onClick={onAdult}
+          className={`${card} bg-white border-brand-forest/40 hover:bg-brand-sage/20 cursor-pointer`}
+        >
+          <span className="block text-base font-black text-brand-forest">成人</span>
+          <span className="block text-xs text-brand-charcoal/70">成人注意力与执行功能筛查</span>
+        </button>
+      </div>
+      <BeianFooter />
+    </div>
+  );
+}
+
 export default function AdhdShell() {
   // 子網域只顯示一個模組（`moduleForHost`）；總入口全部都列。
   const hostModule = moduleForHost(window.location.hostname);
   const shown: readonly AdultModule[] = hostModule ? [hostModule] : ADULT_MODULES;
   // 子網域叫那一項筛查的名字；總入口叫平台（2026-12-02）。
-  const title = hostModule ? ADULT_PAGES[hostModule].label : PLATFORM_TITLE;
+  const title = hostModule ? ADULT_PAGES[hostModule].title : PLATFORM_TITLE;
+  // 從作答頁被轉回來登入（`?next=`）的人已經選過了，不再問。
+  const [group, setGroup] = useState<string | null>(() =>
+    AGE_HOME && hostModule === 'adhd' && !safeNext(window.location.search) ? readGroup() : 'adult',
+  );
   const [token, setToken] = useState<string | null>(() => read(USER_TOKEN_KEY));
   const [identity, setIdentity] = useState<string | null>(() => read(IDENTITY_KEY));
   const [allItems, setItems] = useState<ListItem[] | null>(null);
@@ -87,8 +154,8 @@ export default function AdhdShell() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    document.title = title;
-  }, [title]);
+    document.title = group === 'adult' ? title : AGE_HOME_TITLE;
+  }, [title, group]);
 
   const logout = useCallback(() => {
     clearSession();
@@ -116,6 +183,21 @@ export default function AdhdShell() {
       alive = false;
     };
   }, [token, logout]);
+
+  if (group !== 'adult') {
+    return (
+      <AgeHome
+        onAdult={() => {
+          try {
+            sessionStorage.setItem(AGE_GROUP_KEY, 'adult');
+          } catch {
+            /* 記不住就每次進站再選一次 */
+          }
+          setGroup('adult');
+        }}
+      />
+    );
+  }
 
   if (!token) {
     return (
@@ -166,7 +248,7 @@ export default function AdhdShell() {
       <main className="max-w-3xl mx-auto px-4 py-6 space-y-5">
         {shown.includes('adhd') && (
         <section className="bg-white rounded-3xl border border-brand-stone/60 p-5 space-y-3">
-          <h2 className="text-sm font-black text-brand-forest">{ADULT_PAGES.adhd.label}</h2>
+          <h2 className="text-sm font-black text-brand-forest">{ADULT_PAGES.adhd.title}</h2>
           <p className="text-xs leading-relaxed text-brand-charcoal/80">
             依序填写基本信息与四页量表，完成后查看筛查结果。结果会保存在您的账户里，之后可以在这里再次查看。
           </p>
@@ -191,7 +273,7 @@ export default function AdhdShell() {
 
         {shown.includes('psych') && (
         <section className="bg-white rounded-3xl border border-brand-stone/60 p-5 space-y-3">
-          <h2 className="text-sm font-black text-brand-forest">{ADULT_PAGES.psych.label}</h2>
+          <h2 className="text-sm font-black text-brand-forest">{ADULT_PAGES.psych.title}</h2>
           <p className="text-xs leading-relaxed text-brand-charcoal/80">
             了解最近 14 天的情绪与行为状况，共 35 题，约 5–10 分钟。完成后查看结果，结果会保存在您的账户里。
           </p>
@@ -234,6 +316,8 @@ export default function AdhdShell() {
             </ul>
           )}
         </section>
+
+        <AssistantQr />
       </main>
 
       <footer className="max-w-3xl mx-auto px-4 pb-8 text-center text-[11px] text-brand-charcoal/50">

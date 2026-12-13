@@ -144,8 +144,9 @@ import { Alerter, readAlertWebhook, wecomSender } from './src/alerts';
 import helmet from 'helmet';
 import { LLMClient, Config } from 'coze-coding-dev-sdk';
 import { adhdRouteVerdict } from './src/adhd/routeGate';
-import { buildPageFiles, readBuiltPageFiles } from './src/adhd/pageFiles';
+import { buildChildPage, buildPageFiles, readBuiltChildPage, readBuiltPageFiles } from './src/adhd/pageFiles';
 import { ADULT_PAGES } from './src/adhd/page';
+import { CHILD_PATH } from './src/adhd/childPage';
 import { createAdhdRouter } from './src/adhd/routes';
 import * as adhdAssessments from './src/db/adhdAssessments';
 
@@ -2638,7 +2639,8 @@ tier2Only.use(
 );
 // 專案 B：只掛客服二維碼那一個子目錄（使用者 2026-11-19 把「预约专家改成二維碼、各合作公司自己上傳」開給 B）。
 // B 沒有活動與片子，其餘 `/media` 照舊不掛。
-if (APP_MODE === 't1only') {
+// 成人篩查（2026-12-13）也掛：外殼頁尾與報告裡的「添加医助」二維碼。
+if (APP_MODE === 't1only' || APP_MODE === 'adhd') {
   app.use(
     '/media/wecom',
     express.static(path.join(MEDIA_DIR, 'wecom'), { index: false, redirect: false, maxAge: '1h' }),
@@ -4737,7 +4739,7 @@ function companySlugQuery(req: express.Request): string | null {
 app.get('/api/wecom-qr', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
-    if ((A_COMPANIES || APP_MODE === 't1only') && mysqlDb.isConfigured()) {
+    if ((A_COMPANIES || APP_MODE === 't1only' || APP_MODE === 'adhd') && mysqlDb.isConfigured()) {
       const lookup = headerUnitLookup({ serviceRelations: SERVICE_RELATIONS, userId: toDbUserId(currentUserId(req)), slug: companySlugQuery(req) });
       let companyId: number | null = null;
       if (lookup.kind === 'service_relation') companyId = await withTimeout(mysqlDb.findServiceActiveCompanyIdByUserId(lookup.userId), 2000);
@@ -5199,6 +5201,22 @@ if (APP_MODE === 'adhd') {
       res.type('application/javascript').send(files.bridge);
     });
   }
+}
+
+// 兒少 ADHD 的 DEMO（使用者 2026-12-13，`src/adhd/childPage.ts`）：客戶單頁的離線版，不登入、不存伺服器。只在 `APP_MODE=adhd`。
+if (APP_MODE === 'adhd') {
+  const childHtml =
+    process.env.NODE_ENV === 'production' ? readBuiltChildPage(path.join(process.cwd(), 'dist')) : buildChildPage(process.cwd());
+  const childCsp = CSP_MODE === 'off' ? null : cspHeaderValue(clientPageCspDirectives(childHtml));
+  app.get([CHILD_PATH, `${CHILD_PATH}index.html`], (req, res) => {
+    const [pathname, query] = req.originalUrl.split(/\?(.*)/s, 2);
+    if (pathname === CHILD_PATH.slice(0, -1)) {
+      return res.redirect(302, CHILD_PATH + (query ? `?${query}` : ''));
+    }
+    res.setHeader('Cache-Control', 'no-cache');
+    if (childCsp && CSP_MODE !== 'off') res.setHeader(cspHeaderName(CSP_MODE), childCsp);
+    res.type('html').send(childHtml);
+  });
 }
 
 // 成人 ADHD 受評者端的三支（src/adhd/routes.ts）。只在 `APP_MODE=adhd`。

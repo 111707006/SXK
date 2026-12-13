@@ -12,6 +12,15 @@
  */
 
 import { recolorPage } from './recolor';
+import {
+  CHILD_BRIDGE_FILE,
+  CHILD_BRIDGE_PATH,
+  CHILD_PAGE_FILE,
+  CHILD_PAGE_PROBES,
+  CHILD_PAGE_VERSION,
+  CHILD_PATH,
+  patchChildPage,
+} from './childPage';
 
 /**
  * 客戶頁面的版本。每一筆存檔都記這個值。
@@ -53,7 +62,7 @@ export const PAGE_PROBES: readonly { name: string; text: string }[] = [
  * 成人篩查平台的模組（使用者 2026-12-02：成人 ADHD 擴充成成人篩查平台，成人心理是第二個模組）。
  * 每個模組是一份客戶頁面＋自己的 bridge，掛在自己的路徑；存檔進同一張 `adhd_assessments`，以 `module` 欄分。
  */
-export const ADULT_MODULES = ['adhd', 'psych'] as const;
+export const ADULT_MODULES = ['adhd', 'psych', 'child'] as const;
 export type AdultModule = (typeof ADULT_MODULES)[number];
 
 export interface AdultPage {
@@ -72,6 +81,8 @@ export interface AdultPage {
   /** 建置時寫到 `dist/<distDir>/`。 */
   distDir: string;
   probes: readonly { name: string; text: string }[];
+  /** 這一頁自己的組法（兒少：不換色、bridge 放在 `<head>`，`childPage.ts`）。不給＝換色＋`</body>` 前插 bridge。 */
+  patch?: (original: string, bridgeVersion: string) => string;
 }
 
 export const ADULT_PAGES: Record<AdultModule, AdultPage> = {
@@ -119,7 +130,22 @@ export const ADULT_PAGES: Record<AdultModule, AdultPage> = {
       { name: '「开始新的填写」的確認（bridge 換掉「先保存档案」那一句）', text: "confirm('开始新的填写会清空本页内容。需要保留请先「保存档案」。继续？')" },
     ],
   },
+  // 兒少 ADHD（使用者 2026-12-13）：沒有自己的子網域，從 `adhd.` 的「儿少／成人」選擇頁進（`AdhdShell.tsx`）。
+  child: {
+    module: 'child',
+    label: '儿少 ADHD 筛查',
+    title: '儿童注意力与学习评估',
+    file: CHILD_PAGE_FILE,
+    version: CHILD_PAGE_VERSION,
+    bridgeFile: CHILD_BRIDGE_FILE,
+    path: CHILD_PATH,
+    bridgePath: CHILD_BRIDGE_PATH,
+    distDir: 'child',
+    probes: CHILD_PAGE_PROBES,
+    patch: patchChildPage,
+  },
 };
+
 
 /**
  * 子網域 → 這個入口只顯示哪一個模組（使用者 2026-12-02：「子網域你決定」）。看網址的第一段：
@@ -176,6 +202,7 @@ export function bridgeTag(bridgeVersion: string, bridgePath: string = BRIDGE_PAT
 
 /** 原檔 → 站上那一份（換色＋bridge 那一行）。探針少一個、`</body>` 不是恰好一個都丟錯。 */
 export function patchPage(page: AdultPage, original: string, bridgeVersion: string): string {
+  if (page.patch) return page.patch(original, bridgeVersion);
   const missing = page.probes.filter(p => !original.includes(p.text)).map(p => p.name);
   if (missing.length) {
     throw new Error(`客戶${page.label}頁面少了 bridge 依賴的東西：${missing.join('、')}。客戶換版了？先看 ${page.bridgeFile}。`);

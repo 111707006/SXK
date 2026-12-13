@@ -6,6 +6,7 @@
  */
 
 import { PSYCH_AREAS, PSYCH_TIERS, psychResult } from './psychPayload';
+import { childDoneIds } from './childPayload';
 
 export const ADHD_PAGE_SIZE = 100;
 
@@ -123,5 +124,29 @@ export function psychExportCellsOf(payload: unknown): (string | number | null)[]
     r ? PSYCH_TIERS[r.tier].title : '',
     r?.total ?? null,
     ...PSYCH_AREAS.map(a => r?.domains.find(d => d.key === a.key)?.score ?? null),
+  ];
+}
+
+// ── 兒少 ADHD（2026-12-13）：導出的欄位。存的是客戶頁面的備份（`childPayload.ts`），裡面沒有分數（報告是頁面畫的時候才算），
+// 所以只列孩子的基本資料與完成了哪幾份量表；分數看報告。
+export const CHILD_EXPORT_HEADER: readonly string[] = [
+  '孩子称呼', '电话', '单位', '评估日期', '出生日期', '性别', '在读年级', '填写人', '关注方向', '已完成量表（份）', '已完成的量表',
+];
+const CHILD_FOCUS: Record<string, string> = { both: '注意力与学习', attention: '注意力与多动', learning: '学习困难' };
+const CHILD_SEX: Record<string, string> = { male: '男', female: '女' };
+const CHILD_GRADES = ['未入小学', '小学一年级', '小学二年级', '小学三年级', '小学四年级', '小学五年级', '小学六年级', '初一', '初二', '初三', '高一', '高二', '高三'];
+/** 一份備份 → 導出那一行從「出生日期」之後的欄位。形狀不對的格子留空。 */
+export function childExportCellsOf(payload: unknown): (string | number | null)[] {
+  const s = obj(obj(payload)?.session);
+  const grade = num(s?.grade);
+  const done = childDoneIds(payload);
+  return [
+    str(s?.dob),
+    CHILD_SEX[str(s?.sex)] ?? '',
+    grade === null ? '' : grade === -1 ? '其他学段' : (CHILD_GRADES[grade] ?? ''),
+    str(s?.role),
+    CHILD_FOCUS[str(s?.focus)] ?? str(s?.focus),
+    done.length,
+    done.join('、'),
   ];
 }

@@ -156,7 +156,7 @@ describe('全域管理員設定每個帳號的模組', () => {
 
   it('列出每個帳號；設成只看 ADHD、設成通用', async () => {
     const list = await (await client.get('/api/admin/adhd/admin-modules', h('god'))).json();
-    expect(list.modules).toEqual(['adhd', 'psych']);
+    expect(list.modules).toEqual(['adhd', 'psych', 'child']);
     expect(list.accounts.find((a: any) => a.adminUserId === 2)).toEqual({ adminUserId: 2, all: false, modules: ['psych'] });
 
     const put = (body: unknown) =>
@@ -165,6 +165,10 @@ describe('全域管理員設定每個帳號的模組', () => {
     expect(db.modules[2]).toBe('adhd');
     expect((await put({ all: true })).status).toBe(200);
     expect(db.modules[2]).toBeNull();
+    // 取消「通用」那一下畫面送的是全部模組：要照勾的存，不能又變回通用。
+    const full = await put({ modules: ['adhd', 'psych', 'child'] });
+    expect(await full.json()).toEqual({ ok: true, all: false, modules: ['adhd', 'psych', 'child'] });
+    expect(db.modules[2]).toBe('adhd,psych,child');
     expect((await put({ modules: [] })).status).toBe(200);
     expect(db.modules[2]).toBe('');
     expect((await put({ modules: ['sleep'] })).status).toBe(400);
@@ -174,14 +178,18 @@ describe('全域管理員設定每個帳號的模組', () => {
 
 describe('adminModules 純函式', () => {
   it('NULL＝全部；認不得的值略過、不會變成全部；空字串＝一個都不看', () => {
-    expect(parseAdultModules(null)).toEqual(['adhd', 'psych']);
+    expect(parseAdultModules(null)).toEqual(['adhd', 'psych', 'child']);
     expect(parseAdultModules('psych,sleep')).toEqual(['psych']);
     expect(parseAdultModules('sleep')).toEqual([]);
     expect(parseAdultModules('')).toEqual([]);
   });
 
   it('剛好全部存成 NULL（以後新加的模組通用帳號也看得到）；認不得的值不收', () => {
-    expect(serializeAdultModules(['psych', 'adhd'])).toBeNull();
+    expect(serializeAdultModules(['psych', 'adhd'])).toBe('adhd,psych');
+    // 全部勾滿也照勾的存，不變回通用（2026-12-13：不然後台取消「通用」永遠存回通用，權限改不掉）。
+    expect(serializeAdultModules(['child', 'psych', 'adhd'])).toBe('adhd,psych,child');
+    expect(parseAdultModules('adhd,psych,child')).toEqual(['adhd', 'psych', 'child']);
+    expect(serializeAdultModules(null)).toBeNull();
     expect(serializeAdultModules(['psych'])).toBe('psych');
     expect(serializeAdultModules([])).toBe('');
     expect(serializeAdultModules(['x'])).toBeUndefined();

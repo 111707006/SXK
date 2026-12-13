@@ -6,17 +6,6 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ADULT_PAGES, type AdultPage, patchPage } from './page';
-import { CHILD_DIST_DIR, CHILD_PAGE_FILE, patchChildPage } from './childPage';
-
-/** 兒少 DEMO（`childPage.ts`）：開發與測試從 `CHILD/` 原檔現組。 */
-export function buildChildPage(rootDir: string): string {
-  return patchChildPage(readFileSync(join(rootDir, CHILD_PAGE_FILE), 'utf8'));
-}
-
-/** 正式站：讀建置時寫好的 `dist/child/index.html`。 */
-export function readBuiltChildPage(distDir: string): string {
-  return readFileSync(join(distDir, CHILD_DIST_DIR, 'index.html'), 'utf8');
-}
 
 export interface AssessFiles {
   /** 套過換色與 bridge 那一行的頁面。 */

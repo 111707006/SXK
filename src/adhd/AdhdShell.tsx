@@ -10,7 +10,6 @@ import AuthScreen from '../components/AuthScreen';
 import { BrandMark } from '../components/BrandMark';
 import { BeianFooter } from '../components/BeianFooter';
 import { useWecomQrSrc } from '../components/useWecomQrSrc';
-import { CHILD_PAGE_LABEL, CHILD_PATH } from './childPage';
 import { ADULT_MODULES, ADULT_PAGES, ASSESS_PATH, moduleForHost, type AdultModule } from './page';
 
 /** 這幾個鍵 `bridge.js` 也用（`test/adhdShell.structure.test.ts` 比對兩邊一致）。 */
@@ -55,7 +54,10 @@ function clearSession() {
     const drop: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && (k.startsWith(DRAFT_PREFIX) || k === OWNER_KEY || k === CASE_KEY)) drop.push(k);
+      if (!k) continue;
+      // 兒少頁的本機紀錄（`childBridge.js` 的 LOCAL_PREFIXES 與 OWNER_KEY）也一起清。
+      const child = k.startsWith('sxk.family.') || k.startsWith('sxk.channel.') || k.startsWith('sxk.clinic.') || k === 'sxk_child_owner';
+      if (child || k.startsWith(DRAFT_PREFIX) || k === OWNER_KEY || k === CASE_KEY) drop.push(k);
     }
     drop.forEach(k => localStorage.removeItem(k));
     localStorage.removeItem(USER_TOKEN_KEY);
@@ -80,17 +82,30 @@ export const ASSISTANT_QR_TITLE = '添加医助，了解后续安排';
 
 /**
  * ADHD 入口先選「儿少／成人」（使用者 2026-12-13：之後要加兒少 ADHD）。**建置期開關** `VITE_ADHD_AGE_HOME=1` 才出現，
- * 只在 `adhd.` 子網域；兒少連到 DEMO（`/child/`，`childPage.ts`）。選「成人」記在這個分頁（sessionStorage）。
+ * 只在 `adhd.` 子網域。選哪一個記在這個分頁（sessionStorage）：之後登入、卡片、我的結果都只列那一個
+ * （兒少＝`ADULT_PAGES.child`，一樣要登入、結果存在帳號裡、後台看得到）。開關關著時兒少的卡哪裡都不出現。
  */
 const AGE_HOME = import.meta.env.VITE_ADHD_AGE_HOME === '1';
 export const AGE_GROUP_KEY = 'sxk_adhd_age_group';
 export const AGE_HOME_TITLE = 'ADHD注意力与执行功能筛查';
 
-function readGroup(): string | null {
+type AgeGroup = 'adult' | 'child';
+
+function readGroup(): AgeGroup | null {
   try {
-    return sessionStorage.getItem(AGE_GROUP_KEY);
+    const v = sessionStorage.getItem(AGE_GROUP_KEY);
+    return v === 'adult' || v === 'child' ? v : null;
   } catch {
     return null;
+  }
+}
+
+function writeGroup(group: AgeGroup | null) {
+  try {
+    if (group) sessionStorage.setItem(AGE_GROUP_KEY, group);
+    else sessionStorage.removeItem(AGE_GROUP_KEY);
+  } catch {
+    /* 記不住就每次進站再選一次 */
   }
 }
 
@@ -111,22 +126,18 @@ function AssistantQr() {
   );
 }
 
-function AgeHome({ onAdult }: { onAdult: () => void }) {
-  const card = 'w-full rounded-3xl border p-6 text-left space-y-1';
+function AgeHome({ onPick }: { onPick: (group: AgeGroup) => void }) {
+  const card = 'w-full rounded-3xl border p-6 text-left space-y-1 bg-white border-brand-forest/40 hover:bg-brand-sage/20 cursor-pointer';
   return (
     <div className="min-h-screen bg-brand-cream/40 flex flex-col items-center justify-center gap-5 p-4 text-brand-charcoal">
       <h1 className="text-lg font-black text-brand-forest text-center">{AGE_HOME_TITLE}</h1>
       <p className="text-xs text-brand-charcoal/70">请选择要做的筛查</p>
       <div className="w-full max-w-md grid gap-3 sm:grid-cols-2">
-        <a href={CHILD_PATH} className={`${card} block bg-white border-brand-forest/40 hover:bg-brand-sage/20`}>
+        <button type="button" onClick={() => onPick('child')} className={card}>
           <span className="block text-base font-black text-brand-forest">儿少</span>
-          <span className="block text-xs text-brand-charcoal/70">{CHILD_PAGE_LABEL}</span>
-        </a>
-        <button
-          type="button"
-          onClick={onAdult}
-          className={`${card} bg-white border-brand-forest/40 hover:bg-brand-sage/20 cursor-pointer`}
-        >
+          <span className="block text-xs text-brand-charcoal/70">{ADULT_PAGES.child.title}</span>
+        </button>
+        <button type="button" onClick={() => onPick('adult')} className={card}>
           <span className="block text-base font-black text-brand-forest">成人</span>
           <span className="block text-xs text-brand-charcoal/70">成人注意力与执行功能筛查</span>
         </button>
@@ -139,13 +150,22 @@ function AgeHome({ onAdult }: { onAdult: () => void }) {
 export default function AdhdShell() {
   // 子網域只顯示一個模組（`moduleForHost`）；總入口全部都列。
   const hostModule = moduleForHost(window.location.hostname);
-  const shown: readonly AdultModule[] = hostModule ? [hostModule] : ADULT_MODULES;
+  /** 這個入口要先選「儿少／成人」。 */
+  const ageHome = AGE_HOME && hostModule === 'adhd';
+  // 從作答頁被轉回來登入（`?next=`）的人已經選過了，不再問（從兒少頁來的算選了兒少）。
+  const [group, setGroup] = useState<AgeGroup | null>(() => {
+    if (!ageHome) return 'adult';
+    const next = safeNext(window.location.search);
+    if (next) return next.startsWith(ADULT_PAGES.child.path) ? 'child' : 'adult';
+    return readGroup();
+  });
+  const shown: readonly AdultModule[] = ageHome
+    ? [group === 'child' ? 'child' : 'adhd']
+    : hostModule
+      ? [hostModule]
+      : ADULT_MODULES.filter(m => AGE_HOME || m !== 'child');
   // 子網域叫那一項筛查的名字；總入口叫平台（2026-12-02）。
-  const title = hostModule ? ADULT_PAGES[hostModule].title : PLATFORM_TITLE;
-  // 從作答頁被轉回來登入（`?next=`）的人已經選過了，不再問。
-  const [group, setGroup] = useState<string | null>(() =>
-    AGE_HOME && hostModule === 'adhd' && !safeNext(window.location.search) ? readGroup() : 'adult',
-  );
+  const title = hostModule ? ADULT_PAGES[shown[0]].title : PLATFORM_TITLE;
   const [token, setToken] = useState<string | null>(() => read(USER_TOKEN_KEY));
   const [identity, setIdentity] = useState<string | null>(() => read(IDENTITY_KEY));
   const [allItems, setItems] = useState<ListItem[] | null>(null);
@@ -154,7 +174,7 @@ export default function AdhdShell() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    document.title = group === 'adult' ? title : AGE_HOME_TITLE;
+    document.title = group ? title : AGE_HOME_TITLE;
   }, [title, group]);
 
   const logout = useCallback(() => {
@@ -184,20 +204,12 @@ export default function AdhdShell() {
     };
   }, [token, logout]);
 
-  if (group !== 'adult') {
-    return (
-      <AgeHome
-        onAdult={() => {
-          try {
-            sessionStorage.setItem(AGE_GROUP_KEY, 'adult');
-          } catch {
-            /* 記不住就每次進站再選一次 */
-          }
-          setGroup('adult');
-        }}
-      />
-    );
-  }
+  const pick = (g: AgeGroup | null) => {
+    writeGroup(g);
+    setGroup(g);
+  };
+
+  if (!group) return <AgeHome onPick={pick} />;
 
   if (!token) {
     return (
@@ -234,6 +246,11 @@ export default function AdhdShell() {
           <BrandMark box="w-10 h-10 rounded-2xl bg-brand-forest text-white flex items-center justify-center font-extrabold overflow-hidden" />
           <h1 className="text-base font-black text-brand-forest flex-1">{title}</h1>
           {identity && <span className="text-xs text-brand-charcoal/70 hidden sm:inline">{identity}</span>}
+          {ageHome && (
+            <button type="button" onClick={() => pick(null)} className="text-xs font-bold text-brand-forest hover:underline cursor-pointer">
+              切换儿少／成人
+            </button>
+          )}
           <button
             type="button"
             onClick={logout}
@@ -284,6 +301,24 @@ export default function AdhdShell() {
             >
               <Plus size={14} />
               开始新的评估
+            </a>
+          </div>
+        </section>
+        )}
+
+        {shown.includes('child') && (
+        <section className="bg-white rounded-3xl border border-brand-stone/60 p-5 space-y-3">
+          <h2 className="text-sm font-black text-brand-forest">{ADULT_PAGES.child.title}</h2>
+          <p className="text-xs leading-relaxed text-brand-charcoal/80">
+            由家长填写孩子的基本资料与适用的量表，可以分次完成。每完成一份量表，结果就会保存在您的账户里，之后可以在这里再次查看。
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={ADULT_PAGES.child.path}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-brand-forest text-white text-xs font-extrabold hover:bg-brand-forest-dark"
+            >
+              <ClipboardList size={14} />
+              开始／继续填写
             </a>
           </div>
         </section>

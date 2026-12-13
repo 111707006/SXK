@@ -64,13 +64,17 @@ describe('APP_MODE=adhd 的路由', () => {
     expect((await client.get('/api/company-brand')).status).not.toBe(404);
   });
 
-  it('/child/ 回兒少 DEMO 的離線版（開關是 true），/child 轉到 /child/', async () => {
+  it('/child/ 回兒少頁（離線版開關是 true、<head> 後有 bridge），/child 轉到 /child/', async () => {
     const res = await client.get('/child/');
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toMatch(/text\/html/);
     const html = await res.text();
     expect(html).toContain('window.OFFLINE_FAMILY=true;');
     expect(html).not.toContain('window.OFFLINE_FAMILY=false;');
+    expect(html).toMatch(/<head><script src="\/child\/bridge\.js\?v=[0-9a-f]{12}"><\/script>/);
+    const js = await client.get('/child/bridge.js');
+    expect(js.status).toBe(200);
+    expect(js.headers.get('content-type')).toMatch(/javascript/);
     const bare = await client.request('/child', { redirect: 'manual' });
     expect(bare.status).toBe(302);
     expect(bare.headers.get('location')).toBe('/child/');

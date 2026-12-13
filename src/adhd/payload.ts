@@ -10,6 +10,7 @@
 
 import { ADULT_MODULES, type AdultModule } from './page';
 import { checkPsychPayload } from './psychPayload';
+import { checkChildPayload } from './childPayload';
 
 export const ADHD_PAYLOAD_SYSTEM = 'SXK-ADHD-SCREEN';
 
@@ -82,5 +83,6 @@ export function checkModulePayload(
   module: AdultModule,
   payload: unknown,
 ): { ok: true; summary: ModulePayloadSummary } | { ok: false; error: string } {
+  if (module === 'child') return checkChildPayload(payload);
   return module === 'psych' ? checkPsychPayload(payload) : checkAdhdPayload(payload);
 }

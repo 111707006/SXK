@@ -144,9 +144,8 @@ import { Alerter, readAlertWebhook, wecomSender } from './src/alerts';
 import helmet from 'helmet';
 import { LLMClient, Config } from 'coze-coding-dev-sdk';
 import { adhdRouteVerdict } from './src/adhd/routeGate';
-import { buildChildPage, buildPageFiles, readBuiltChildPage, readBuiltPageFiles } from './src/adhd/pageFiles';
+import { buildPageFiles, readBuiltPageFiles } from './src/adhd/pageFiles';
 import { ADULT_PAGES } from './src/adhd/page';
-import { CHILD_PATH } from './src/adhd/childPage';
 import { createAdhdRouter } from './src/adhd/routes';
 import * as adhdAssessments from './src/db/adhdAssessments';
 
@@ -5201,22 +5200,6 @@ if (APP_MODE === 'adhd') {
       res.type('application/javascript').send(files.bridge);
     });
   }
-}
-
-// 兒少 ADHD 的 DEMO（使用者 2026-12-13，`src/adhd/childPage.ts`）：客戶單頁的離線版，不登入、不存伺服器。只在 `APP_MODE=adhd`。
-if (APP_MODE === 'adhd') {
-  const childHtml =
-    process.env.NODE_ENV === 'production' ? readBuiltChildPage(path.join(process.cwd(), 'dist')) : buildChildPage(process.cwd());
-  const childCsp = CSP_MODE === 'off' ? null : cspHeaderValue(clientPageCspDirectives(childHtml));
-  app.get([CHILD_PATH, `${CHILD_PATH}index.html`], (req, res) => {
-    const [pathname, query] = req.originalUrl.split(/\?(.*)/s, 2);
-    if (pathname === CHILD_PATH.slice(0, -1)) {
-      return res.redirect(302, CHILD_PATH + (query ? `?${query}` : ''));
-    }
-    res.setHeader('Cache-Control', 'no-cache');
-    if (childCsp && CSP_MODE !== 'off') res.setHeader(cspHeaderName(CSP_MODE), childCsp);
-    res.type('html').send(childHtml);
-  });
 }
 
 // 成人 ADHD 受評者端的三支（src/adhd/routes.ts）。只在 `APP_MODE=adhd`。

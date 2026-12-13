@@ -4,12 +4,21 @@
  */
 import ExcelJS from 'exceljs';
 import { shanghaiDate } from '../admin/summaryXlsx';
-import { EXPORT_HEADER, PSYCH_EXPORT_HEADER, exportCellsOf, psychExportCellsOf, type AdhdAdminListItem } from './adminRows';
+import {
+  CHILD_EXPORT_HEADER,
+  EXPORT_HEADER,
+  PSYCH_EXPORT_HEADER,
+  childExportCellsOf,
+  exportCellsOf,
+  psychExportCellsOf,
+  type AdhdAdminListItem,
+} from './adminRows';
 import type { AdultModule } from './page';
 
 const SHEET: Record<AdultModule, { name: string; header: readonly string[]; cells: (p: unknown) => (string | number | null)[] }> = {
   adhd: { name: '成人ADHD评估', header: EXPORT_HEADER, cells: exportCellsOf },
   psych: { name: '情绪行为筛查', header: PSYCH_EXPORT_HEADER, cells: psychExportCellsOf },
+  child: { name: '儿少ADHD评估', header: CHILD_EXPORT_HEADER, cells: childExportCellsOf },
 };
 
 /** `成人ADHD评估-YYYYMMDD.xlsx`／`情绪行为筛查-YYYYMMDD.xlsx`，日期是中國時間的今天。 */

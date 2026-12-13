@@ -168,11 +168,9 @@ function adhdAssess(): Plugin {
     transformIndexHtml: html => (on ? html.replace(/<title>[^<]*<\/title>/, `<title>${ADHD_DOCUMENT_TITLE}</title>`) : html),
     async generateBundle() {
       if (!on) return;
-      const { buildPageFiles, buildChildPage } = await import('./src/adhd/pageFiles');
-      // 兒少 DEMO（`src/adhd/childPage.ts`，2026-12-13）：離線版，只有一個檔。
-      this.emitFile({ type: 'asset', fileName: 'child/index.html', source: buildChildPage(__dirname) });
+      const { buildPageFiles } = await import('./src/adhd/pageFiles');
       const { ADULT_PAGES } = await import('./src/adhd/page');
-      // 每個模組一份（成人 ADHD 在 assess/、成人心理在 psych/）。
+      // 每個模組一份（成人 ADHD 在 assess/、成人心理在 psych/、兒少 ADHD 在 child/）。
       for (const page of Object.values(ADULT_PAGES)) {
         const files = buildPageFiles(__dirname, page);
         this.emitFile({ type: 'asset', fileName: `${page.distDir}/index.html`, source: files.html });

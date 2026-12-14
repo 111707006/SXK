@@ -320,7 +320,7 @@ export default function T2AssessmentV3({ plan, onBack, onOpenReport }: T2Assessm
     const itemSections = form.sections.map(section => {
           const na = isNa(answers, section.key);
           return (
-            <section key={section.key} className="space-y-3">
+            <section key={section.key} id={`t2v3-section-${section.key}`} className="space-y-3 scroll-mt-24">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-bold text-brand-forest border-l-4 border-brand-moss pl-2">{section.name}</h3>
                 {section.naLabel && (
@@ -357,7 +357,8 @@ export default function T2AssessmentV3({ plan, onBack, onOpenReport }: T2Assessm
                       </div>
                       <div className={desk
                         // 電腦版：選項並排（附說明的兩兩一排，短的一排放完）
-                        ? `grid gap-2 pl-8 ${wide ? 'grid-cols-2' : section.options.length <= 3 ? 'grid-cols-3' : 'grid-cols-4'}`
+                        // 只是每個選項多一行說明、不超過四個的，寬螢幕（≥1280）一排放完：一份問卷的長度少一半（2026-12-14）。
+                        ? `grid gap-2 pl-8 ${wide ? (!item.anchors && section.options.length <= 4 ? 'grid-cols-2 xl:grid-cols-4' : 'grid-cols-2') : section.options.length <= 3 ? 'grid-cols-3' : 'grid-cols-4'}`
                         : `grid grid-cols-1 gap-2 pl-8 ${wide ? '' : section.options.length <= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-4'}`}>
                         {section.options.map((opt, oi) => {
                           const anchor = item.anchors?.[oi];
@@ -412,6 +413,43 @@ export default function T2AssessmentV3({ plan, onBack, onOpenReport }: T2Assessm
         </div>
     );
     if (desk) {
+      // 電腦版右欄的進度（2026-12-14）：已答幾題、各部分各答了幾題，點一下跳到那一部分。
+      const progressRows = form.sections
+        .filter(section => !isNa(answers, section.key))
+        .map(section => ({
+          key: section.key,
+          name: section.name,
+          total: section.items.length,
+          done: section.items.filter(item => item.key in answers).length,
+        }));
+      const totalItems = progressRows.reduce((n, r) => n + r.total, 0);
+      const doneItems = progressRows.reduce((n, r) => n + r.done, 0);
+      const progressSection = (
+        <section id="t2v3-progress" className="space-y-3">
+          <div className="flex items-baseline justify-between">
+            <h3 className="text-xs font-bold text-brand-forest">作答进度</h3>
+            <span className="text-xs font-bold tabular-nums text-brand-forest">{doneItems} / {totalItems} 题</span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-white" role="progressbar" aria-valuemin={0} aria-valuemax={totalItems} aria-valuenow={doneItems}>
+            <div className="h-full rounded-full bg-ledo-accent transition-all" style={{ width: `${totalItems ? (doneItems / totalItems) * 100 : 0}%` }} />
+          </div>
+          {progressRows.length > 1 && (
+            <div className="max-h-[38vh] space-y-1 overflow-y-auto pr-1">
+              {progressRows.map(r => (
+                <button
+                  key={r.key}
+                  type="button"
+                  onClick={() => document.getElementById(`t2v3-section-${r.key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-xs transition hover:bg-white cursor-pointer"
+                >
+                  <span className={`min-w-0 truncate ${r.done === r.total ? 'text-brand-charcoal/80' : 'font-bold text-brand-forest'}`}>{r.name}</span>
+                  <span className={`shrink-0 tabular-nums ${r.done === r.total ? 'font-bold text-brand-moss' : 'text-brand-charcoal/80'}`}>{r.done}/{r.total}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      );
       return shell(
         <div className="grid grid-cols-[minmax(0,1fr)_300px] items-start gap-8">
           <div className="min-w-0 space-y-6">
@@ -422,6 +460,7 @@ export default function T2AssessmentV3({ plan, onBack, onOpenReport }: T2Assessm
           </div>
           <aside className="sticky top-[88px] space-y-5 rounded-3xl bg-ledo-field p-5">
             {raterSection}
+            {progressSection}
             {submitBar}
           </aside>
         </div>,

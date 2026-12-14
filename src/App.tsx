@@ -1224,6 +1224,8 @@ export default function App() {
    * 電腦版情境欄的「下一步」（版型 C）：只看這位家長現有的資料、字用家長端已經在用的那幾句。
    * 還沒做 T1 → 做 T1；T1 有需要支持的方面（而且有 T2）→ 深度評估；全部穩定 → 不畫。
    */
+  /** 電腦版正在讀一份 T1 報告（這一次的，或歷次裡點開的一份）。 */
+  const desktopReportFocus = currentView === 'report' && (viewingLiveT1 || Boolean(activeT1Record));
   const desktopT1 = panelScores.filter(s => s.tierId === 'T1');
   const desktopFlagged = desktopT1.filter(s => s.status !== 'normal').map(s => dimensionNameIn(lang, s.dimensionId, s.dimensionName));
   const desktopNextStep: DesktopNextStep | null = !PRODUCT.features.ui1022
@@ -1566,8 +1568,9 @@ export default function App() {
 
       {/* Main Container Workspace */}
       {/* 電腦版分屏導覽：左邊情境欄（≥1280 寬 300px；1024–1279 收成 248px，內容才不擠）、右邊頁面內容（內容靠上，不上下置中）。 */}
-      <main className={desktopLayout ? `flex-1 ${DESKTOP_FRAME} py-8 grid grid-cols-[248px_minmax(0,1fr)] items-start gap-6 xl:grid-cols-[300px_minmax(0,1fr)] xl:gap-8` : "flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex items-center justify-center"}>
-        {desktopLayout && child && (
+      {/* 讀報告時（2026-12-14）收掉情境欄，整個寬度給報告：它的三個數字與「下一步」報告裡本來就有，並排的圖表才不擠。 */}
+      <main className={desktopLayout && desktopReportFocus ? `flex-1 ${DESKTOP_FRAME} py-8` : desktopLayout ? `flex-1 ${DESKTOP_FRAME} py-8 grid grid-cols-[248px_minmax(0,1fr)] items-start gap-6 xl:grid-cols-[300px_minmax(0,1fr)] xl:gap-8` : "flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex items-center justify-center"}>
+        {desktopLayout && child && !desktopReportFocus && (
           <DesktopContext
             childName={child.name}
             childAge={formatAgeIn(lang, child.ageMonth)}

@@ -220,7 +220,8 @@ export default function ReportBody({
 
   return (
     <div className={ledoSummary
-      ? 'space-y-8 animate-fade-in text-left bg-white rounded-[32px] shadow-[0_22px_50px_-28px_rgba(36,51,44,0.45)] overflow-hidden p-4 sm:p-6 md:p-8'
+      // `report-desk`（index.css）：電腦版把報告裡的小字放大一級，只在家長端的電腦版外框裡、只在螢幕上。
+      ? `space-y-8 animate-fade-in text-left bg-white rounded-[32px] shadow-[0_22px_50px_-28px_rgba(36,51,44,0.45)] overflow-hidden p-4 sm:p-6 md:p-8${desk ? ' report-desk lg:p-10' : ''}`
       : 'space-y-8 animate-fade-in text-left bg-white rounded-3xl border border-brand-stone shadow-sm overflow-hidden p-6 md:p-8'}>
 
       {/* Diagnostic top header */}

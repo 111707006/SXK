@@ -106,6 +106,18 @@ body {
   animation: fadeIn 0.4s ease-out forwards;
 }
 
+/*
+ * T1 報告的電腦版字級（2026-12-14，`ReportBody` 在家長端電腦版外框裡才掛 `report-desk`）。
+ * 報告本體是照手機寬度寫的，內文幾乎都是 12px，在電腦螢幕上一整頁小字。這裡整份放大一級
+ *（12→14、14→16、區塊標題再大一點），不逐行改 class：後台、掃碼頁、列印、手機都用同一個元件，一行不動。
+ */
+@media screen {
+  .report-desk .text-xs { font-size: 0.875rem; line-height: 1.7; }
+  .report-desk .text-sm { font-size: 1rem; line-height: 1.6; }
+  .report-desk h2.text-xl { font-size: 1.625rem; line-height: 1.3; }
+  .report-desk h3.text-sm { font-size: 1.125rem; }
+}
+
 /* 線上干預整期計劃的列印頁（PlanPrintSheet）：平常看不到；列印時只印它 */
 #plan-print-sheet { display: none; }
 @media print {

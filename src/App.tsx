@@ -71,6 +71,7 @@ import LedoTabBar, { type NavItem } from './components/ledo/LedoTabBar';
 import { DESKTOP_CHILD_BUTTON, DESKTOP_CHILD_MENU, DESKTOP_FRAME, DesktopContext, DesktopTopBar, type DesktopNextStep } from './desktop/DesktopShell';
 import { DesktopLayoutScope, useDesktopWide } from './desktop/useDesktopLayout';
 import { WORDING_1022 } from './wording1022';
+import { LEDO_ART } from './components/ledo/ui';
 import { HOME_COPY, openHomeCard, viewAfterLogin, readHomeV2Hint, writeHomeV2Hint, type HomeTarget } from './home/homeNav';
 // 條款內文的唯一來源。登入頁（AuthScreen）渲染的是同一份 —— 見該檔說明。
 import { ServiceTerms, PrivacyTerms, LegalFooterLine } from './components/LegalTerms';
@@ -1645,6 +1646,24 @@ export default function App() {
           </div>
         ) : !child ? (
           /* Profile Registry form shown when child is unconfigured */
+          desktopWide && PRODUCT.features.ledo ? (
+          // 電腦版建檔頁（2026-12-14）：跟登入頁同一種左圖右表單的卡，登入後第一頁不再是一張小卡浮在空白中間。
+          <div id="profile-desktop" className="grid w-full max-w-5xl mx-auto grid-cols-2 overflow-hidden rounded-[32px] bg-white shadow-[0_22px_50px_-28px_rgba(36,51,44,0.45)] animate-fade-in">
+            <div className="relative min-h-[560px] bg-ledo-accent-soft">
+              <img src={LEDO_ART.panel} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+            </div>
+            <div className="flex flex-col justify-center px-12 py-12 text-left">
+              <p className="text-xs text-ledo-ink-2">{tr(`欢迎使用${PRODUCT.brand.headerTitle}`, 'Welcome')}</p>
+              <h2 className="mt-2 text-[22px] font-black leading-snug text-ledo-ink">
+                {PRODUCT.features.ui1022 ? tr(WORDING_1022.profile.title, 'T1 Child Development Screening') : '儿少综合发展评估'}
+              </h2>
+              <p className="mt-2 mb-7 text-[13px] leading-relaxed text-ledo-ink-2">
+                {tr(`${WORDING_1022.profile.intro}，填好就可以开始评估。`, "Start by filling in your child's basic details.")}
+              </p>
+              <ChildProfileForm currentChild={child} onSave={handleSaveChild} bare />
+            </div>
+          </div>
+          ) : (
           <div className="py-12 animate-fade-in text-center w-full">
             <h2 className="text-2xl md:text-3xl font-black text-brand-forest tracking-tight max-w-lg mx-auto leading-tight mb-4">
               {/* 專案 B 的 welcomeName 是 null —— 整個強調 span 不渲染，不是留一個空的。1022 只寫平台名稱。 */}
@@ -1665,6 +1684,7 @@ export default function App() {
             )}
             <ChildProfileForm currentChild={child} onSave={handleSaveChild} />
           </div>
+          )
         ) : (
           /*
             Dashboard of 9 portals & corresponding tools views

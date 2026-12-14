@@ -15,9 +15,14 @@ import { formatAgeIn } from '../i18n/common';
 interface ChildProfileFormProps {
   currentChild: Child | null;
   onSave: (child: Child) => void;
+  /**
+   * 電腦版建檔頁（2026-12-14）：`App.tsx` 把表單放進跟登入頁同一種左圖右表單的卡，
+   * 標題由外面畫，這裡只留欄位（不畫自己的卡框與圖示標題）。欄位、id、檢查都不變。
+   */
+  bare?: boolean;
 }
 
-export default function ChildProfileForm({ currentChild, onSave }: ChildProfileFormProps) {
+export default function ChildProfileForm({ currentChild, onSave, bare = false }: ChildProfileFormProps) {
   const [name, setName] = useState(currentChild?.name || '');
   // 三個下拉一開始都是空的，包括全新的檔案。
   //
@@ -76,8 +81,8 @@ export default function ChildProfileForm({ currentChild, onSave }: ChildProfileF
   };
 
   return (
-    <div className="bg-white rounded-3xl border border-brand-stone p-6 md:p-8 max-w-2xl mx-auto shadow-sm">
-      <div className="flex items-center gap-3 mb-6">
+    <div className={bare ? 'w-full' : 'bg-white rounded-3xl border border-brand-stone p-6 md:p-8 max-w-2xl mx-auto shadow-sm'}>
+      <div className={bare ? 'hidden' : 'flex items-center gap-3 mb-6'}>
         <div className="p-3 bg-brand-sage/70 rounded-2xl text-brand-moss">
           <User size={24} />
         </div>
@@ -98,7 +103,7 @@ export default function ChildProfileForm({ currentChild, onSave }: ChildProfileF
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-left">
+        <div className={bare ? 'grid grid-cols-1 gap-5 text-left' : 'grid grid-cols-1 md:grid-cols-2 gap-5 text-left'}>
           <div className="space-y-2">
             <label className="text-xs font-semibold text-brand-charcoal flex items-center gap-1.5">
               {tr('儿童姓名', "Child's name")} <span className="text-rose-500">*</span>

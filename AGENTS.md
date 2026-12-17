@@ -306,6 +306,12 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 | `/api/report-config` | GET | 报告版面的伺服器开关（#71）：回 `{noWeeklyPlan, bilingual}`（`T1_NO_WEEKLY_PLAN`、`T1_BILINGUAL`）。家长端、后台、扫码页画同一个 `ReportBody`，都读这一支，所以**公开、不需登入**，只带开关 | 无 |
 | `/api/auth/sms/request` | POST | 索取登录验证码 | `phone`, `companySlug`（选填） |
 | `/api/auth/sms/verify` | POST | 核对验证码并登录 | `phone`, `code`, `companySlug`（选填） |
+| `/api/auth/config` | GET | 邮箱登入开了没（ADR-0023）：回 `{emailLogin}`（`EMAIL_LOGIN`）。**公开**；成人 ADHD 的白名单不放行（404，前端当关着） | 无 |
+| `/api/auth/email/request` | POST | `EMAIL_LOGIN` 开着才注册：寄一封邮箱验证码（用途 login）。防护同简讯（先写再寄、杂凑、60 秒冷却、每邮箱 10 封／天、每来源 `EMAIL_IP_DAILY_MAX`）；通道没开 503「邮件验证码暂未开放」 | `email`, `lang`（选填） |
+| `/api/auth/email/verify` | POST | 同上：核对并登入，第一次即建帐号（`users.login_email`，归属那一刻写入）；回应同简讯登入，带 `email`（绑了手机号另带 `phone`） | `email`, `code`, `companySlug`／`referrerCode`／`visitLink`（选填） |
+| `/api/account/identity` | GET | 同上：这个帐号绑了哪些登入方式，回 `{phone, email}` | `Authorization: Bearer <token>` |
+| `/api/account/email/request`、`/verify` | POST | 同上：已登入的家长绑定邮箱（用途 bind 的码）。已绑 409 `ALREADY_BOUND`；邮箱属于同一身分范围的别的帐号 409 `EMAIL_TAKEN`（核对通过之后才说，不合并帐号） | `email`（`code`）；`Authorization: Bearer <token>` |
+| `/api/account/phone/request`、`/verify` | POST | 同上：绑定手机号（送的就是登入那一则简讯、同一张 `sms_codes`）。已绑 409 `ALREADY_BOUND`、被用了 409 `PHONE_TAKEN` | `phone`（`code`）；`Authorization: Bearer <token>` |
 | `/api/db/load` | GET | 加载用户数据 | 已登录：`Authorization: Bearer <token>`；未登录：`deviceId` (query) |
 | `/api/db/save` | POST | 保存用户数据 | `deviceId`, `child`, `completedScores`, `orders`, `reportHistory`（身分取自 token） |
 | `/api/report-link` | POST | 取得该份报告的扫码连结与二维码 | `reportId`；`Authorization: Bearer <token>` |
@@ -516,6 +522,14 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 >
 > ⚠️ 手机号栏位、验证码表与归属合并唯一索引由
 > `deploy/migrations/2026-08-10-phone-login.sql` 建立，**必须先于新版程式码部署**。
+>
+> **邮箱验证码登入**（2026-12-17，ADR-0023，开关 `EMAIL_LOGIN` 预设关）：不是 #27 下线的邮箱＋密码那一条回来了——
+> 新的码登入存在另一栏 `users.login_email`（旧的 `users.email` 照旧走不回去），身分同手机号（归属＋邮箱；
+> `A_PHONE_IDENTITY` 开着只看邮箱）。防护照简讯那一套，核对成功后的那一半与简讯共用 `respondLoggedIn`（`server.ts`）。
+> 登入后可以绑定另一种方式（不合并帐号、被用了 409、不做解绑与更换）。通道 `src/mail.ts`（阿里云邮件推送／SMTP／console）。
+> 护栏：`test/emailLogin.http.test.ts`、`test/emailLoginPhoneIdentity.http.test.ts`、`test/emailLoginOff.http.test.ts`、
+> `test/emailLoginAdhd.http.test.ts`、`test/emailLoginSwitch.test.ts`、`test/emailLoginSchema.structure.test.ts`、`test/mailSender.test.ts`。
+> ⚠️ `deploy/migrations/2026-12-17-email-login.sql` **先于新版程式码部署**（A、B）。
 
 ## 环境变量
 
@@ -533,6 +547,12 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 | `ALI_SMS_TEMPLATE_CODE` | 已审核的验证码范本（须含 `${code}` 变数） | **手机号登入必需** |
 | `ALI_SMS_TEMPLATE_CODE_EN` | 英文版登入验证码范本（`T1_BILINGUAL`，2026-12-03）：家长画面是英文时 `/api/auth/sms/request` 带 `lang: 'en'`，用这个范本（须含 `${code}`，另外送审；签名与金钥共用）。**没设就退回中文范本** | 否 |
 | `SMS_PROVIDER` | `aliyun`（预设）或 `console`（本机开发，只印不送） | 否 |
+| `EMAIL_LOGIN` | 邮箱验证码登入与帐号绑定（使用者 2026-12-17，ADR-0023，A、B 适用；成人 ADHD 设了也不开）：`1` ＝ 登入页多「手机号／邮箱」分页、个人中心多「登录方式」（绑邮箱／手机号），注册 `/api/auth/email/*`、`/api/account/*`。不设或 `0` ＝ 那几支 404、画面一行不动。只收 `1`/`true`/`0`/`false`，认不得起不来。**要先跑 `2026-12-17-email-login.sql`** | 否 |
+| `EMAIL_PROVIDER` | 邮件通道（`src/mail.ts`）：`aliyun`（预设，邮件推送 SingleSendMail）／`smtp`／`console`（只印不寄，本机）。认不得或缺设定＝通道关闭（503），不假装寄出 | 否 |
+| `ALI_DM_ACCESS_KEY_ID`／`ALI_DM_ACCESS_KEY_SECRET` | 阿里云邮件推送的金钥；没设退回 `ALI_SMS_ACCESS_KEY_*` | 邮箱登入（aliyun）必需其一 |
+| `ALI_DM_ACCOUNT_NAME`／`ALI_DM_FROM_ALIAS`／`ALI_DM_REGION` | 发信地址（要先验证寄信域名，SPF／DKIM）、寄件人名称（选填）、地域（预设 `cn-hangzhou`） | 发信地址在 aliyun 时必需 |
+| `SMTP_HOST`／`SMTP_PORT`／`SMTP_SECURE`／`SMTP_USER`／`SMTP_PASS`／`SMTP_FROM` | `EMAIL_PROVIDER=smtp` 时用；`SMTP_SECURE` 只收 1/true/0/false（不设＝埠 465 才 TLS），`SMTP_PORT` 不设＝587（SECURE=1 时 465） | smtp 时必需（PORT／SECURE 除外） |
+| `EMAIL_IP_DAILY_MAX`、`RATE_EMAIL_REQUEST_MAX`、`RATE_EMAIL_VERIFY_MAX` | 邮箱验证码：同一来源一天几封（预设 50，与简讯分开；0＝停寄）；两支端点 15 分钟一格的速率限制（预设同简讯） | 否 |
 | `MEDIA_DIR` | 示范片与封面的目录（预设 `<cwd>/media`，正式站 A 即 `/var/www/sxk/media`），`server.ts` 挂在 `/media`，只在专案 A。**不要指到 `dist/` 里面**：每次部署会整个换掉 | 否 |
 | `MEDIA_UPSTREAM` | 只给 Render 展示环境：`/media` 本机找不到的片与封面改由伺服器向这个主机拿（例 `https://sxkscreen.com`，`src/mediaProxy.ts`；只代理 `/activities/A001.mp4\|jpg`，Range 原样转）。浏览器不能直接嵌正式站的片 —— 正式站回 `Cross-Origin-Resource-Policy: same-origin`。只收 https 的「协定＋主机」，认不得的值让程序起不来；**正式站 A 不要设** | 否 |
 | `DEMO_LOGIN_CODE` | 只给 Render 展示站 `sxk-demo`（`deploy/demo/`、`deploy/render-demo.md`）：6 位数字的固定验证码，索取验证码不送简讯、不套防刷（`src/demoLogin.ts`）。**只在 `MYSQL_HOST` 是 127.0.0.1／localhost 时收**，否则程序起不来 —— 正式站绝对不可以设 | 否 |

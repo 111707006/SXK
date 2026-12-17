@@ -24,6 +24,19 @@ const EXACT: Record<string, string> = {
   '验证码错误或已失效，请重新获取。': 'That code is wrong or has expired. Please request a new one.',
   '错误次数过多，请重新获取验证码。': 'Too many wrong tries. Please request a new code.',
   '登录暂时不可用，请稍后再试。': "Logging in isn't available right now. Please try again later.",
+  // /api/auth/email/*、/api/account/*（邮箱登入與綁定，ADR-0023）
+  '请填写正确的邮箱地址。': 'Please enter a valid email address.',
+  '请填写邮箱与 6 位验证码。': 'Please enter your email and the 6-digit code.',
+  '邮件验证码暂未开放，请稍后再试。': "Email codes aren't available yet. Please try again later.",
+  '本邮箱今日验证码索取次数已达上限，请明天再试或联系客服。':
+    "This email has reached today's limit for codes. Please try again tomorrow or contact customer service.",
+  '登录失败，请稍后再试。': 'Login failed. Please try again later.',
+  '该邮箱已被其他账户使用，无法绑定。': 'This email already belongs to another account, so it cannot be linked.',
+  '该手机号已被其他账户使用，无法绑定。': 'This mobile number already belongs to another account, so it cannot be linked.',
+  '此账户已绑定邮箱。': 'This account already has an email linked.',
+  '此账户已绑定手机号。': 'This account already has a mobile number linked.',
+  '绑定失败，请稍后再试。': 'Linking failed. Please try again later.',
+  '读取失败，请稍后再试。': 'Could not load. Please try again later.',
   // 登入狀態、存檔
   '未授权：请重新登录': 'Please log in again.',
   '帐号已不存在，请重新登录': 'This account no longer exists. Please log in again.',

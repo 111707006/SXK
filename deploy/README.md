@@ -349,6 +349,18 @@ cd /var/www/sxk && node deploy/migrate-service-relations.mjs --execute --therapi
 > 转成个人治疗师单位的旧推荐人帐号**角色维持推荐人**（只看标注给自己的家长）；要不要改成单位管理者待决定（#114）。
 > 回退＝把 `SERVICE_RELATIONS` 拿掉重启：两张表留着不删，后台范围与登入回到看归属与推荐绑定。
 
+### 邮箱验证码登入与帐号绑定（ADR-0023；A、B 适用，成人 ADHD 不开）
+
+1. **先跑迁移，再部署程式码**：`2026-12-17-email-login.sql`（新表 `email_codes`、`users.login_email` 与唯一键，只加不删）。
+   A、B 两个库都要跑（程式码会读这一栏）；ADHD 的库跑了也无害。`node deploy/migrate.mjs` 看清单 → 备份 → `--confirm`。
+2. **邮件通道**（二选一，`.env.example` 有完整名单）：
+   - 阿里云邮件推送（`EMAIL_PROVIDER=aliyun`，预设）：控制台先**验证寄信域名**（照它给的 SPF、DKIM、MX/TXT 记录加 DNS，
+     没过验证寄不出去或进垃圾信）、建「发信地址」（触发类），填 `ALI_DM_ACCOUNT_NAME`；金钥没另设就用简讯那一组（RAM 要有邮件推送权限）。
+   - SMTP（`EMAIL_PROVIDER=smtp`）：企业邮箱或其他服务商，填 `SMTP_HOST`／`SMTP_PORT`／`SMTP_SECURE`／`SMTP_USER`／`SMTP_PASS`／`SMTP_FROM`。
+     寄件网域同样要设 SPF／DKIM。
+3. 先用 `EMAIL_PROVIDER=console` 以外的真通道**自己寄一封试**（登入页「邮箱」分页 → 获取验证码），收得到再对家长开：`.env` 加 `EMAIL_LOGIN=1` 重启。
+4. 回退＝拿掉 `EMAIL_LOGIN` 重启（栏位与表留着；已经绑了邮箱的帐号照样能用手机号登入，只有邮箱的帐号会暂时登不进来）。
+
 主机上各跑一次（脚本会检查 `.env` 与 `dist/` 在不在，缺了就地停下）：
 
 ```bash

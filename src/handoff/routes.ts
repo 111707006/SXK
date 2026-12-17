@@ -80,7 +80,7 @@ export function createHandoffSourceRouter(deps: HandoffSourceDeps): express.Rout
       }
       const parent = await deps.loadParent(userId);
       if (!parent?.phone) {
-        res.status(409).json({ error: '这个帐号没有手机号，暂时无法带过去。', code: 'PHONE_REQUIRED' });
+        res.status(409).json({ error: '请先绑定手机号，再前往深度评估。', code: 'PHONE_REQUIRED' });
         return;
       }
       if (!parent.data?.child || !hasT1(parent.data.completedScores)) {

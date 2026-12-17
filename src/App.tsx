@@ -51,6 +51,8 @@ import { forgetServiceSwitch } from './serviceRelations/promptStore';
 import CompanyBadge from './components/CompanyBadge';
 import TrainingPlanPage from './components/training/TrainingPlanPage';
 import RedeemCodeForm from './components/training/RedeemCodeForm';
+import AccountBinding from './components/AccountBinding';
+import { useEmailLogin } from './utils/authConfig';
 import { maybeSilentWechatOauth, startPayment } from './utils/wechatPayClient';
 import { TRAINING_PLAN_PAGE } from './t2/trainingPlanCopy';
 import { isInT1Range } from './t1Data';
@@ -204,6 +206,8 @@ export default function App() {
   // 電腦版外框只給登入後、有孩子檔案的家長：通行證過期（`sessionNotice`）時孩子檔案可能還在，那時畫的是登入頁，不該套外框。
   const desktopLayout = desktopWide && Boolean(child) && Boolean(userIdentity);
   const [authToken, setAuthToken] = useState<string | null>(() => localStorage.getItem('senxinkang_token'));
+  // 邮箱登入（ADR-0023，伺服器 `EMAIL_LOGIN`）：開著時個人中心多「登录方式」那一格（綁定邮箱／手機號）。
+  const emailLoginOn = useEmailLogin();
 
   // ── 付費解鎖狀態 ──
   // 存取權的唯一真實來源是後端（`GET /api/unlocks`），這裡存的只是畫面用的快取。
@@ -1389,6 +1393,9 @@ export default function App() {
           </div>
 
           {PRODUCT.features.ui1022 && mallOrdersSection}
+
+          {/* 登录方式：綁定邮箱／手機號（ADR-0023，開關開著、已登入才畫） */}
+          {emailLoginOn && authToken && <AccountBinding token={authToken} />}
 
           {/* 5. Logout Profile Button */}
           <div className="pt-3.5 pb-0.5">

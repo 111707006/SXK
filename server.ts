@@ -121,6 +121,8 @@ import { BRAND_FONT_DIR, BRAND_FONT_LINK_TAG, BRAND_FONT_STACK } from './src/bra
 import { createMediaProxy, resolveMediaUpstream } from './src/mediaProxy';
 import { resolveDemoLoginCode } from './src/demoLogin';
 import { pickPhoneAccount } from './src/phoneIdentity';
+import { buildVerificationMail, sendVerificationMail } from './src/mail';
+import { maskEmail, normalizeEmail } from './src/utils/emailAddress';
 import { handoffInviteUrl, resolveHandoffSourceConfig, resolveHandoffTargetConfig } from './src/handoff/core';
 import { SINGLE_FORM_PER_DIMENSION, singleFormPlan } from './src/t2/interimPlan';
 import { isTrainingPath, resolveTrainingPriceFen } from './src/t2/trainingGate';
@@ -370,6 +372,11 @@ const A_COMPANIES = A_COMPANIES_REQUESTED && APP_MODE === 'full';
 // 關著＝一行不動（ADR-0002：歸屬＋手機號）。**只在專案 A**（B 設了不生效，啟動印一行）。同一套 fail-closed 解析。不用遷移。
 const A_PHONE_IDENTITY_REQUESTED = resolvePaywallSwitch('A_PHONE_IDENTITY', process.env.A_PHONE_IDENTITY);
 const A_PHONE_IDENTITY = A_PHONE_IDENTITY_REQUESTED && APP_MODE === 'full';
+// 邮箱验证码登入与帐号绑定（使用者 2026-12-17，ADR-0022）：開著時多一條「邮箱收驗證碼 → 登入」（`/api/auth/email/*`）與
+// 已登入家長綁定另一種方式（`/api/account/*`）；前端讀 `GET /api/auth/config` 知道開了沒。A、B 都適用；成人 ADHD 不開
+// （設了也不註冊，那個程序的白名單也擋）。關著＝那幾支 404、登入畫面一行不動。同一套 fail-closed 解析。
+// ⚠️ 要先跑 `deploy/migrations/2026-12-17-email-login.sql`；郵件通道見 `src/mail.ts`（`EMAIL_PROVIDER`）。
+const EMAIL_LOGIN = resolvePaywallSwitch('EMAIL_LOGIN', process.env.EMAIL_LOGIN) && APP_MODE !== 'adhd';
 // 服務關係（#118 起，ADR-0020）：開著時家長「現在由哪個單位、哪位推薦人服務」另外記在 `service_relations`、可以改派；
 // 後台範圍、連結掛上、頁首徽章與客服二維碼（#121）等改看它（`src/serviceRelations/`）。關著＝一行不動。**只在專案 A**、要同時開 `A_PHONE_IDENTITY`
 // 與 `A_COMPANIES`（否則起不來）；B 設了不生效（啟動印一行）。⚠️ 要先跑 `2026-11-23-service-relations.sql`。
@@ -769,6 +776,13 @@ app.use(['/api/report', '/api/specialized-report', '/api/motion-eval',
 app.post('/api/t2/findings', aiLimiter);
 app.use('/api/auth/sms/request', smsRequestLimiter);
 app.use('/api/auth/sms/verify', smsVerifyLimiter);
+// 邮箱登入與綁定（ADR-0022）：邮箱兩支各自一格（`RATE_EMAIL_*`，預設同簡訊）；綁手機號走簡訊那兩格（送的就是簡訊）。
+if (EMAIL_LOGIN) {
+  app.use(['/api/auth/email/request', '/api/account/email/request'], authWindow(readIntEnv('RATE_EMAIL_REQUEST_MAX', RATE_SMS_DEFAULT)));
+  app.use(['/api/auth/email/verify', '/api/account/email/verify'], authWindow(readIntEnv('RATE_EMAIL_VERIFY_MAX', RATE_SMS_DEFAULT)));
+  app.use('/api/account/phone/request', smsRequestLimiter);
+  app.use('/api/account/phone/verify', smsVerifyLimiter);
+}
 // B→A 交接的兩支公開端點與登入同一道速率限制。內部兌換（/internal/handoff/redeem）不套：
 // 呼叫它的是 A 的伺服器（永遠是同一個 127.0.0.1），套了等於全站共用一格額度；那一支靠密鑰擋。
 app.use(['/api/handoff/start', '/api/handoff/redeem'], handoffLimiter);
@@ -4001,7 +4015,7 @@ async function resolveCompanyScope(raw: unknown): Promise<CompanyScope> {
  * 退回記憶體、仍回報成功並發 token —— 家長看到成功，帳號卻在下次重啟時消失。
  * 那不是降級，是靜默的資料遺失，這條路不沿用。
  */
-app.post('/api/auth/sms/request', async (req, res) => {
+async function handleSmsRequest(req: express.Request, res: express.Response): Promise<void> {
   const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
   if (!PHONE_PATTERN.test(phone)) {
     res.status(400).json({ error: '请填写正确的 11 位手机号码。' });
@@ -4124,7 +4138,9 @@ app.post('/api/auth/sms/request', async (req, res) => {
     console.error('[SMS Request Error]:', err.message);
     res.status(500).json({ error: '验证码发送失败，请稍后再试。' });
   }
-});
+}
+// 綁手機號（`/api/account/phone/request`，ADR-0022）送的也是這一條。
+app.post('/api/auth/sms/request', handleSmsRequest);
 
 /**
  * 建一個手機號帳號；只在專案 A、撞唯一鍵時重查並回既有的那一個（`created: false`）：
@@ -4372,6 +4388,392 @@ app.post('/api/auth/sms/verify', async (req, res) => {
     res.status(500).json({ error: '登录失败，请稍后再试。' });
   }
 });
+
+// ══════════════════════════════════════════════════════════════
+// 邮箱验证码登入与帐号绑定（ADR-0022，開關 `EMAIL_LOGIN`）
+// ══════════════════════════════════════════════════════════════
+//
+// 與簡訊登入同一套防護：先寫入再寄出、只存雜湊、冷卻期、每個邮箱／每個來源的當日上限（與簡訊分開算）、
+// 先佔嘗試再比對、先作廢再建帳號、到期由資料庫判斷、不存在／已用／過期同一句話、沒有記憶體模式。
+// 帳號上的邮箱是 `users.login_email`（不是 #27 下線的 `users.email`）。綁定不合併帳號：已被別的帳號用了就 409。
+
+/** 前端要知道邮箱登入開了沒（登入畫面的分頁、個人中心的綁定）。公開、只帶開關。ADHD 的白名單不放行＝前端當關著。 */
+app.get('/api/auth/config', (_req, res) => {
+  res.json({ emailLogin: EMAIL_LOGIN });
+});
+
+/** 信裡的產品名：專案 B 不寫交付方的品牌名（同 `BRAND_NAME` 的理由）。 */
+const MAIL_PRODUCT_NAME = APP_MODE === 'full'
+  ? { zh: '森心康', en: 'SenXinKang' }
+  : { zh: '儿少综合发展评估系统', en: 'Child Development Assessment System' };
+
+/** 同一個邮箱一天最多索取幾次（登入與綁定合計）。 */
+const EMAIL_CODE_DAILY_MAX_PER_EMAIL = 10;
+/** 同一個來源一天最多索取幾次邮箱驗證碼。與 `SMS_IP_DAILY_MAX` 分開算；設成 0 即停止寄送。 */
+const EMAIL_CODE_DAILY_MAX_PER_IP = readIntEnv('EMAIL_IP_DAILY_MAX', 50);
+
+const EMAIL_UNAVAILABLE = '邮件验证码暂未开放，请稍后再试。';
+const CODE_STALE = '验证码错误或已失效，请重新获取。';
+const CODE_LOCKED = '错误次数过多，请重新获取验证码。';
+const EMAIL_TAKEN = '该邮箱已被其他账户使用，无法绑定。';
+const PHONE_TAKEN = '该手机号已被其他账户使用，无法绑定。';
+
+/**
+ * 核對一筆驗證碼（邮箱登入、兩種綁定共用；簡訊登入那一支照舊自己做，一字不動）。
+ * 回 `null`＝通過（還沒作廢，呼叫端讀完該讀的再作廢）；否則是要回給家長的那一句（401）。
+ */
+async function checkCodeRow(row: any | null, code: string, claim: (id: number) => Promise<boolean>): Promise<string | null> {
+  const expired = Number(row?.is_expired ?? 1) !== 0;
+  if (!row || row.consumed_at || expired) return CODE_STALE;
+  if (Number(row.attempts) >= SMS_CODE_MAX_ATTEMPTS) return CODE_LOCKED;
+  if (!(await withTimeout(claim(row.id), 2000))) return CODE_LOCKED;
+  if (!(await bcrypt.compare(code, row.code_hash))) {
+    const left = SMS_CODE_MAX_ATTEMPTS - (Number(row.attempts) + 1);
+    return left > 0 ? `验证码错误，还可以再试 ${left} 次。` : CODE_LOCKED;
+  }
+  return null;
+}
+
+/** 索取一封邮箱驗證碼（登入或綁定）。順序與理由同 `handleSmsRequest`。 */
+async function issueEmailCode(req: express.Request, res: express.Response, email: string, purpose: 'login' | 'bind'): Promise<void> {
+  const requestIp = normalizeRequestIp(req.ip);
+  if (DEMO_LOGIN_CODE) {
+    try {
+      await withTimeout(mysqlDb.createEmailCode({
+        email, codeHash: await hashSecret(DEMO_LOGIN_CODE), ttlSec: SMS_CODE_TTL_SEC, requestIp, purpose,
+      }), 2000);
+      res.json({ success: true, expiresInSec: SMS_CODE_TTL_SEC, cooldownSec: 0 });
+    } catch (err: any) {
+      console.error('[Email Request Error] (demo):', err.message);
+      res.status(500).json({ error: '验证码发送失败，请稍后再试。' });
+    }
+    return;
+  }
+
+  try {
+    const latest = await withTimeout(mysqlDb.findLatestEmailCode(email, purpose), 2000);
+    const elapsedSec = latest?.age_sec == null ? NaN : Number(latest.age_sec);
+    if (latest && Number.isFinite(elapsedSec) && elapsedSec < SMS_CODE_COOLDOWN_SEC) {
+      const wait = Math.max(1, Math.ceil(SMS_CODE_COOLDOWN_SEC - elapsedSec));
+      res.status(429).json({ error: `请求过于频繁，请 ${wait} 秒后再试。`, retryAfterSec: wait });
+      return;
+    }
+
+    const [emailCount, ipCount] = await Promise.all([
+      withTimeout(mysqlDb.countRecentEmailCodesByEmail(email, 24), 2000),
+      requestIp ? withTimeout(mysqlDb.countRecentEmailCodesByIp(requestIp, 24), 2000) : Promise.resolve(0),
+    ]);
+    if (emailCount >= EMAIL_CODE_DAILY_MAX_PER_EMAIL) {
+      res.status(429).json({ error: '本邮箱今日验证码索取次数已达上限，请明天再试或联系客服。' });
+      return;
+    }
+    if (requestIp && ipCount >= EMAIL_CODE_DAILY_MAX_PER_IP) {
+      console.warn(`[Email] 来源 ${requestIp} 今日索取次数已达上限，暂停寄送。`);
+      res.status(429).json({
+        error: '当前网络今日验证码发送量已达上限。若您与他人共用同一网络（如机构 WiFi），请稍后再试或联系客服。',
+      });
+      return;
+    }
+
+    const code = generateSmsCode();
+    const codeId = await withTimeout(mysqlDb.createEmailCode({
+      email, codeHash: await hashSecret(code), ttlSec: SMS_CODE_TTL_SEC, requestIp, purpose,
+    }), 2000);
+
+    const lang = T1_BILINGUAL && req.body?.lang === 'en' ? 'en' : 'zh';
+    const delivery = await sendVerificationMail(
+      buildVerificationMail({
+        to: email, code, ttlMin: Math.round(SMS_CODE_TTL_SEC / 60), lang, productName: MAIL_PRODUCT_NAME[lang], purpose,
+      }),
+      code,
+    );
+    if (!delivery.ok) {
+      try {
+        await withTimeout(mysqlDb.deleteEmailCode(codeId), 2000);
+      } catch (cleanupErr: any) {
+        console.error('[Email] 未寄出的验证码回收失败，该笔将留到过期:', cleanupErr.message);
+      }
+      res.status(503).json({ error: delivery.reason === 'not_configured' ? EMAIL_UNAVAILABLE : '验证码发送失败，请稍后再试。' });
+      return;
+    }
+    res.json({ success: true, expiresInSec: SMS_CODE_TTL_SEC, cooldownSec: SMS_CODE_COOLDOWN_SEC });
+  } catch (err: any) {
+    console.error(`[Email Request Error] ${maskEmail(email)}:`, err.message);
+    res.status(500).json({ error: '验证码发送失败，请稍后再试。' });
+  }
+}
+
+/** 這個邮箱在這次登入該進哪一個帳號（規則同 `findLoginAccount`：身分開關開著只看邮箱，關著看（歸屬，邮箱））。 */
+async function findEmailLoginAccount(companyId: number | null, email: string): Promise<any | null> {
+  if (A_PHONE_IDENTITY) return pickPhoneAccount(await mysqlDb.listUsersByLoginEmail(email));
+  return mysqlDb.findUserByLoginEmail(companyId, email);
+}
+
+/** 建一個邮箱帳號；兩個請求同時建、後到的撞唯一鍵時重查回先寫進去的那一個。 */
+async function createEmailUserOrExisting(email: string, companyId: number | null): Promise<any> {
+  try {
+    const id = await withTimeout(mysqlDb.createEmailUser(email, companyId), 2000);
+    return { id, phone: null, login_email: email, company_id: companyId, created: true };
+  } catch (err: any) {
+    if (err?.code !== 'ER_DUP_ENTRY') throw err;
+    const existing = await withTimeout(findEmailLoginAccount(companyId, email), 2000);
+    if (!existing) throw err;
+    return { ...existing, created: false };
+  }
+}
+
+/** 綁定的登入檢查：帳號要還在。回 `null` 時已經回應了 401。 */
+async function bindingSessionUser(req: express.Request, res: express.Response): Promise<any | null> {
+  const userId = currentUserId(req);
+  if (!userId) {
+    res.status(401).json({ error: '未授权：请重新登录' });
+    return null;
+  }
+  const user = await withTimeout(findSessionUser(userId), 2000);
+  if (!user) {
+    res.status(401).json({ error: '帐号已不存在，请重新登录' });
+    return null;
+  }
+  return user;
+}
+
+/** 這個邮箱是不是已經屬於別的帳號（同一身分範圍：身分開關開著＝全部，關著＝同一歸屬）。 */
+async function emailTakenByOther(user: any, email: string): Promise<boolean> {
+  const others = A_PHONE_IDENTITY
+    ? await withTimeout(mysqlDb.listUsersByLoginEmail(email), 2000)
+    : [await withTimeout(mysqlDb.findUserByLoginEmail(user.company_id ?? null, email), 2000)].filter(Boolean);
+  return others.some((u: any) => Number(u.id) !== Number(user.id));
+}
+
+/** 這支手機號是不是已經屬於別的帳號（同上）。 */
+async function phoneTakenByOther(user: any, phone: string): Promise<boolean> {
+  const others = A_PHONE_IDENTITY
+    ? await withTimeout(mysqlDb.listUsersByPhone(phone), 2000)
+    : [await withTimeout(mysqlDb.findUserByPhone(user.company_id ?? null, phone), 2000)].filter(Boolean);
+  return others.some((u: any) => Number(u.id) !== Number(user.id));
+}
+
+const identityOf = (user: any) => ({
+  phone: typeof user?.phone === 'string' && user.phone ? user.phone : null,
+  email: typeof user?.login_email === 'string' && user.login_email ? user.login_email : null,
+});
+
+if (EMAIL_LOGIN) {
+  app.post('/api/auth/email/request', async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    if (!email) {
+      res.status(400).json({ error: '请填写正确的邮箱地址。' });
+      return;
+    }
+    if (!mysqlDb.isConfigured()) {
+      res.status(503).json({ error: EMAIL_UNAVAILABLE });
+      return;
+    }
+    await issueEmailCode(req, res, email, 'login');
+  });
+
+  /** 核對邮箱驗證碼並登入；第一次成功即建帳號（歸屬在那一刻寫入），回應形狀同簡訊登入（`email`，綁了手機號另帶 `phone`）。 */
+  app.post('/api/auth/email/verify', async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+    if (!email || !/^\d{6}$/.test(code)) {
+      res.status(400).json({ error: '请填写邮箱与 6 位验证码。' });
+      return;
+    }
+    if (!mysqlDb.isConfigured()) {
+      res.status(503).json({ error: EMAIL_UNAVAILABLE });
+      return;
+    }
+    try {
+      const row = await withTimeout(mysqlDb.findLatestEmailCode(email, 'login'), 2000);
+      const failure = await checkCodeRow(row, code, id => mysqlDb.claimEmailCodeAttempt(id, SMS_CODE_MAX_ATTEMPTS));
+      if (failure) {
+        res.status(401).json({ error: failure });
+        return;
+      }
+      // 歸屬與帳號先讀完、再作廢（理由同簡訊登入）。
+      const scope = await resolveCompanyScope(COMPANIES_ENABLED ? req.body?.companySlug : undefined);
+      if (!scope.ok) {
+        res.status(503).json({ error: '登录暂时不可用，请稍后再试。' });
+        return;
+      }
+      const existing = await withTimeout(findEmailLoginAccount(scope.companyId, email), 2000);
+      if (!(await withTimeout(mysqlDb.consumeEmailCode(row.id), 2000))) {
+        res.status(401).json({ error: CODE_STALE });
+        return;
+      }
+      let user = existing;
+      if (!user) {
+        user = await createEmailUserOrExisting(email, scope.companyId);
+        if (user.created) console.log(`[MySQL] Registered email account (company: ${scope.companyId ?? '未归属'})`);
+      }
+      const { phone } = identityOf(user);
+      await respondLoggedIn(req, res, user, { email, ...(phone ? { phone } : {}) });
+    } catch (err: any) {
+      console.error(`[Email Verify Error] ${maskEmail(email)}:`, err.message);
+      res.status(500).json({ error: '登录失败，请稍后再试。' });
+    }
+  });
+
+  /** 這個帳號綁了哪些登入方式（個人中心的綁定那一格用）。 */
+  app.get('/api/account/identity', async (req, res) => {
+    try {
+      const user = await bindingSessionUser(req, res);
+      if (user) res.json(identityOf(user));
+    } catch (err: any) {
+      console.error('[Account Identity Error]:', err.message);
+      res.status(500).json({ error: '读取失败，请稍后再试。' });
+    }
+  });
+
+  /**
+   * 綁定邮箱：寄驗證碼到那個邮箱（用途 bind，與登入的碼不通用）。這一步**不說**那個邮箱有沒有人用 ——
+   * 證明收得到之後（verify）才說，免得登入的人拿這支去探別人的邮箱有沒有帳號。
+   */
+  app.post('/api/account/email/request', async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    if (!email) {
+      res.status(400).json({ error: '请填写正确的邮箱地址。' });
+      return;
+    }
+    if (!mysqlDb.isConfigured()) {
+      res.status(503).json({ error: EMAIL_UNAVAILABLE });
+      return;
+    }
+    try {
+      const user = await bindingSessionUser(req, res);
+      if (!user) return;
+      if (identityOf(user).email) {
+        res.status(409).json({ error: '此账户已绑定邮箱。', code: 'ALREADY_BOUND' });
+        return;
+      }
+    } catch (err: any) {
+      console.error('[Bind Email Request Error]:', err.message);
+      res.status(500).json({ error: '验证码发送失败，请稍后再试。' });
+      return;
+    }
+    await issueEmailCode(req, res, email, 'bind');
+  });
+
+  app.post('/api/account/email/verify', async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+    if (!email || !/^\d{6}$/.test(code)) {
+      res.status(400).json({ error: '请填写邮箱与 6 位验证码。' });
+      return;
+    }
+    if (!mysqlDb.isConfigured()) {
+      res.status(503).json({ error: EMAIL_UNAVAILABLE });
+      return;
+    }
+    try {
+      const user = await bindingSessionUser(req, res);
+      if (!user) return;
+      if (identityOf(user).email) {
+        res.status(409).json({ error: '此账户已绑定邮箱。', code: 'ALREADY_BOUND' });
+        return;
+      }
+      const row = await withTimeout(mysqlDb.findLatestEmailCode(email, 'bind'), 2000);
+      const failure = await checkCodeRow(row, code, id => mysqlDb.claimEmailCodeAttempt(id, SMS_CODE_MAX_ATTEMPTS));
+      if (failure) {
+        res.status(401).json({ error: failure });
+        return;
+      }
+      if (await emailTakenByOther(user, email)) {
+        res.status(409).json({ error: EMAIL_TAKEN, code: 'EMAIL_TAKEN' });
+        return;
+      }
+      if (!(await withTimeout(mysqlDb.consumeEmailCode(row.id), 2000))) {
+        res.status(401).json({ error: CODE_STALE });
+        return;
+      }
+      let bound: boolean;
+      try {
+        bound = await withTimeout(mysqlDb.bindUserLoginEmail(Number(user.id), email), 2000);
+      } catch (err: any) {
+        if (err?.code !== 'ER_DUP_ENTRY') throw err;
+        res.status(409).json({ error: EMAIL_TAKEN, code: 'EMAIL_TAKEN' });
+        return;
+      }
+      if (!bound) {
+        res.status(409).json({ error: '此账户已绑定邮箱。', code: 'ALREADY_BOUND' });
+        return;
+      }
+      res.json({ success: true, ...identityOf({ ...user, login_email: email }) });
+    } catch (err: any) {
+      console.error(`[Bind Email Verify Error] ${maskEmail(email)}:`, err.message);
+      res.status(500).json({ error: '绑定失败，请稍后再试。' });
+    }
+  });
+
+  /** 綁定手機號：送的就是登入那一則簡訊（同一條 `handleSmsRequest`、同一張 `sms_codes`、同樣的冷卻與上限）。 */
+  app.post('/api/account/phone/request', async (req, res) => {
+    try {
+      const user = await bindingSessionUser(req, res);
+      if (!user) return;
+      if (identityOf(user).phone) {
+        res.status(409).json({ error: '此账户已绑定手机号。', code: 'ALREADY_BOUND' });
+        return;
+      }
+    } catch (err: any) {
+      console.error('[Bind Phone Request Error]:', err.message);
+      res.status(500).json({ error: '验证码发送失败，请稍后再试。' });
+      return;
+    }
+    await handleSmsRequest(req, res);
+  });
+
+  app.post('/api/account/phone/verify', async (req, res) => {
+    const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
+    const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+    if (!PHONE_PATTERN.test(phone) || !/^\d{6}$/.test(code)) {
+      res.status(400).json({ error: '请填写手机号与 6 位验证码。' });
+      return;
+    }
+    if (!mysqlDb.isConfigured()) {
+      res.status(503).json({ error: '短信登录暂未开放，请稍后再试。' });
+      return;
+    }
+    try {
+      const user = await bindingSessionUser(req, res);
+      if (!user) return;
+      if (identityOf(user).phone) {
+        res.status(409).json({ error: '此账户已绑定手机号。', code: 'ALREADY_BOUND' });
+        return;
+      }
+      const row = await withTimeout(mysqlDb.findLatestSmsCode(phone), 2000);
+      const failure = await checkCodeRow(row, code, id => mysqlDb.claimSmsCodeAttempt(id, SMS_CODE_MAX_ATTEMPTS));
+      if (failure) {
+        res.status(401).json({ error: failure });
+        return;
+      }
+      if (await phoneTakenByOther(user, phone)) {
+        res.status(409).json({ error: PHONE_TAKEN, code: 'PHONE_TAKEN' });
+        return;
+      }
+      if (!(await withTimeout(mysqlDb.consumeSmsCode(row.id), 2000))) {
+        res.status(401).json({ error: CODE_STALE });
+        return;
+      }
+      let bound: boolean;
+      try {
+        bound = await withTimeout(mysqlDb.bindUserPhone(Number(user.id), phone), 2000);
+      } catch (err: any) {
+        if (err?.code !== 'ER_DUP_ENTRY') throw err;
+        res.status(409).json({ error: PHONE_TAKEN, code: 'PHONE_TAKEN' });
+        return;
+      }
+      if (!bound) {
+        res.status(409).json({ error: '此账户已绑定手机号。', code: 'ALREADY_BOUND' });
+        return;
+      }
+      res.json({ success: true, ...identityOf({ ...user, phone }) });
+    } catch (err: any) {
+      console.error('[Bind Phone Verify Error]:', err.message);
+      res.status(500).json({ error: '绑定失败，请稍后再试。' });
+    }
+  });
+}
 
 /**
  * 這一位家長是誰，以及他有沒有資格問。

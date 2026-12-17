@@ -43,6 +43,10 @@ process.env.TRAINING_PUSH_MANUAL_AGE = '';
 process.env.REVENUE_SPLIT = '';
 // 掃碼頁走 SPA（#65）同理：預設關（伺服器拼的 HTML），要驗新頁的測試自己打開（見 `reportScanSpa.http.test.ts`）。
 process.env.REPORT_SCAN_SPA = '';
+// 邮箱登入（ADR-0022）同理：預設關，要驗的測試自己打開（見 `emailLogin.http.test.ts`）；郵件通道不讓 `.env` 漏進來。
+process.env.EMAIL_LOGIN = '';
+process.env.EMAIL_PROVIDER = '';
+process.env.EMAIL_IP_DAILY_MAX = '50';
 
 // 固定的簽章密鑰，讓測試簽出來的 token 在同一支測試裡穩定可用。
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-session-secret';

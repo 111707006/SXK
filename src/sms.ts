@@ -56,7 +56,7 @@ const ALIYUN_REGION = 'cn-hangzhou';
  * 裡不對）、放過 `*`、又把 `~` 編掉。阿里雲的簽名對這三個字元的處置是規範的
  * 一部分，差一個就整串對不上。
  */
-function percentEncode(raw: string): string {
+export function percentEncode(raw: string): string {
   return encodeURIComponent(raw)
     .replace(/\+/g, '%20')
     .replace(/\*/g, '%2A')

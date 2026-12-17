@@ -312,6 +312,157 @@ export async function consumeSmsCode(id: number): Promise<boolean> {
   return (result as mysql.ResultSetHeader).affectedRows === 1;
 }
 
+// ---- 邮箱验证码登入与绑定（ADR-0022，`EMAIL_LOGIN`） ----
+//
+// 帳號上的邮箱存在 `users.login_email`（去空白、轉小寫），**不是** #27 下線的舊 `users.email` ——
+// 那一欄的既有資料列照舊走不回去。查法、歸屬、停用與併入的規則都照手機號那一族。
+
+/** 登入用：（歸屬，邮箱）→ 帳號。規則同 `findUserByPhone`（併入的換成它併入的那一個、停用的不回）。 */
+export async function findUserByLoginEmail(companyId: number | null, email: string): Promise<any | null> {
+  const p = getPool();
+  if (!p) return null;
+  const [rows] = await p.execute(
+    `SELECT u.* FROM users f JOIN users u ON u.id = COALESCE(f.merged_into, f.id)
+      WHERE f.company_key = ? AND f.login_email = ? AND u.disabled_at IS NULL LIMIT 1`,
+    [toCompanyKey(companyId), email]
+  );
+  return (rows as any[])[0] || null;
+}
+
+/** 這個邮箱底下的每一個帳號，不分歸屬（`A_PHONE_IDENTITY` 開著時用，挑法同 `listUsersByPhone`）。 */
+export async function listUsersByLoginEmail(email: string): Promise<any[]> {
+  const p = getPool();
+  if (!p) return [];
+  const [rows] = await p.execute(
+    `SELECT u.id, u.phone, u.login_email, u.company_id,
+            (COALESCE(JSON_LENGTH(d.report_history), 0) > 0) AS has_reports,
+            (COALESCE(JSON_LENGTH(d.orders), 0) > 0
+              OR EXISTS (SELECT 1 FROM payments p WHERE p.user_id = u.id AND p.status IN ('success', 'refunded'))) AS has_orders
+       FROM users u
+       LEFT JOIN user_data d ON d.user_id = u.id
+      WHERE u.login_email = ? AND u.disabled_at IS NULL`,
+    [email]
+  );
+  return rows as any[];
+}
+
+/** 建一個只有邮箱的帳號（歸屬在這一刻寫入，同 `createPhoneUser`）。撞唯一鍵丟例外，呼叫端重查。 */
+export async function createEmailUser(email: string, companyId: number | null = null): Promise<number> {
+  const p = getPool();
+  if (!p) throw new Error('MySQL not configured');
+  const [result] = await p.execute('INSERT INTO users (login_email, company_id) VALUES (?, ?)', [email, companyId]);
+  return (result as mysql.ResultSetHeader).insertId;
+}
+
+/**
+ * 綁定邮箱：只在這個帳號還沒有邮箱時寫（不做更換）。回 true＝寫進去了。
+ * 別的帳號已經用了（同一歸屬的唯一鍵）丟 `ER_DUP_ENTRY`，呼叫端回 409。
+ */
+export async function bindUserLoginEmail(userId: number, email: string): Promise<boolean> {
+  const p = getPool();
+  if (!p) return false;
+  const [result] = await p.execute(
+    'UPDATE users SET login_email = ? WHERE id = ? AND login_email IS NULL AND disabled_at IS NULL',
+    [email, userId]
+  );
+  return (result as mysql.ResultSetHeader).affectedRows === 1;
+}
+
+/** 綁定手機號：只在這個帳號還沒有手機號時寫。撞號（`uk_company_phone`，A 另有 `uk_a_active_phone`）丟 `ER_DUP_ENTRY`。 */
+export async function bindUserPhone(userId: number, phone: string): Promise<boolean> {
+  const p = getPool();
+  if (!p) return false;
+  const [result] = await p.execute(
+    'UPDATE users SET phone = ? WHERE id = ? AND phone IS NULL AND disabled_at IS NULL',
+    [phone, userId]
+  );
+  return (result as mysql.ResultSetHeader).affectedRows === 1;
+}
+
+export type EmailCodePurpose = 'login' | 'bind';
+
+export interface EmailCodeInput {
+  email: string;
+  codeHash: string;
+  ttlSec: number;
+  requestIp: string | null;
+  purpose: EmailCodePurpose;
+}
+
+/** 寫一筆邮箱驗證碼。三個時間戳都由資料庫寫（理由同 `createSmsCode`）。 */
+export async function createEmailCode(input: EmailCodeInput): Promise<number> {
+  const p = getPool();
+  if (!p) throw new Error('MySQL not configured');
+  const [result] = await p.execute(
+    `INSERT INTO email_codes (email, code_hash, expires_at, request_ip, purpose)
+     VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? SECOND), ?, ?)`,
+    [input.email, input.codeHash, input.ttlSec, input.requestIp, input.purpose]
+  );
+  return (result as mysql.ResultSetHeader).insertId;
+}
+
+/** 收回一筆沒寄出去的驗證碼（同 `deleteSmsCode`）。 */
+export async function deleteEmailCode(id: number): Promise<void> {
+  const p = getPool();
+  if (!p) return;
+  await p.execute('DELETE FROM email_codes WHERE id = ?', [id]);
+}
+
+/** 這個邮箱這一種用途最近的那一筆；`age_sec`／`is_expired` 由資料庫算（同 `findLatestSmsCode`）。 */
+export async function findLatestEmailCode(email: string, purpose: EmailCodePurpose): Promise<any | null> {
+  const p = getPool();
+  if (!p) return null;
+  const [rows] = await p.execute(
+    `SELECT *,
+            TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age_sec,
+            (expires_at <= NOW()) AS is_expired
+       FROM email_codes WHERE email = ? AND purpose = ? ORDER BY id DESC LIMIT 1`,
+    [email, purpose]
+  );
+  return (rows as any[])[0] || null;
+}
+
+/** 防刷：這個邮箱最近幾小時索取了幾次（登入與綁定合計）。 */
+export async function countRecentEmailCodesByEmail(email: string, withinHours: number): Promise<number> {
+  const p = getPool();
+  if (!p) return 0;
+  const [rows] = await p.execute(
+    'SELECT COUNT(*) AS n FROM email_codes WHERE email = ? AND created_at >= DATE_SUB(NOW(), INTERVAL ? HOUR)',
+    [email, withinHours]
+  );
+  return Number((rows as any[])[0]?.n ?? 0);
+}
+
+/** 防刷：這個來源最近幾小時索取了幾次邮箱驗證碼（與簡訊分開算）。 */
+export async function countRecentEmailCodesByIp(ip: string, withinHours: number): Promise<number> {
+  const p = getPool();
+  if (!p) return 0;
+  const [rows] = await p.execute(
+    'SELECT COUNT(*) AS n FROM email_codes WHERE request_ip = ? AND created_at >= DATE_SUB(NOW(), INTERVAL ? HOUR)',
+    [ip, withinHours]
+  );
+  return Number((rows as any[])[0]?.n ?? 0);
+}
+
+/** 比對之前先佔一次嘗試（同 `claimSmsCodeAttempt`）。 */
+export async function claimEmailCodeAttempt(id: number, max: number): Promise<boolean> {
+  const p = getPool();
+  if (!p) return false;
+  const [result] = await p.execute('UPDATE email_codes SET attempts = attempts + 1 WHERE id = ? AND attempts < ?', [id, max]);
+  return Number((result as any)?.affectedRows ?? 0) === 1;
+}
+
+/** 標記已用；只有真的完成轉換的那一個回 true（同 `consumeSmsCode`）。 */
+export async function consumeEmailCode(id: number): Promise<boolean> {
+  const p = getPool();
+  if (!p) return false;
+  const [result] = await p.execute(
+    'UPDATE email_codes SET consumed_at = NOW() WHERE id = ? AND consumed_at IS NULL',
+    [id]
+  );
+  return (result as mysql.ResultSetHeader).affectedRows === 1;
+}
+
 // ---- Partner company (project B multi-company) ----
 
 export interface CompanyRow {

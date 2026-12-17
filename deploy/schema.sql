@@ -50,6 +50,9 @@ CREATE TABLE IF NOT EXISTS `users` (
   -- 筛查结果。唯一性建在下面的 uk_company_phone 上，理由见
   -- docs/adr/0002-parent-identity-is-company-plus-phone.md。
   `phone` VARCHAR(20) DEFAULT NULL,
+  -- 邮箱验证码登入（ADR-0022，开关 EMAIL_LOGIN；迁移 2026-12-17-email-login.sql）：去空白、转小写后存。
+  -- 唯一性同手机号：（归属，邮箱）这一组，见下面的 uk_company_login_email。**不是**下面那个旧的 email 栏。
+  `login_email` VARCHAR(254) NULL,
   -- email / password：**旧版邮箱登入的遗迹，已无任何程式码读写这两栏**（#27）。
   -- 刻意留着而不 DROP：那是既有邮箱家长的资料，删掉等于把他们的孩子档案
   -- 与筛查结果一并抹掉。新帐号两栏皆为 NULL。
@@ -101,6 +104,8 @@ CREATE TABLE IF NOT EXISTS `users` (
   -- phone 为 NULL 的列不受约束（唯一索引允许重复 NULL），所以既有的
   -- 电子邮件家长不必先补手机号。
   UNIQUE KEY `uk_company_phone` (`company_key`, `phone`),
+  -- 邮箱登入的身分：（归属，邮箱）这一组（ADR-0022）。NULL 不受约束（没绑邮箱的帐号）。
+  UNIQUE KEY `uk_company_login_email` (`company_key`, `login_email`),
   CONSTRAINT `fk_users_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -136,6 +141,29 @@ CREATE TABLE IF NOT EXISTS `sms_codes` (
   `request_ip` VARCHAR(45) DEFAULT NULL,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX `idx_phone_created` (`phone`, `created_at`),
+  INDEX `idx_ip_created` (`request_ip`, `created_at`),
+  INDEX `idx_expires` (`expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
+-- 邮箱验证码（ADR-0022，开关 EMAIL_LOGIN；迁移 2026-12-17-email-login.sql）
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS `email_codes` (
+  `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `email` VARCHAR(254) NOT NULL,
+  -- 只存杂凑，不存明码验证码
+  `code_hash` VARCHAR(255) NOT NULL,
+  `expires_at` DATETIME NOT NULL,
+  -- 错误次数，达上限即锁定该笔验证码
+  `attempts` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  `consumed_at` DATETIME DEFAULT NULL,
+  -- 防刷用：同来源每日上限（与简讯分开计）。收敛过的键，同 sms_codes.request_ip
+  `request_ip` VARCHAR(45) DEFAULT NULL,
+  -- login＝登入；bind＝已登入的家长绑定这个邮箱（两种的码互不通用）
+  `purpose` ENUM('login','bind') NOT NULL DEFAULT 'login',
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_email_purpose_created` (`email`, `purpose`, `created_at`),
   INDEX `idx_ip_created` (`request_ip`, `created_at`),
   INDEX `idx_expires` (`expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

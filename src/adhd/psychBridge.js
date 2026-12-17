@@ -20,7 +20,9 @@
   var USER_TOKEN_KEY = 'senxinkang_token'; // 與 src/utils/api.ts 同一個鍵
   var ADMIN_TOKEN_KEY = 'sxk_admin_token'; // 與 src/admin/adminApi.ts 同一個鍵
   var SAVE_URL = '/api/adhd/assessments';
-  var MODULE = 'psych';
+  // 兒童青少年版（2026-12-17）用同一支 bridge，看路徑分：存檔的模組、交卷暫存的鍵都分開。
+  var CHILD = location.pathname.indexOf('/psych-child/') === 0;
+  var MODULE = CHILD ? 'psych_child' : 'psych';
 
   var params = new URLSearchParams(location.search);
   var viewId = params.get('view');
@@ -146,7 +148,8 @@
     ]],
   ];
 
-  window.consentHtml = function () {
+  // 客戶給的同意書是成人版；兒童青少年版用頁面自己的同意書（「资料与隐私」那一條在 src/adhd/page.ts 換字）。
+  if (!CHILD) window.consentHtml = function () {
     var body = '';
     for (var s = 0; s < CONSENT_SECTIONS.length; s++) {
       var paras = CONSENT_SECTIONS[s][1];
@@ -221,7 +224,7 @@
   // 交卷時登入已經失效（過期、在別的分頁登出）：這份頁面沒有本機草稿，直接轉去登入會把 35 題全丟掉。
   // 先把這一份放進 sessionStorage（同一個分頁、關掉就沒了），登入回來再載入、再存（code review 2026-12-03）。
   // 只還給同一個帳號：登入回來的不是同一位就丟掉，不把別人的結果存進這個帳號。
-  var PENDING_KEY = 'sxk_psych_pending';
+  var PENDING_KEY = CHILD ? 'sxk_psych_child_pending' : 'sxk_psych_pending';
   function uidOf(token) {
     try {
       var p = token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/');

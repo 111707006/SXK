@@ -5,7 +5,7 @@
  * 前後端共用（列表的型別；導出的欄位只有伺服器用）。
  */
 
-import { PSYCH_AREAS, PSYCH_TIERS, psychResult } from './psychPayload';
+import { PSYCH_AREAS, PSYCH_CHILD_TIERS, PSYCH_TIERS, psychChildResult, psychResult } from './psychPayload';
 import { CHILD_TIERS, childDoneIds, childSummaryOf, childTopTier } from './childPayload';
 
 export const ADHD_PAGE_SIZE = 100;
@@ -108,20 +108,33 @@ export const PSYCH_EXPORT_HEADER: readonly string[] = [
   ...PSYCH_AREAS.map(a => `${a.name}（/20）`),
 ];
 
-const PSYCH_GROUPS: Record<string, string> = { study: '大学与学习', work: '工作与日常生活' };
+const PSYCH_GROUPS: Record<string, string> = {
+  study: '大学与学习',
+  work: '工作与日常生活',
+  primary: '小学',
+  middle: '初中',
+  high: '高中',
+};
+
+/** 兒童青少年版（2026-12-17）：欄位同成人版，「生活状态」換成「就读学段」、結論照兒童版的規則。 */
+export const PSYCH_CHILD_EXPORT_HEADER: readonly string[] = PSYCH_EXPORT_HEADER.map(h =>
+  h === '生活状态' ? '就读学段' : h === '整体关注程度' ? '结果' : h,
+);
 
 /** 一份個案 JSON → 導出那一行從「年龄」之後的欄位。形狀不對的格子留空。 */
-export function psychExportCellsOf(payload: unknown): (string | number | null)[] {
+export function psychExportCellsOf(payload: unknown, child = false): (string | number | null)[] {
   const p = obj(payload);
   const screen = obj(p?.screen);
   const ok = !!screen && PSYCH_AREAS.every(a => Array.isArray(obj(screen[a.key])?.a) && obj(screen[a.key])!.a.length === 5);
-  const r = ok ? psychResult(screen as Record<string, { a: (number | null)[] }>) : null;
+  const answers = screen as Record<string, { a: (number | null)[] }>;
+  const r = !ok ? null : child ? psychChildResult(answers) : psychResult(answers);
+  const tiers: readonly { title: string }[] = child ? PSYCH_CHILD_TIERS : PSYCH_TIERS;
   const role = str(p?.role);
   return [
     num(p?.age),
     PSYCH_GROUPS[str(p?.group)] ?? str(p?.group),
     role === '家属' ? `家属${str(p?.filler) ? `（${str(p?.filler)}）` : ''}` : role,
-    r ? PSYCH_TIERS[r.tier].title : '',
+    r ? tiers[r.tier].title : '',
     r?.total ?? null,
     ...PSYCH_AREAS.map(a => r?.domains.find(d => d.key === a.key)?.score ?? null),
   ];

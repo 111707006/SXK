@@ -13,7 +13,7 @@ import type { AdminErrorView } from '../admin/adminView';
 import { Button, EmptyState, ErrorNote, Panel, Spinner, toErrorView, useAsyncData } from '../admin/ui';
 import { ADULT_PAGES, type AdultModule } from './page';
 import type { AdhdAdminListItem } from './adminRows';
-import { PSYCH_FLAG_STATUS } from './psychPayload';
+import { PSYCH_CHILD_FLAG_STATUS, PSYCH_FLAG_STATUS } from './psychPayload';
 import { CHILD_FLAG_STATUS } from './childPayload';
 
 const when = (iso: string | null) =>
@@ -27,6 +27,7 @@ const pageOf = (module: string) => ADULT_PAGES[(Object.hasOwn(ADULT_PAGES, modul
 /** 要在列表上標紅的那一筆。 */
 const flagged = (r: AdhdAdminListItem) =>
   (r.module === 'psych' && r.conclusionStatus === PSYCH_FLAG_STATUS) ||
+  (r.module === 'psych_child' && r.conclusionStatus === PSYCH_CHILD_FLAG_STATUS) ||
   (r.module === 'child' && r.conclusionStatus === CHILD_FLAG_STATUS);
 
 function saveBlob({ blob, fileName }: { blob: Blob; fileName: string }) {

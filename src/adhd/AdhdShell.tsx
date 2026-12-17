@@ -10,7 +10,7 @@ import AuthScreen from '../components/AuthScreen';
 import { BrandMark } from '../components/BrandMark';
 import { BeianFooter } from '../components/BeianFooter';
 import { useWecomQrSrc } from '../components/useWecomQrSrc';
-import { ADULT_MODULES, ADULT_PAGES, ASSESS_PATH, moduleForHost, type AdultModule } from './page';
+import { ADULT_MODULES, ADULT_PAGES, ASSESS_PATH, CHILD_MODULE_OF, CHILD_MODULES, moduleForHost, type AdultModule } from './page';
 
 /** 這幾個鍵 `bridge.js` 也用（`test/adhdShell.structure.test.ts` 比對兩邊一致）。 */
 export const USER_TOKEN_KEY = 'senxinkang_token';
@@ -89,6 +89,15 @@ const AGE_HOME = import.meta.env.VITE_ADHD_AGE_HOME === '1';
 export const AGE_GROUP_KEY = 'sxk_adhd_age_group';
 export const AGE_HOME_TITLE = 'ADHD注意力与执行功能筛查';
 
+/**
+ * 選擇頁的標題與「成人」那張卡的說明，每個有兒少版的子網域一組（`psy.` 2026-12-17 加：情緒行為篩查的兒童青少年版）。
+ * 「儿少」那張卡寫兒少那一版的名字。
+ */
+const AGE_HOME_COPY: Partial<Record<AdultModule, { title: string; adult: string }>> = {
+  adhd: { title: AGE_HOME_TITLE, adult: '成人注意力与执行功能筛查' },
+  psych: { title: '情绪行为综合筛查', adult: '情绪行为综合筛查（成人版）' },
+};
+
 type AgeGroup = 'adult' | 'child';
 
 function readGroup(): AgeGroup | null {
@@ -126,20 +135,22 @@ function AssistantQr() {
   );
 }
 
-function AgeHome({ onPick }: { onPick: (group: AgeGroup) => void }) {
+function AgeHome({ host, onPick }: { host: AdultModule; onPick: (group: AgeGroup) => void }) {
+  const copy = AGE_HOME_COPY[host] ?? AGE_HOME_COPY.adhd!;
+  const childModule = CHILD_MODULE_OF[host] ?? 'child';
   const card = 'w-full rounded-3xl border p-6 text-left space-y-1 bg-white border-brand-forest/40 hover:bg-brand-sage/20 cursor-pointer';
   return (
     <div className="min-h-screen bg-brand-cream/40 flex flex-col items-center justify-center gap-5 p-4 text-brand-charcoal">
-      <h1 className="text-lg font-black text-brand-forest text-center">{AGE_HOME_TITLE}</h1>
+      <h1 className="text-lg font-black text-brand-forest text-center">{copy.title}</h1>
       <p className="text-xs text-brand-charcoal/70">请选择要做的筛查</p>
       <div className="w-full max-w-md grid gap-3 sm:grid-cols-2">
         <button type="button" onClick={() => onPick('child')} className={card}>
           <span className="block text-base font-black text-brand-forest">儿少</span>
-          <span className="block text-xs text-brand-charcoal/70">{ADULT_PAGES.child.title}</span>
+          <span className="block text-xs text-brand-charcoal/70">{ADULT_PAGES[childModule].title}</span>
         </button>
         <button type="button" onClick={() => onPick('adult')} className={card}>
           <span className="block text-base font-black text-brand-forest">成人</span>
-          <span className="block text-xs text-brand-charcoal/70">成人注意力与执行功能筛查</span>
+          <span className="block text-xs text-brand-charcoal/70">{copy.adult}</span>
         </button>
       </div>
       <BeianFooter />
@@ -151,19 +162,20 @@ export default function AdhdShell() {
   // 子網域只顯示一個模組（`moduleForHost`）；總入口全部都列。
   const hostModule = moduleForHost(window.location.hostname);
   /** 這個入口要先選「儿少／成人」。 */
-  const ageHome = AGE_HOME && hostModule === 'adhd';
+  const childModule = hostModule ? CHILD_MODULE_OF[hostModule] : undefined;
+  const ageHome = AGE_HOME && !!hostModule && !!childModule && !!AGE_HOME_COPY[hostModule];
   // 從作答頁被轉回來登入（`?next=`）的人已經選過了，不再問（從兒少頁來的算選了兒少）。
   const [group, setGroup] = useState<AgeGroup | null>(() => {
     if (!ageHome) return 'adult';
     const next = safeNext(window.location.search);
-    if (next) return next.startsWith(ADULT_PAGES.child.path) ? 'child' : 'adult';
+    if (next) return childModule && next.startsWith(ADULT_PAGES[childModule].path) ? 'child' : 'adult';
     return readGroup();
   });
-  const shown: readonly AdultModule[] = ageHome
-    ? [group === 'child' ? 'child' : 'adhd']
+  const shown: readonly AdultModule[] = ageHome && hostModule && childModule
+    ? [group === 'child' ? childModule : hostModule]
     : hostModule
       ? [hostModule]
-      : ADULT_MODULES.filter(m => AGE_HOME || m !== 'child');
+      : ADULT_MODULES.filter(m => AGE_HOME || !CHILD_MODULES.includes(m));
   // 子網域叫那一項筛查的名字；總入口叫平台（2026-12-02）。
   const title = hostModule ? ADULT_PAGES[shown[0]].title : PLATFORM_TITLE;
   const [token, setToken] = useState<string | null>(() => read(USER_TOKEN_KEY));
@@ -174,8 +186,8 @@ export default function AdhdShell() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    document.title = group ? title : AGE_HOME_TITLE;
-  }, [title, group]);
+    document.title = group ? title : (hostModule && AGE_HOME_COPY[hostModule]?.title) || AGE_HOME_TITLE;
+  }, [title, group, hostModule]);
 
   const logout = useCallback(() => {
     clearSession();
@@ -209,7 +221,7 @@ export default function AdhdShell() {
     setGroup(g);
   };
 
-  if (!group) return <AgeHome onPick={pick} />;
+  if (!group) return <AgeHome host={hostModule ?? 'adhd'} onPick={pick} />;
 
   if (!token) {
     return (
@@ -319,6 +331,24 @@ export default function AdhdShell() {
             >
               <ClipboardList size={14} />
               开始／继续填写
+            </a>
+          </div>
+        </section>
+        )}
+
+        {shown.includes('psych_child') && (
+        <section className="bg-white rounded-3xl border border-brand-stone/60 p-5 space-y-3">
+          <h2 className="text-sm font-black text-brand-forest">{ADULT_PAGES.psych_child.title}</h2>
+          <p className="text-xs leading-relaxed text-brand-charcoal/80">
+            适用 6–18 岁，了解孩子最近 14 天的情绪与行为状况，共 35 题，约 5–10 分钟。小学由家长填写，初中、高中由孩子本人填写。完成后查看结果，结果会保存在您的账户里。
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={ADULT_PAGES.psych_child.path}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-brand-forest text-white text-xs font-extrabold hover:bg-brand-forest-dark"
+            >
+              <Plus size={14} />
+              开始新的评估
             </a>
           </div>
         </section>

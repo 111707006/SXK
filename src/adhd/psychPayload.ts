@@ -82,15 +82,20 @@ export const PSYCH_PAYLOAD_MAX_BYTES = 64 * 1024;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-export function checkPsychPayload(payload: unknown): PsychPayloadCheck {
+/** 成人版與兒童青少年版共用的形狀檢查；回姓名與作答，結論由各版自己算。 */
+function checkPsychShape(
+  payload: unknown,
+  kind: 'adult' | 'child',
+): { ok: true; name: string; screen: Record<string, { a: number[] }> } | { ok: false; error: string } {
   if (!isObj(payload)) return { ok: false, error: 'payload 不是物件' };
   if (JSON.stringify(payload).length > PSYCH_PAYLOAD_MAX_BYTES) return { ok: false, error: 'payload 太大' };
-  if (payload.schema !== PSYCH_PAYLOAD_SCHEMA || payload.version !== 2 || payload.kind !== 'adult') {
+  if (payload.schema !== PSYCH_PAYLOAD_SCHEMA || payload.version !== 2 || payload.kind !== kind) {
     return { ok: false, error: 'schema 不對' };
   }
   const name = typeof payload.name === 'string' ? payload.name.trim() : '';
   if (!name || name.length > 100) return { ok: false, error: '姓名不對' };
-  if (!Number.isInteger(payload.age) || (payload.age as number) < 18 || (payload.age as number) > 120) {
+  const [minAge, maxAge] = kind === 'adult' ? [18, 120] : [6, 18];
+  if (!Number.isInteger(payload.age) || (payload.age as number) < minAge || (payload.age as number) > maxAge) {
     return { ok: false, error: '年龄不對' };
   }
   const screen = payload.screen;
@@ -102,9 +107,60 @@ export function checkPsychPayload(payload: unknown): PsychPayloadCheck {
       return { ok: false, error: '作答不對' };
     }
   }
-  const { tier } = psychResult(screen as Record<string, { a: number[] }>);
+  return { ok: true, name, screen: screen as Record<string, { a: number[] }> };
+}
+
+export function checkPsychPayload(payload: unknown): PsychPayloadCheck {
+  const shape = checkPsychShape(payload, 'adult');
+  if (!shape.ok) return shape;
+  const { tier } = psychResult(shape.screen);
   return {
     ok: true,
-    summary: { subjectName: name, conclusionStatus: PSYCH_TIERS[tier].status, conclusionTitle: PSYCH_TIERS[tier].title },
+    summary: { subjectName: shape.name, conclusionStatus: PSYCH_TIERS[tier].status, conclusionTitle: PSYCH_TIERS[tier].title },
+  };
+}
+
+// ── 兒童青少年版（2026-12-17，`ADULT_PAGES.psych_child`）──
+// 個案 JSON 同成人版（`kind: 'child'`、6–18 歲、學段 primary／middle／high）。各方面分數同一套算法；
+// 整體結論照兒童版頁面的 `summary`（跟成人版不同，抄自頁面，改版時要對一次）：
+// - 需要重點關注的方面：分數 ≥6，或任一題 ≥3（「大部分」以上）。
+// - 沒有 → 0；3 個以上方面、或其中任一方面分數 ≥11 → 2；其他 → 1。
+
+/** 兒童版的整體結論（頁面報告頂端那一句的標題）。 */
+export const PSYCH_CHILD_TIERS = [
+  { status: 'routine', title: '目前各方面暂未达到重点关注程度' },
+  { status: 'consult', title: '建议咨询专业人员进一步评估' },
+  { status: 'urgent', title: '建议尽快寻求专业协助' },
+] as const;
+export type PsychChildStatus = (typeof PSYCH_CHILD_TIERS)[number]['status'];
+
+/** 後台列表標紅的那一級（同成人版：最高一級）。 */
+export const PSYCH_CHILD_FLAG_STATUS: PsychChildStatus = 'urgent';
+
+/** 兒童版：各方面同 `psychResult`，`tier` 照兒童版的規則（0–2）。 */
+export function psychChildResult(screen: Record<string, { a: (number | null)[] }>): { domains: PsychDomain[]; total: number | null; tier: 0 | 1 | 2 } {
+  const { domains, total } = psychResult(screen);
+  const focus = PSYCH_AREAS.filter(({ key }) => {
+    const a = screen[key].a.filter((n): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 4);
+    const score = domains.find(d => d.key === key)?.score ?? null;
+    return (score !== null && score >= 6) || a.some(n => n >= 3);
+  }).map(({ key }) => key);
+  const tier: 0 | 1 | 2 = !focus.length
+    ? 0
+    : focus.length >= 3 || focus.some(k => (domains.find(d => d.key === k)?.score ?? 0) >= 11)
+      ? 2
+      : 1;
+  return { domains, total, tier };
+}
+
+export function checkPsychChildPayload(
+  payload: unknown,
+): { ok: true; summary: { subjectName: string; conclusionStatus: PsychChildStatus; conclusionTitle: string } } | { ok: false; error: string } {
+  const shape = checkPsychShape(payload, 'child');
+  if (!shape.ok) return shape;
+  const { tier } = psychChildResult(shape.screen);
+  return {
+    ok: true,
+    summary: { subjectName: shape.name, conclusionStatus: PSYCH_CHILD_TIERS[tier].status, conclusionTitle: PSYCH_CHILD_TIERS[tier].title },
   };
 }

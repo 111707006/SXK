@@ -104,7 +104,21 @@ describe('APP_MODE=adhd 的路由', () => {
     const js = await client.get('/psych/bridge.js');
     expect(js.status).toBe(200);
     expect(js.headers.get('content-type')).toMatch(/javascript/);
-    expect(await js.text()).toContain("var MODULE = 'psych'");
+    expect(await js.text()).toContain("var MODULE = CHILD ? 'psych_child' : 'psych'");
+  });
+
+  it('/psych-child/ 回兒童青少年版，品牌字與「本机离线版」換掉，</body> 前多一行它自己的 bridge', async () => {
+    const res = await client.get('/psych-child/');
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('<title>情绪行为综合筛查量表（儿童青少年版）</title>');
+    expect(html).not.toContain('森核康');
+    expect(html).not.toContain('离线版');
+    expect(html).not.toContain('本页面不会自动保存或上传资料');
+    expect(html).toMatch(/<script src="\/psych-child\/bridge\.js\?v=[0-9a-f]{12}"><\/script>\n<\/body>/);
+    const js = await client.get('/psych-child/bridge.js');
+    expect(js.status).toBe(200);
+    expect(await js.text()).toContain("location.pathname.indexOf('/psych-child/') === 0");
   });
 
   it('/assess/bridge.js 是 JS', async () => {

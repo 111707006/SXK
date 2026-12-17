@@ -156,7 +156,7 @@ describe('全域管理員設定每個帳號的模組', () => {
 
   it('列出每個帳號；設成只看 ADHD、設成通用', async () => {
     const list = await (await client.get('/api/admin/adhd/admin-modules', h('god'))).json();
-    expect(list.modules).toEqual(['adhd', 'psych', 'child']);
+    expect(list.modules).toEqual(['adhd', 'psych', 'child', 'psych_child']);
     expect(list.accounts.find((a: any) => a.adminUserId === 2)).toEqual({ adminUserId: 2, all: false, modules: ['psych'] });
 
     const put = (body: unknown) =>
@@ -166,9 +166,9 @@ describe('全域管理員設定每個帳號的模組', () => {
     expect((await put({ all: true })).status).toBe(200);
     expect(db.modules[2]).toBeNull();
     // 取消「通用」那一下畫面送的是全部模組：要照勾的存，不能又變回通用。
-    const full = await put({ modules: ['adhd', 'psych', 'child'] });
-    expect(await full.json()).toEqual({ ok: true, all: false, modules: ['adhd', 'psych', 'child'] });
-    expect(db.modules[2]).toBe('adhd,psych,child');
+    const full = await put({ modules: ['adhd', 'psych', 'child', 'psych_child'] });
+    expect(await full.json()).toEqual({ ok: true, all: false, modules: ['adhd', 'psych', 'child', 'psych_child'] });
+    expect(db.modules[2]).toBe('adhd,psych,child,psych_child');
     expect((await put({ modules: [] })).status).toBe(200);
     expect(db.modules[2]).toBe('');
     expect((await put({ modules: ['sleep'] })).status).toBe(400);
@@ -178,7 +178,7 @@ describe('全域管理員設定每個帳號的模組', () => {
 
 describe('adminModules 純函式', () => {
   it('NULL＝全部；認不得的值略過、不會變成全部；空字串＝一個都不看', () => {
-    expect(parseAdultModules(null)).toEqual(['adhd', 'psych', 'child']);
+    expect(parseAdultModules(null)).toEqual(['adhd', 'psych', 'child', 'psych_child']);
     expect(parseAdultModules('psych,sleep')).toEqual(['psych']);
     expect(parseAdultModules('sleep')).toEqual([]);
     expect(parseAdultModules('')).toEqual([]);

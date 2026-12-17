@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ADULT_PAGES, CHILD_MODULE_OF, PSYCH_CHILD_TEXT_PATCHES, patchPage } from '../src/adhd/page';
+import { ADULT_PAGES, CHILD_MODULE_OF, PSYCH_CHILD_TEXT_PATCHES, documentTitleForHost, patchPage } from '../src/adhd/page';
 import { buildPageFiles } from '../src/adhd/pageFiles';
 import { checkModulePayload } from '../src/adhd/payload';
 import { PSYCH_AREAS, checkPsychChildPayload, checkPsychPayload, psychChildResult } from '../src/adhd/psychPayload';
@@ -19,6 +19,12 @@ const original = readFileSync(join(ROOT, page.file), 'utf8');
 describe('兒童青少年版頁面', () => {
   it('從情緒子網域的「儿少」進', () => {
     expect(CHILD_MODULE_OF.psych).toBe('psych_child');
+  });
+
+  it('psy. 的網頁標題寫情緒（分享卡不寫 ADHD）；adhd. 與總入口照建置寫的', () => {
+    expect(documentTitleForHost('psy.arscreen.cn')).toBe('情绪行为综合筛查');
+    expect(documentTitleForHost('adhd.arscreen.cn')).toBeNull();
+    expect(documentTitleForHost('arscreen.cn')).toBeNull();
   });
 
   it('站上那一份：品牌字、「本机离线版」、「不会自动保存或上传」都換掉，</body> 前多一行它自己的 bridge', () => {

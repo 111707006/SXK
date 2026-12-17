@@ -247,6 +247,14 @@ export function adultEntryLinks(origin: string, slug: string): AdultEntryLink[] 
   }));
 }
 
+/**
+ * 子網域的網頁標題（2026-12-17）：建置只寫得出一個靜態 `<title>`（ADHD 的），`psy.` 的分享卡與開頁那一下會顯示成 ADHD。
+ * 伺服器回 index.html 時照這個換掉；`null`＝照建置寫的（`adhd.`、總入口）。
+ */
+export function documentTitleForHost(hostname: string): string | null {
+  return moduleForHost(hostname) === 'psych' ? ADULT_PAGES.psych.title : null;
+}
+
 export function moduleForHost(hostname: string): AdultModule | null {
   const first = hostname.toLowerCase().split('.')[0];
   return Object.hasOwn(MODULE_SUBDOMAINS, first) ? MODULE_SUBDOMAINS[first] : null;

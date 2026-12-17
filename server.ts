@@ -145,7 +145,8 @@ import helmet from 'helmet';
 import { LLMClient, Config } from 'coze-coding-dev-sdk';
 import { adhdRouteVerdict } from './src/adhd/routeGate';
 import { buildPageFiles, readBuiltPageFiles } from './src/adhd/pageFiles';
-import { ADULT_PAGES } from './src/adhd/page';
+import { readFileSync } from 'node:fs';
+import { ADULT_PAGES, documentTitleForHost } from './src/adhd/page';
 import { createAdhdRouter } from './src/adhd/routes';
 import * as adhdAssessments from './src/db/adhdAssessments';
 
@@ -5375,11 +5376,22 @@ export async function startServer() {
       if (isPrivateDistPath(req.path)) return res.status(404).type('text/plain').send('Not found');
       next();
     });
+    // 成人篩查的 `psy.` 子網域：index.html 的標題換成情緒那一個（`documentTitleForHost`；建置只寫得出 ADHD 那一個，
+    // 微信分享卡讀的就是它）。其他網址照回檔案。
+    const indexPath = path.join(distPath, 'index.html');
+    const indexHtml = APP_MODE === 'adhd' ? readFileSync(indexPath, 'utf8') : '';
+    const sendIndex = (req: express.Request, res: express.Response) => {
+      const title = APP_MODE === 'adhd' ? documentTitleForHost(req.hostname) : null;
+      if (!title) return res.sendFile(indexPath);
+      res.setHeader('Cache-Control', 'no-cache');
+      res.type('html').send(indexHtml.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`));
+    };
+    if (APP_MODE === 'adhd') app.get(['/', '/index.html'], sendIndex);
     app.use(express.static(distPath));
     // SPA 兜底只回「像一頁」的路徑；像一個檔而沒找到的（`/robots.txt`、`/x.js`）是 404。
     app.get('*', (req, res) => {
       if (spaFallbackVerdict(req.path) === 'not_found') return res.status(404).type('text/plain').send('Not found');
-      res.sendFile(path.join(distPath, 'index.html'));
+      sendIndex(req, res);
     });
   }
 

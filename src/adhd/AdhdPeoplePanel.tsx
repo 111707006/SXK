@@ -103,7 +103,7 @@ export default function AdhdPeoplePanel({ onError, isGlobal = false }: { onError
     <div className="space-y-4">
       <Panel
         title="受评者列表"
-        description="每一行是一次完成的评估（走到结果报告的那一份）。点「查看报告」看受评者当时看到的同一份报告。情绪行为筛查与儿少 ADHD 筛查「重点关注」的那一笔以红色标示。"
+        description="每一行是一次完成的评估（走到结果报告的那一份）。点「查看报告」看受评者当时看到的同一份报告。情绪行为筛查与儿少 ADHD 筛查「重点关注」、儿少情绪行为筛查「建议尽快寻求专业协助」的那一笔以红色标示。"
         action={
           <div className="flex flex-wrap gap-2">
             {exportable.map(m => (

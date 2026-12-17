@@ -8,11 +8,13 @@ import { CombinedLegalBody } from './LegalTerms';
 import { BrandMark } from './BrandMark';
 import { trFor, useLang } from '../i18n/lang';
 import { serverErrorText } from '../i18n/serverErrors';
+import { useEmailLogin } from '../utils/authConfig';
+import { normalizeEmail } from '../utils/emailAddress';
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, ArrowRight, CheckCircle2, ShieldCheck, Smartphone, KeyRound } from 'lucide-react';
+import { AlertCircle, ArrowRight, CheckCircle2, ShieldCheck, Smartphone, KeyRound, Mail } from 'lucide-react';
 
 interface AuthScreenProps {
-  /** `identity` 只是畫面上顯示的標籤（家長的手機號），不是識別鍵。 */
+  /** `identity` 只是畫面上顯示的標籤（家長的手機號；邮箱登入且沒綁手機號時是邮箱），不是識別鍵。 */
   onAuthSuccess: (identity: string, token: string | null, childData: any, scores: any[], orders: any[], history: any[]) => void;
   dbConfigured: boolean | null;
   /** 電腦版（≥1024px、`VITE_DESKTOP_LAYOUT`，App 給）：左邊插畫、右邊表單；手機一字不改 */
@@ -26,7 +28,10 @@ interface AuthScreenProps {
  *
  * 電子郵件註冊與登入、以及那顆一鍵填充展示帳號的按鈕都已經下線。純驗證碼登入
  * 沒有獨立的「註冊」動作：第一次驗證成功即建立帳號，所以這裡也只有一組欄位、
- * 一顆送出鍵，沒有分頁可切。
+ * 一顆送出鍵。
+ *
+ * 2026-12-17（ADR-0022）：伺服器開了 `EMAIL_LOGIN` 時多一個「邮箱」分頁（同樣是收驗證碼、第一次驗證即建帳號），
+ * 沒開或讀不到設定＝跟以前一樣只有手機號。舊的邮箱＋密碼登入（#27 下線）沒有回來。
  */
 
 /** 與後端 `PHONE_PATTERN` 相同。 */
@@ -36,7 +41,11 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
   // 雙語：畫面上的字換；伺服器回的錯誤訊息（`data.error`）英文畫面走 `serverErrorText` 對照（伺服器照舊回中文）。
   const lang = useLang();
   const tr = trFor(lang);
+  const emailOn = useEmailLogin();
+  const [method, setMethod] = useState<'phone' | 'email'>('phone');
+  const byEmail = emailOn && method === 'email';
   const [phone, setPhone] = useState<string>('');
+  const [email, setEmail] = useState<string>('');
   const [smsCode, setSmsCode] = useState<string>('');
   const [codeSent, setCodeSent] = useState<boolean>(false);
   /** 還要等幾秒才能再索取一次。0 代表現在就可以。 */
@@ -57,6 +66,17 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
     return () => clearTimeout(timer);
   }, [cooldown]);
 
+  /** 換分頁：驗證碼、倒數、訊息都是那一種方式的，換了就清掉。 */
+  const switchMethod = (next: 'phone' | 'email') => {
+    if (next === method) return;
+    setMethod(next);
+    setSmsCode('');
+    setCodeSent(false);
+    setCooldown(0);
+    setError(null);
+    setSuccessMsg(null);
+  };
+
   /** 讀回應內容，順便處理伺服器回了一頁 HTML 的情形。 */
   const readJson = async (resp: Response, what: string): Promise<any> => {
     try {
@@ -70,19 +90,24 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
   const handleRequestCode = async () => {
     setError(null);
     setSuccessMsg(null);
-    if (!PHONE_PATTERN.test(phone.trim())) {
-      setError(tr('请填写正确的 11 位手机号码', 'Please enter a valid 11-digit mainland China mobile number.'));
+    const normalizedEmail = byEmail ? normalizeEmail(email) : null;
+    if (byEmail ? !normalizedEmail : !PHONE_PATTERN.test(phone.trim())) {
+      setError(byEmail
+        ? tr('请填写正确的邮箱地址', 'Please enter a valid email address.')
+        : tr('请填写正确的 11 位手机号码', 'Please enter a valid 11-digit mainland China mobile number.'));
       return;
     }
     setSendingCode(true);
     try {
-      const resp = await fetch('/api/auth/sms/request', {
+      const resp = await fetch(byEmail ? '/api/auth/email/request' : '/api/auth/sms/request', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         // 歸屬只在建立帳號的那一刻寫得進去。識別碼有效與否由後端判斷 ——
         // 前端一律照送，查不到就是未歸屬，不猜任何一家公司。
-        // `lang`：英文畫面收英文簡訊（伺服器雙語開著、英文範本設了才換）。
-        body: JSON.stringify({ phone: phone.trim(), companySlug: peekCompanySlug(), lang }),
+        // `lang`：英文畫面收英文簡訊／英文的信（伺服器雙語開著才換）。
+        body: JSON.stringify(byEmail
+          ? { email: normalizedEmail, lang }
+          : { phone: phone.trim(), companySlug: peekCompanySlug(), lang }),
       });
       const data = await readJson(resp, '获取验证码');
 
@@ -94,7 +119,9 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
 
       setCodeSent(true);
       setCooldown(typeof data.cooldownSec === 'number' ? data.cooldownSec : 60);
-      setSuccessMsg(tr('验证码已发送，请查收短信。', 'Code sent. Please check your text messages.'));
+      setSuccessMsg(byEmail
+        ? tr('验证码已发送，请查收邮件（也看看垃圾邮件）。', 'Code sent. Please check your email, including the spam folder.')
+        : tr('验证码已发送，请查收短信。', 'Code sent. Please check your text messages.'));
     } catch (err: any) {
       setError(err.message || tr('网络连接异常，请重试', 'Network error. Please try again.'));
     } finally {
@@ -107,8 +134,11 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
     setError(null);
     setSuccessMsg(null);
 
-    if (!PHONE_PATTERN.test(phone.trim())) {
-      setError(tr('请填写正确的 11 位手机号码', 'Please enter a valid 11-digit mainland China mobile number.'));
+    const normalizedEmail = byEmail ? normalizeEmail(email) : null;
+    if (byEmail ? !normalizedEmail : !PHONE_PATTERN.test(phone.trim())) {
+      setError(byEmail
+        ? tr('请填写正确的邮箱地址', 'Please enter a valid email address.')
+        : tr('请填写正确的 11 位手机号码', 'Please enter a valid 11-digit mainland China mobile number.'));
       return;
     }
     if (!/^\d{6}$/.test(smsCode.trim())) {
@@ -124,11 +154,11 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
 
     setLoading(true);
     try {
-      const resp = await fetch('/api/auth/sms/verify', {
+      const resp = await fetch(byEmail ? '/api/auth/email/verify' : '/api/auth/sms/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          phone: phone.trim(),
+          ...(byEmail ? { email: normalizedEmail } : { phone: phone.trim() }),
           code: smsCode.trim(),
           companySlug: peekCompanySlug(),
           // 只有專案 A 多送兩欄（B 的請求一個字都不變，review）：推薦人個人連結的 `&t=`（#118），
@@ -144,7 +174,8 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
       if (data.serviceSwitch) offerServiceSwitch(data.serviceSwitch);
 
       onAuthSuccess(
-        data.phone,
+        // 邮箱帳號沒綁手機號時，畫面上的帳號標籤是邮箱。
+        data.phone || data.email,
         data.token || null,
         data.child,
         data.completedScores || [],
@@ -185,7 +216,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
               <BrandMark box="mb-3 inline-flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl bg-ledo-accent text-lg font-extrabold text-white" />
             )}
             <p className="text-xs text-ledo-ink-2">{title ?? tr(PRODUCT.brand.headerTitle, PRODUCT.brand.headerTitleEn)}</p>
-            <h2 className="text-[22px] font-black leading-snug text-ledo-ink">{tr('欢迎，用手机号登录', 'Welcome! Log in with your phone')}</h2>
+            <h2 className="text-[22px] font-black leading-snug text-ledo-ink">{emailOn ? tr('欢迎登录', 'Welcome! Please log in') : tr('欢迎，用手机号登录', 'Welcome! Log in with your phone')}</h2>
             <p className="text-[13px] leading-relaxed text-ledo-ink-2">{tr('首次验证成功即为您创建账户，无需单独注册，也不需要设置密码。', 'Your account is created the first time you verify. No separate sign-up and no password needed.')}</p>
           </div>
         )}
@@ -201,9 +232,9 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
           </h2>
         </div>
 
-        {/* 手机号是唯一入口，没有分页可切（#27） */}
+        {/* 没开邮箱登入时手机号是唯一入口（#27）；开了由下面的分页切换（ADR-0022） */}
         <p className="text-center text-xs font-bold text-brand-charcoal/80">
-          {tr('手机号验证码登录', 'Log in with a text-message code')}
+          {emailOn ? tr('验证码登录', 'Log in with a verification code') : tr('手机号验证码登录', 'Log in with a text-message code')}
         </p>
         </>)}
 
@@ -225,6 +256,48 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
 
         {/* Auth Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
+          {emailOn && (
+            <div id="auth-method-tabs" role="tablist" className={`grid grid-cols-2 gap-1 p-1 ${ledo ? 'rounded-full bg-ledo-field' : 'rounded-2xl bg-brand-cream/60 border border-brand-stone/60'}`}>
+              {(['phone', 'email'] as const).map(m => (
+                <button
+                  key={m}
+                  type="button"
+                  role="tab"
+                  id={`auth-method-${m}`}
+                  aria-selected={method === m}
+                  onClick={() => switchMethod(m)}
+                  disabled={loading}
+                  className={`py-2 text-xs font-extrabold transition cursor-pointer ${ledo ? 'rounded-full' : 'rounded-xl'} ${method === m ? (ledo ? 'bg-white text-ledo-ink shadow-sm' : 'bg-white text-brand-forest shadow-sm') : 'text-brand-charcoal/70'}`}
+                >
+                  {m === 'phone' ? tr('手机号', 'Phone') : tr('邮箱', 'Email')}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {byEmail ? (
+          <div className="space-y-1.5">
+            <label className={label}>
+              {tr('邮箱', 'Email')}
+            </label>
+            <div className="relative">
+              <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-brand-charcoal/80">
+                <Mail size={14} />
+              </span>
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                maxLength={254}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder={tr('请输入邮箱地址', 'Email address')}
+                disabled={loading}
+                className={field}
+              />
+            </div>
+          </div>
+          ) : (
           <div className="space-y-1.5">
             <label className={label}>
               {tr('手机号', 'Mobile number')}
@@ -246,10 +319,11 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
               />
             </div>
           </div>
+          )}
 
           <div className="space-y-1.5">
             <label className={label}>
-              {tr('短信验证码', 'Verification code')}
+              {byEmail ? tr('邮箱验证码', 'Verification code') : tr('短信验证码', 'Verification code')}
             </label>
             <div className="flex gap-2">
               <div className="relative flex-1">

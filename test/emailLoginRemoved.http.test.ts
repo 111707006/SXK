@@ -77,14 +77,17 @@ describe('電子郵件註冊與登入路由已移除', () => {
 describe('登入畫面只剩手機號一個入口', () => {
   const screen = stripComments(read('src/components/AuthScreen.tsx'));
 
-  it('畫面打得到的家長端登入端點只有簡訊那兩支', () => {
+  // 2026-12-17（ADR-0022）：邮箱**驗證碼**登入回來了（開關 `EMAIL_LOGIN`），走的是新的兩支端點與
+  // `users.login_email`；下線的舊路由（register／login＝邮箱＋密碼）照舊不存在、畫面也打不到。
+  it('畫面打得到的家長端登入端點只有簡訊與邮箱驗證碼那四支', () => {
     const endpoints = [...new Set(screen.match(/\/api\/auth\/[a-z/]+/g) ?? [])].sort();
-    expect(endpoints).toEqual(['/api/auth/sms/request', '/api/auth/sms/verify']);
+    expect(endpoints).toEqual(['/api/auth/email/request', '/api/auth/email/verify', '/api/auth/sms/request', '/api/auth/sms/verify']);
   });
 
-  it('沒有電子郵件與密碼欄位', () => {
+  it('沒有密碼欄位；邮箱欄位只在伺服器開了邮箱登入時出現', () => {
     expect(screen).not.toMatch(/type=["']password["']/);
-    expect(screen).not.toMatch(/type=["']email["']/);
+    expect(screen).toContain('useEmailLogin()');
+    expect(screen).toMatch(/byEmail \? \(/);
   });
 
   it('沒有一鍵填充的展示帳號', () => {

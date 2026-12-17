@@ -94,8 +94,8 @@ function checkPsychShape(
   }
   const name = typeof payload.name === 'string' ? payload.name.trim() : '';
   if (!name || name.length > 100) return { ok: false, error: '姓名不對' };
-  const [minAge, maxAge] = kind === 'adult' ? [18, 120] : [6, 18];
-  if (!Number.isInteger(payload.age) || (payload.age as number) < minAge || (payload.age as number) > maxAge) {
+  const [lowestAge, highestAge] = kind === 'adult' ? [18, 120] : [6, 18];
+  if (!Number.isInteger(payload.age) || (payload.age as number) < lowestAge || (payload.age as number) > highestAge) {
     return { ok: false, error: '年龄不對' };
   }
   const screen = payload.screen;

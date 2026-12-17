@@ -22,7 +22,9 @@ describe('靜態檔快取與壓縮', () => {
     expect(guard).toBeLessThan(general);
     expect(general).toBeLessThan(fallback);
     expect(server.slice(fallback, fallback + 400)).toContain("spaFallbackVerdict(req.path) === 'not_found'");
-    expect(server.slice(fallback, fallback + 400)).toContain("res.sendFile(path.join(distPath, 'index.html'))");
+    // 回 index.html 走 sendIndex（成人篩查的 psy. 子網域換標題，其他照 sendFile，2026-12-17）。
+    expect(server.slice(fallback, fallback + 400)).toContain('sendIndex(req, res);');
+    expect(server).toContain('if (!title) return res.sendFile(indexPath);');
     const block = server.slice(assets, general);
     expect(block).toContain('immutable: true');
     expect(block).toContain("maxAge: '365d'");

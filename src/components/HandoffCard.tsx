@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ChevronRight, Layers, Loader2 } from 'lucide-react';
 import { authFetch } from '../utils/api';
 import { HANDOFF_CARD } from '../handoff/handoffCopy';
+import AccountBinding from './AccountBinding';
 
 /**
  * 專案 B 報告頁的「到 A 做深度評估」卡（ADR-0009、docs/specs/b-to-a-handoff.md §5）。
@@ -16,6 +17,8 @@ export default function HandoffCard({ onShowPrivacy }: { onShowPrivacy: () => vo
   const [targetName, setTargetName] = useState<string | null>(null);
   const [going, setGoing] = useState(false);
   const [error, setError] = useState('');
+  // 只用邮箱登入的帳號沒有手機號（ADR-0023）：伺服器回 PHONE_REQUIRED 時在卡上直接綁一支，綁好接著前往。
+  const [needPhone, setNeedPhone] = useState(false);
 
   useEffect(() => {
     // 沒登入不問：發碼要登入，未登入的裝置模式看到這張卡也按不下去。
@@ -42,6 +45,7 @@ export default function HandoffCard({ onShowPrivacy }: { onShowPrivacy: () => vo
   const go = async () => {
     setGoing(true);
     setError('');
+    setNeedPhone(false);
     try {
       const resp = await authFetch('/api/handoff/start', { method: 'POST', body: JSON.stringify({ consent: true }) });
       const data = await resp.json().catch(() => null);
@@ -51,6 +55,11 @@ export default function HandoffCard({ onShowPrivacy }: { onShowPrivacy: () => vo
         return;
       }
       // 401 已由 authFetch 處理（登出、回登入頁）；其餘照伺服器給的原因說。
+      if (resp.status === 409 && data?.code === 'PHONE_REQUIRED' && localStorage.getItem('senxinkang_token')) {
+        setNeedPhone(true);
+        setGoing(false);
+        return;
+      }
       setError(typeof data?.error === 'string' && data.error ? data.error : HANDOFF_CARD.failed);
     } catch {
       setError(HANDOFF_CARD.failed);
@@ -90,6 +99,18 @@ export default function HandoffCard({ onShowPrivacy }: { onShowPrivacy: () => vo
           <p role="alert" className="text-xs font-bold text-amber-800">
             {error}
           </p>
+        )}
+        {needPhone && (
+          <div id="handoff-need-phone" className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+            <p role="alert" className="text-xs font-bold text-amber-800">{HANDOFF_CARD.needPhone(targetName)}</p>
+            <AccountBinding
+              token={localStorage.getItem('senxinkang_token') ?? ''}
+              only="phone"
+              startOpen
+              bare
+              onBound={() => void go()}
+            />
+          </div>
         )}
       </div>
     </div>

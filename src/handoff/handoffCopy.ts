@@ -16,6 +16,8 @@ export const HANDOFF_CARD = {
   privacy: '隐私保护条款',
   /** 伺服器沒給原因（連不上、回的不是 JSON）時。 */
   failed: '暂时无法前往，请稍后再试。',
+  /** 只用邮箱登入、還沒綁手機號的帳號（ADR-0023）：到那邊要用手機號找帳號，先在這張卡上綁一支。 */
+  needPhone: (targetName: string) => `到${targetName}需要用手机号登录。请先绑定手机号，绑定后会直接前往。`,
 } as const;
 
 export const HANDOFF_LANDING = {

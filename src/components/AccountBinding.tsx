@@ -19,11 +19,27 @@ interface Identity {
 
 const PHONE_PATTERN = /^1[3-9]\d{9}$/;
 
-export default function AccountBinding({ token }: { token: string }) {
+/**
+ * `only`／`startOpen`／`onBound`／`bare`：交接卡（`HandoffCard`）借用同一個綁定流程 —— 只綁手機號、表單直接打開、
+ * 綁好通知呼叫端、不畫「登录方式」標題與兩行現況。個人頁不帶這幾個，畫法照舊。
+ */
+export default function AccountBinding({
+  token,
+  only,
+  startOpen = false,
+  onBound,
+  bare = false,
+}: {
+  token: string;
+  only?: 'phone' | 'email';
+  startOpen?: boolean;
+  onBound?: (identity: Identity) => void;
+  bare?: boolean;
+}) {
   const lang = useLang();
   const tr = trFor(lang);
   const [identity, setIdentity] = useState<Identity | null>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const [value, setValue] = useState('');
   const [code, setCode] = useState('');
   const [codeSent, setCodeSent] = useState(false);
@@ -53,7 +69,8 @@ export default function AccountBinding({ token }: { token: string }) {
 
   if (!identity) return null;
   // 要綁的是缺的那一種；兩種都有就不給綁（不做更換）。
-  const target: 'email' | 'phone' | null = !identity.email ? 'email' : !identity.phone ? 'phone' : null;
+  const missing: 'email' | 'phone' | null = !identity.email ? 'email' : !identity.phone ? 'phone' : null;
+  const target: 'email' | 'phone' | null = only ? (identity[only] ? null : only) : missing;
 
   const post = async (path: string, body: unknown) => {
     const resp = await fetch(path, {
@@ -119,12 +136,14 @@ export default function AccountBinding({ token }: { token: string }) {
         target === 'email' ? { email: v, code: code.trim() } : { phone: v, code: code.trim() },
       );
       if (!resp.ok) throw new Error(serverErrorText(lang, data.error, '绑定失败，请稍后再试', 'Linking failed. Please try again later.'));
-      setIdentity({ phone: data.phone ?? null, email: data.email ?? null });
+      const bound = { phone: data.phone ?? null, email: data.email ?? null };
+      setIdentity(bound);
       setOpen(false);
       setValue('');
       setCode('');
       setCodeSent(false);
       setNotice(tr('绑定成功，以后两种方式都能登录这个账户。', 'Linked. You can now log in to this account either way.'));
+      onBound?.(bound);
     } catch (err: any) {
       setError(err.message || tr('网络连接异常，请重试', 'Network error. Please try again.'));
     } finally {
@@ -135,7 +154,8 @@ export default function AccountBinding({ token }: { token: string }) {
   const input = 'w-full pl-8 pr-3 py-2 bg-white border border-brand-stone/60 focus:border-brand-forest rounded-lg text-xs outline-none';
 
   return (
-    <div id="profile-binding-section" className="pt-3.5 space-y-2.5">
+    <div id={bare ? undefined : 'profile-binding-section'} className={bare ? 'space-y-2.5' : 'pt-3.5 space-y-2.5'}>
+      {!bare && (<>
       <h4 className="font-extrabold text-brand-forest flex items-center gap-1.5">
         <Link2 size={13} className="text-brand-moss" />
         {tr('登录方式', 'Login methods')}
@@ -152,6 +172,7 @@ export default function AccountBinding({ token }: { token: string }) {
           <span className="font-bold text-brand-forest break-all">{identity.email ?? tr('未绑定', 'Not linked')}</span>
         </div>
       </div>
+      </>)}
 
       {notice && <p className="text-xs font-bold text-emerald-700">{notice}</p>}
       {error && <p className="text-xs font-bold text-rose-700">{error}</p>}

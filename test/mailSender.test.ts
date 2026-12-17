@@ -14,7 +14,7 @@ import {
 import { maskEmail, normalizeEmail } from '../src/utils/emailAddress';
 
 /**
- * 郵件通道（ADR-0022）。與簡訊同一句否定：**寄不出去的時候不可以回報寄出去了。**
+ * 郵件通道（ADR-0023）。與簡訊同一句否定：**寄不出去的時候不可以回報寄出去了。**
  */
 
 const posts: Array<{ url: string; body: string }> = [];

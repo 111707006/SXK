@@ -75,7 +75,7 @@ const PARENT_FACING_FILES = [
   // 「需要较多支持」—— 同一顆紅燈兩個名字，正是這條護欄要擋的事。
   // （舊干預包 2026-09 退場，#63；那一課留著。）
   'src/components/AuthScreen.tsx',
-  // 2026-12-17（ADR-0022）：個人中心的綁定邮箱／手機號。
+  // 2026-12-17（ADR-0023）：個人中心的綁定邮箱／手機號。
   'src/components/AccountBinding.tsx',
   'src/components/ChildProfileForm.tsx',
   'src/components/EditProfileModal.tsx',

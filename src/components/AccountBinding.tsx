@@ -5,7 +5,7 @@ import { serverErrorText } from '../i18n/serverErrors';
 import { normalizeEmail } from '../utils/emailAddress';
 
 /**
- * 個人中心的「绑定邮箱／绑定手机号」（ADR-0022，伺服器開關 `EMAIL_LOGIN`；呼叫端只在開著時畫）。
+ * 個人中心的「绑定邮箱／绑定手机号」（ADR-0023，伺服器開關 `EMAIL_LOGIN`；呼叫端只在開著時畫）。
  *
  * 手機號帳號綁邮箱、邮箱帳號綁手機號：送驗證碼 → 輸入 → 綁好之後兩種方式登入都是同一個帳號。
  * 已經兩種都有就只顯示兩行；不做解綁與更換（要改請聯繫客服）。

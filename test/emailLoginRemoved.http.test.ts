@@ -77,7 +77,7 @@ describe('電子郵件註冊與登入路由已移除', () => {
 describe('登入畫面只剩手機號一個入口', () => {
   const screen = stripComments(read('src/components/AuthScreen.tsx'));
 
-  // 2026-12-17（ADR-0022）：邮箱**驗證碼**登入回來了（開關 `EMAIL_LOGIN`），走的是新的兩支端點與
+  // 2026-12-17（ADR-0023）：邮箱**驗證碼**登入回來了（開關 `EMAIL_LOGIN`），走的是新的兩支端點與
   // `users.login_email`；下線的舊路由（register／login＝邮箱＋密碼）照舊不存在、畫面也打不到。
   it('畫面打得到的家長端登入端點只有簡訊與邮箱驗證碼那四支', () => {
     const endpoints = [...new Set(screen.match(/\/api\/auth\/[a-z/]+/g) ?? [])].sort();

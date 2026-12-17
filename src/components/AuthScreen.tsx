@@ -30,7 +30,7 @@ interface AuthScreenProps {
  * 沒有獨立的「註冊」動作：第一次驗證成功即建立帳號，所以這裡也只有一組欄位、
  * 一顆送出鍵。
  *
- * 2026-12-17（ADR-0022）：伺服器開了 `EMAIL_LOGIN` 時多一個「邮箱」分頁（同樣是收驗證碼、第一次驗證即建帳號），
+ * 2026-12-17（ADR-0023）：伺服器開了 `EMAIL_LOGIN` 時多一個「邮箱」分頁（同樣是收驗證碼、第一次驗證即建帳號），
  * 沒開或讀不到設定＝跟以前一樣只有手機號。舊的邮箱＋密碼登入（#27 下線）沒有回來。
  */
 
@@ -232,7 +232,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
           </h2>
         </div>
 
-        {/* 没开邮箱登入时手机号是唯一入口（#27）；开了由下面的分页切换（ADR-0022） */}
+        {/* 没开邮箱登入时手机号是唯一入口（#27）；开了由下面的分页切换（ADR-0023） */}
         <p className="text-center text-xs font-bold text-brand-charcoal/80">
           {emailOn ? tr('验证码登录', 'Log in with a verification code') : tr('手机号验证码登录', 'Log in with a text-message code')}
         </p>

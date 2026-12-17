@@ -24,7 +24,7 @@ const EXACT: Record<string, string> = {
   '验证码错误或已失效，请重新获取。': 'That code is wrong or has expired. Please request a new one.',
   '错误次数过多，请重新获取验证码。': 'Too many wrong tries. Please request a new code.',
   '登录暂时不可用，请稍后再试。': "Logging in isn't available right now. Please try again later.",
-  // /api/auth/email/*、/api/account/*（邮箱登入與綁定，ADR-0022）
+  // /api/auth/email/*、/api/account/*（邮箱登入與綁定，ADR-0023）
   '请填写正确的邮箱地址。': 'Please enter a valid email address.',
   '请填写邮箱与 6 位验证码。': 'Please enter your email and the 6-digit code.',
   '邮件验证码暂未开放，请稍后再试。': "Email codes aren't available yet. Please try again later.",

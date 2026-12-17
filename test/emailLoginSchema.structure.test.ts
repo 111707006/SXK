@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 
 /**
- * 邮箱验证码登入（ADR-0022）：schema 與遷移說同一件事；只加不刪；不碰舊的 `users.email`。
+ * 邮箱验证码登入（ADR-0023）：schema 與遷移說同一件事；只加不刪；不碰舊的 `users.email`。
  */
 
 const ROOT = path.resolve(__dirname, '..');

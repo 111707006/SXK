@@ -372,7 +372,7 @@ const A_COMPANIES = A_COMPANIES_REQUESTED && APP_MODE === 'full';
 // 關著＝一行不動（ADR-0002：歸屬＋手機號）。**只在專案 A**（B 設了不生效，啟動印一行）。同一套 fail-closed 解析。不用遷移。
 const A_PHONE_IDENTITY_REQUESTED = resolvePaywallSwitch('A_PHONE_IDENTITY', process.env.A_PHONE_IDENTITY);
 const A_PHONE_IDENTITY = A_PHONE_IDENTITY_REQUESTED && APP_MODE === 'full';
-// 邮箱验证码登入与帐号绑定（使用者 2026-12-17，ADR-0022）：開著時多一條「邮箱收驗證碼 → 登入」（`/api/auth/email/*`）與
+// 邮箱验证码登入与帐号绑定（使用者 2026-12-17，ADR-0023）：開著時多一條「邮箱收驗證碼 → 登入」（`/api/auth/email/*`）與
 // 已登入家長綁定另一種方式（`/api/account/*`）；前端讀 `GET /api/auth/config` 知道開了沒。A、B 都適用；成人 ADHD 不開
 // （設了也不註冊，那個程序的白名單也擋）。關著＝那幾支 404、登入畫面一行不動。同一套 fail-closed 解析。
 // ⚠️ 要先跑 `deploy/migrations/2026-12-17-email-login.sql`；郵件通道見 `src/mail.ts`（`EMAIL_PROVIDER`）。
@@ -776,7 +776,7 @@ app.use(['/api/report', '/api/specialized-report', '/api/motion-eval',
 app.post('/api/t2/findings', aiLimiter);
 app.use('/api/auth/sms/request', smsRequestLimiter);
 app.use('/api/auth/sms/verify', smsVerifyLimiter);
-// 邮箱登入與綁定（ADR-0022）：邮箱兩支各自一格（`RATE_EMAIL_*`，預設同簡訊）；綁手機號走簡訊那兩格（送的就是簡訊）。
+// 邮箱登入與綁定（ADR-0023）：邮箱兩支各自一格（`RATE_EMAIL_*`，預設同簡訊）；綁手機號走簡訊那兩格（送的就是簡訊）。
 if (EMAIL_LOGIN) {
   app.use(['/api/auth/email/request', '/api/account/email/request'], authWindow(readIntEnv('RATE_EMAIL_REQUEST_MAX', RATE_SMS_DEFAULT)));
   app.use(['/api/auth/email/verify', '/api/account/email/verify'], authWindow(readIntEnv('RATE_EMAIL_VERIFY_MAX', RATE_SMS_DEFAULT)));
@@ -4139,7 +4139,7 @@ async function handleSmsRequest(req: express.Request, res: express.Response): Pr
     res.status(500).json({ error: '验证码发送失败，请稍后再试。' });
   }
 }
-// 綁手機號（`/api/account/phone/request`，ADR-0022）送的也是這一條。
+// 綁手機號（`/api/account/phone/request`，ADR-0023）送的也是這一條。
 app.post('/api/auth/sms/request', handleSmsRequest);
 
 /**
@@ -4237,7 +4237,7 @@ async function applyServiceSource(
 }
 
 /**
- * 驗證碼核對成功、帳號已確定之後的那一半（簡訊與邮箱登入共用，ADR-0022）：服務關係（#118／#120）、讀既有資料、
+ * 驗證碼核對成功、帳號已確定之後的那一半（簡訊與邮箱登入共用，ADR-0023）：服務關係（#118／#120）、讀既有資料、
  * 發通行證並回應。`identity` 放在 `success` 之後（簡訊是 `{phone}`，回應形狀與抽出來之前一字不差）。
  */
 async function respondLoggedIn(
@@ -4390,7 +4390,7 @@ app.post('/api/auth/sms/verify', async (req, res) => {
 });
 
 // ══════════════════════════════════════════════════════════════
-// 邮箱验证码登入与帐号绑定（ADR-0022，開關 `EMAIL_LOGIN`）
+// 邮箱验证码登入与帐号绑定（ADR-0023，開關 `EMAIL_LOGIN`）
 // ══════════════════════════════════════════════════════════════
 //
 // 與簡訊登入同一套防護：先寫入再寄出、只存雜湊、冷卻期、每個邮箱／每個來源的當日上限（與簡訊分開算）、

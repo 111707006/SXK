@@ -205,7 +205,7 @@ export default function App() {
   // 電腦版外框只給登入後、有孩子檔案的家長：通行證過期（`sessionNotice`）時孩子檔案可能還在，那時畫的是登入頁，不該套外框。
   const desktopLayout = desktopWide && Boolean(child) && Boolean(userIdentity);
   const [authToken, setAuthToken] = useState<string | null>(() => localStorage.getItem('senxinkang_token'));
-  // 邮箱登入（ADR-0022，伺服器 `EMAIL_LOGIN`）：開著時個人中心多「登录方式」那一格（綁定邮箱／手機號）。
+  // 邮箱登入（ADR-0023，伺服器 `EMAIL_LOGIN`）：開著時個人中心多「登录方式」那一格（綁定邮箱／手機號）。
   const emailLoginOn = useEmailLogin();
 
   // ── 付費解鎖狀態 ──
@@ -1391,7 +1391,7 @@ export default function App() {
 
           {PRODUCT.features.ui1022 && mallOrdersSection}
 
-          {/* 登录方式：綁定邮箱／手機號（ADR-0022，開關開著、已登入才畫） */}
+          {/* 登录方式：綁定邮箱／手機號（ADR-0023，開關開著、已登入才畫） */}
           {emailLoginOn && authToken && <AccountBinding token={authToken} />}
 
           {/* 5. Logout Profile Button */}

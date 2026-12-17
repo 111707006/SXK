@@ -1,5 +1,5 @@
 /**
- * 郵件通道（backend only — imported by server.ts；ADR-0022，`EMAIL_LOGIN`）。
+ * 郵件通道（backend only — imported by server.ts；ADR-0023，`EMAIL_LOGIN`）。
  *
  * 與 `src/sms.ts` 同一條紀律：**送不出去的時候不可以回報送出去了。** 驗證碼是電子郵件登入的唯一憑據。
  *

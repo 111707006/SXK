@@ -6,7 +6,7 @@ process.env.EMAIL_LOGIN = '1';
 process.env.A_COMPANIES = '1';
 
 /**
- * 邮箱验证码登入與帳號綁定（ADR-0022）。防護與簡訊登入同一套（`test/smsLogin.http.test.ts`）：
+ * 邮箱验证码登入與帳號綁定（ADR-0023）。防護與簡訊登入同一套（`test/smsLogin.http.test.ts`）：
  * 先寫再寄、只存雜湊、冷卻、當日上限、嘗試次數、作廢、歸屬；綁定不合併帳號、撞了 409。
  */
 

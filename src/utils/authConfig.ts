@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { PRODUCT } from '../productConfig';
 
 /**
- * 邮箱登入開了沒（ADR-0022，伺服器開關 `EMAIL_LOGIN`）：讀公開的 `GET /api/auth/config`，整個分頁問一次。
+ * 邮箱登入開了沒（ADR-0023，伺服器開關 `EMAIL_LOGIN`）：讀公開的 `GET /api/auth/config`，整個分頁問一次。
  * 讀不到（逾時、404、成人 ADHD 的白名單擋掉）一律當關著 —— 登入畫面就是原本只有手機號的那一頁。
  * 成人 ADHD 不問（不在範圍內，那個程序也沒有這一支）。
  */

@@ -312,7 +312,7 @@ export async function consumeSmsCode(id: number): Promise<boolean> {
   return (result as mysql.ResultSetHeader).affectedRows === 1;
 }
 
-// ---- 邮箱验证码登入与绑定（ADR-0022，`EMAIL_LOGIN`） ----
+// ---- 邮箱验证码登入与绑定（ADR-0023，`EMAIL_LOGIN`） ----
 //
 // 帳號上的邮箱存在 `users.login_email`（去空白、轉小寫），**不是** #27 下線的舊 `users.email` ——
 // 那一欄的既有資料列照舊走不回去。查法、歸屬、停用與併入的規則都照手機號那一族。

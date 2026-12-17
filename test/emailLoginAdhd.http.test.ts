@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startTestApp, loadApp, type TestClient } from './helpers/httpApp';
 import { adhdRouteVerdict } from '../src/adhd/routeGate';
 
-// ⚠️ 必須在載入 `server.ts` 之前設定。成人 ADHD 設了 EMAIL_LOGIN 也不開（ADR-0022 範圍之外）。
+// ⚠️ 必須在載入 `server.ts` 之前設定。成人 ADHD 設了 EMAIL_LOGIN 也不開（ADR-0023 範圍之外）。
 process.env.APP_MODE = 'adhd';
 process.env.EMAIL_LOGIN = '1';
 

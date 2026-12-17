@@ -4221,6 +4221,64 @@ async function applyServiceSource(
 }
 
 /**
+ * 驗證碼核對成功、帳號已確定之後的那一半（簡訊與邮箱登入共用，ADR-0022）：服務關係（#118／#120）、讀既有資料、
+ * 發通行證並回應。`identity` 放在 `success` 之後（簡訊是 `{phone}`，回應形狀與抽出來之前一字不差）。
+ */
+async function respondLoggedIn(
+  req: express.Request,
+  res: express.Response,
+  user: any,
+  identity: Record<string, unknown>,
+): Promise<void> {
+  // 服務關係（#118／#120）：這次進站的連結（`visitLink`），沒有就用記下的那一組（`companySlug`＋`referrerCode`）。
+  // 還沒有服務關係就掛上；已經有了而來源不同，回應多帶 `serviceSwitch`（換人提示）。出錯不擋登入（帳號已經確定），記一行。
+  let serviceSwitch: ServiceSwitchPrompt | null = null;
+  // 記下的那一組是**第一次**進站的連結：只用來掛上還沒有服務關係的家長，不拿來問——否則改派過的家長每次登入
+  // 都會被問要不要換回第一位（review）。要問只看這次進站的連結。
+  const visitLink = SERVICE_RELATIONS ? readLinkSource(req.body?.visitLink) : null;
+  const storedLink = SERVICE_RELATIONS && !visitLink
+    ? readLinkSource({ companySlug: req.body?.companySlug, referrerCode: req.body?.referrerCode })
+    : null;
+  const entryLink = visitLink ?? storedLink;
+  if (entryLink) {
+    serviceSwitch = await applyServiceSource(Number(user.id), entryLink, { ask: visitLink !== null })
+      .then(r => r.prompt)
+      .catch((err: any) => {
+        console.warn('[ServiceRelation] entry link failed:', err.message);
+        return null;
+      });
+  }
+
+  const sessionUserId: UserId = String(user.id);
+  let child = null;
+  let completedScores: any[] = [];
+  let orders: any[] = [];
+  let reportHistory: any[] = [];
+  try {
+    const dataRow = await withTimeout(mysqlDb.getUserDataByUserId(Number(user.id)), 2000);
+    if (dataRow) {
+      const parsed = mysqlDb.parseUserDataRow(dataRow);
+      child = parsed.child;
+      completedScores = parsed.completedScores;
+      orders = parsed.orders;
+      reportHistory = parsed.reportHistory;
+    }
+  } catch (dbErr: any) {
+    // 讀不到既有資料不該擋住登入 —— 帳號本身已經確定了，同步會再試一次。
+    console.warn('[MySQL] Load user data failed:', dbErr.message);
+  }
+
+  res.json({
+    success: true,
+    ...identity,
+    token: signToken(sessionUserId),
+    child, completedScores, orders, reportHistory,
+    // 不用問的時候不帶這一欄：回應形狀與以前一樣。
+    ...(serviceSwitch ? { serviceSwitch } : {}),
+  });
+}
+
+/**
  * 核對驗證碼。成功即登入 —— **第一次成功時建立帳號**，歸屬在那一刻寫入。
  *
  * 帳號是以（歸屬，手機號）這一組去找的，不是手機號本身：同一支手機號在兩家
@@ -4306,52 +4364,7 @@ app.post('/api/auth/sms/verify', async (req, res) => {
       if (user.created) console.log(`[MySQL] Registered phone account (company: ${scope.companyId ?? '未归属'})`);
     }
 
-    // 服務關係（#118／#120）：這次進站的連結（`visitLink`），沒有就用記下的那一組（`companySlug`＋`referrerCode`）。
-    // 還沒有服務關係就掛上；已經有了而來源不同，回應多帶 `serviceSwitch`（換人提示）。出錯不擋登入（帳號已經確定），記一行。
-    let serviceSwitch: ServiceSwitchPrompt | null = null;
-    // 記下的那一組是**第一次**進站的連結：只用來掛上還沒有服務關係的家長，不拿來問——否則改派過的家長每次登入
-    // 都會被問要不要換回第一位（review）。要問只看這次進站的連結。
-    const visitLink = SERVICE_RELATIONS ? readLinkSource(req.body?.visitLink) : null;
-    const storedLink = SERVICE_RELATIONS && !visitLink
-      ? readLinkSource({ companySlug: req.body?.companySlug, referrerCode: req.body?.referrerCode })
-      : null;
-    const entryLink = visitLink ?? storedLink;
-    if (entryLink) {
-      serviceSwitch = await applyServiceSource(Number(user.id), entryLink, { ask: visitLink !== null })
-        .then(r => r.prompt)
-        .catch((err: any) => {
-          console.warn('[ServiceRelation] entry link failed:', err.message);
-          return null;
-        });
-    }
-
-    const sessionUserId: UserId = String(user.id);
-    let child = null;
-    let completedScores: any[] = [];
-    let orders: any[] = [];
-    let reportHistory: any[] = [];
-    try {
-      const dataRow = await withTimeout(mysqlDb.getUserDataByUserId(Number(user.id)), 2000);
-      if (dataRow) {
-        const parsed = mysqlDb.parseUserDataRow(dataRow);
-        child = parsed.child;
-        completedScores = parsed.completedScores;
-        orders = parsed.orders;
-        reportHistory = parsed.reportHistory;
-      }
-    } catch (dbErr: any) {
-      // 讀不到既有資料不該擋住登入 —— 帳號本身已經確定了，同步會再試一次。
-      console.warn('[MySQL] Load user data failed:', dbErr.message);
-    }
-
-    res.json({
-      success: true,
-      phone,
-      token: signToken(sessionUserId),
-      child, completedScores, orders, reportHistory,
-      // 不用問的時候不帶這一欄：回應形狀與以前一樣。
-      ...(serviceSwitch ? { serviceSwitch } : {}),
-    });
+    await respondLoggedIn(req, res, user, { phone });
   } catch (err: any) {
     // 建帳號寫不進去就是失敗。**不得**退回記憶體再發一張通行證 ——
     // 家長會看到登入成功，而那個帳號在下一次重啟時就不存在了。

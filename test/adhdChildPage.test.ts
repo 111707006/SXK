@@ -23,7 +23,7 @@ const V = 'abcdef012345';
 
 describe('兒少 ADHD 頁面（src/adhd/childPage.ts）', () => {
   it('是成人篩查平台的第三個模組', () => {
-    expect(ADULT_MODULES).toEqual(['adhd', 'psych', 'child']);
+    expect(ADULT_MODULES).toEqual(['adhd', 'psych', 'child', 'psych_child']);
     expect(ADULT_PAGES.child.path).toBe('/child/');
   });
 

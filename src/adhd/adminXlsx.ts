@@ -7,6 +7,7 @@ import { shanghaiDate } from '../admin/summaryXlsx';
 import {
   CHILD_EXPORT_HEADER,
   EXPORT_HEADER,
+  PSYCH_CHILD_EXPORT_HEADER,
   PSYCH_EXPORT_HEADER,
   childExportCellsOf,
   exportCellsOf,
@@ -22,6 +23,7 @@ const SHEET: Record<
   adhd: { name: '成人ADHD评估', header: EXPORT_HEADER, cells: exportCellsOf },
   psych: { name: '情绪行为筛查', header: PSYCH_EXPORT_HEADER, cells: psychExportCellsOf },
   child: { name: '儿少ADHD评估', header: CHILD_EXPORT_HEADER, cells: childExportCellsOf, wrapLast: true },
+  psych_child: { name: '儿少情绪行为筛查', header: PSYCH_CHILD_EXPORT_HEADER, cells: p => psychExportCellsOf(p, true) },
 };
 
 /** `成人ADHD评估-YYYYMMDD.xlsx`／`情绪行为筛查-YYYYMMDD.xlsx`，日期是中國時間的今天。 */

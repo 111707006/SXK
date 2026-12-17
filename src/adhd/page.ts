@@ -62,7 +62,7 @@ export const PAGE_PROBES: readonly { name: string; text: string }[] = [
  * 成人篩查平台的模組（使用者 2026-12-02：成人 ADHD 擴充成成人篩查平台，成人心理是第二個模組）。
  * 每個模組是一份客戶頁面＋自己的 bridge，掛在自己的路徑；存檔進同一張 `adhd_assessments`，以 `module` 欄分。
  */
-export const ADULT_MODULES = ['adhd', 'psych', 'child'] as const;
+export const ADULT_MODULES = ['adhd', 'psych', 'child', 'psych_child'] as const;
 export type AdultModule = (typeof ADULT_MODULES)[number];
 
 export interface AdultPage {
@@ -83,7 +83,48 @@ export interface AdultPage {
   probes: readonly { name: string; text: string }[];
   /** 這一頁自己的組法（兒少：不換色、bridge 放在 `<head>`，`childPage.ts`）。不給＝換色＋`</body>` 前插 bridge。 */
   patch?: (original: string, bridgeVersion: string) => string;
+  /** 換色之前先換的字（每一句在原檔要恰好出現一次，否則丟錯）。只給沒有 `patch` 的頁面用。 */
+  textPatches?: readonly (readonly [from: string, to: string])[];
 }
+
+/**
+ * 情緒行為綜合篩查量表·兒童青少年版（使用者 2026-12-17）：跟成人版同一套程式、題本不同，bridge 同一支（`psychBridge.js`）。
+ * 探針同成人版，只差題本標記與報告最後「保存档案」鈕的寫法。
+ */
+const PSYCH_CHILD_PROBES: readonly { name: string; text: string }[] = [
+  { name: 'c（目前的個案）', text: 'let c,birthParts' },
+  { name: 'finish（交卷、切到報告）', text: 'function finish(){' },
+  { name: 'load（載入個案 JSON）', text: 'function load(text){' },
+  { name: 'resetState（開新個案）', text: 'function resetState(){' },
+  { name: 'renderAll', text: 'function renderAll(' },
+  { name: '個案 JSON 的 schema 標記', text: "schema:'SXK-PSY-12'" },
+  { name: '兒童青少年版題本', text: '"kind":"child"' },
+  { name: '報告區塊', text: 'id="s-report"' },
+  { name: '頁尾「资料不会自动保存或上传」', text: '资料不会自动保存或上传；档案含个人与健康相关资料，请妥善保管。' },
+  { name: '同意書的兩顆鈕', text: "if(a==='consentYes')" },
+  { name: '「读取已保存的档案」', text: "<div class=\"minor\">'+btn('load','读取已保存的档案','textlink')+'</div>" },
+  { name: '報告最後的「保存档案」', text: "btn('save','保存档案')" },
+  { name: '「开始新的填写」的確認（bridge 換掉「先保存档案」那一句）', text: "confirm('开始新的填写会清空本页内容。需要保留请先「保存档案」。继续？')" },
+];
+
+/**
+ * 兒童青少年版站上要換的字：原檔寫了機構名「森核康」與「本机离线版」，同意書說「不会自动保存或上传」，
+ * 在我們站上都不對（同兒少 ADHD，品牌字不出現在 arscreen）。量表題目、計分、報告內容一個字不動；
+ * 頁尾後半那一句由 bridge 換（兩版共用 `psychBridge.js` 的 OLD_FOOTER）。
+ */
+export const PSYCH_CHILD_TEXT_PATCHES: readonly (readonly [from: string, to: string])[] = [
+  ['<title>森核康 · 情绪行为综合筛查量表（儿童青少年版）</title>', '<title>情绪行为综合筛查量表（儿童青少年版）</title>'],
+  [
+    '<span class="seal">森</span><div class="who"><b>情绪行为综合筛查量表</b><span>森核康 · 儿童青少年版</span>',
+    '<div class="who"><b>情绪行为综合筛查量表</b><span>儿童青少年版</span>',
+  ],
+  ['<header class="rhead"><div><span>森核康</span><h1>', '<header class="rhead"><div><h1>'],
+  ['<footer>森核康 · 情绪行为综合筛查量表（儿童青少年版）（本机离线版）。', '<footer>情绪行为综合筛查量表（儿童青少年版）。'],
+  [
+    "['资料与隐私','本页面不会自动保存或上传资料。只有按下「保存档案」时才会在本机生成文件，内容包含姓名、出生日期和健康相关信息，请妥善保管，只交给您同意的专业人员。法律法规另有规定，或涉及生命安全的紧急情况除外。']",
+    "['资料与隐私','完成作答后，结果会保存到您登录的账号，内容包含姓名、出生日期和健康相关信息，登录后可以再次查看；平台仅限经授权的工作人员在必要范围内查看。法律法规另有规定，或涉及生命安全的紧急情况除外。']",
+  ],
+];
 
 export const ADULT_PAGES: Record<AdultModule, AdultPage> = {
   adhd: {
@@ -144,7 +185,27 @@ export const ADULT_PAGES: Record<AdultModule, AdultPage> = {
     probes: CHILD_PAGE_PROBES,
     patch: patchChildPage,
   },
+  // 情緒行為綜合篩查量表（兒童青少年版，6–18 歲），客戶 2026-12-17。沒有自己的子網域，從 `psy.` 的「儿少／成人」選擇頁進。
+  psych_child: {
+    module: 'psych_child',
+    label: '儿少情绪行为筛查',
+    title: '情绪行为综合筛查（儿童青少年版）',
+    file: 'PSY/情绪行为综合筛查量表_儿童青少年版_20261217.html',
+    version: 'SXK-PSY-12-v2-child-20261217',
+    bridgeFile: 'src/adhd/psychBridge.js',
+    path: '/psych-child/',
+    bridgePath: '/psych-child/bridge.js',
+    distDir: 'psych-child',
+    probes: PSYCH_CHILD_PROBES,
+    textPatches: PSYCH_CHILD_TEXT_PATCHES,
+  },
 };
+
+/** 子網域的「儿少」那一版（`VITE_ADHD_AGE_HOME` 開著時，子網域先選儿少／成人）。 */
+export const CHILD_MODULE_OF: Partial<Record<AdultModule, AdultModule>> = { adhd: 'child', psych: 'psych_child' };
+
+/** 兒少的模組（開關關著時，哪裡都不列）。 */
+export const CHILD_MODULES: readonly AdultModule[] = ['child', 'psych_child'];
 
 
 /**
@@ -186,6 +247,14 @@ export function adultEntryLinks(origin: string, slug: string): AdultEntryLink[] 
   }));
 }
 
+/**
+ * 子網域的網頁標題（2026-12-17）：建置只寫得出一個靜態 `<title>`（ADHD 的），`psy.` 的分享卡與開頁那一下會顯示成 ADHD。
+ * 伺服器回 index.html 時照這個換掉；`null`＝照建置寫的（`adhd.`、總入口）。
+ */
+export function documentTitleForHost(hostname: string): string | null {
+  return moduleForHost(hostname) === 'psych' ? ADULT_PAGES.psych.title : null;
+}
+
 export function moduleForHost(hostname: string): AdultModule | null {
   const first = hostname.toLowerCase().split('.')[0];
   return Object.hasOwn(MODULE_SUBDOMAINS, first) ? MODULE_SUBDOMAINS[first] : null;
@@ -207,7 +276,13 @@ export function patchPage(page: AdultPage, original: string, bridgeVersion: stri
   if (missing.length) {
     throw new Error(`客戶${page.label}頁面少了 bridge 依賴的東西：${missing.join('、')}。客戶換版了？先看 ${page.bridgeFile}。`);
   }
-  const html = recolorPage(original);
+  let text = original;
+  for (const [from, to] of page.textPatches ?? []) {
+    const parts = text.split(from);
+    if (parts.length !== 2) throw new Error(`客戶${page.label}頁面要換的字不是恰好一個：${from.slice(0, 24)}…。客戶換版了？`);
+    text = parts.join(to);
+  }
+  const html = recolorPage(text);
   const at = html.indexOf('</body>');
   if (at < 0 || html.indexOf('</body>', at + 1) >= 0) {
     throw new Error(`客戶${page.label}頁面的 </body> 不是恰好一個，不知道插在哪裡。`);

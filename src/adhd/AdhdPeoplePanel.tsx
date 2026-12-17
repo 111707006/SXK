@@ -13,7 +13,7 @@ import type { AdminErrorView } from '../admin/adminView';
 import { Button, EmptyState, ErrorNote, Panel, Spinner, toErrorView, useAsyncData } from '../admin/ui';
 import { ADULT_PAGES, type AdultModule } from './page';
 import type { AdhdAdminListItem } from './adminRows';
-import { PSYCH_FLAG_STATUS } from './psychPayload';
+import { PSYCH_CHILD_FLAG_STATUS, PSYCH_FLAG_STATUS } from './psychPayload';
 import { CHILD_FLAG_STATUS } from './childPayload';
 
 const when = (iso: string | null) =>
@@ -27,6 +27,7 @@ const pageOf = (module: string) => ADULT_PAGES[(Object.hasOwn(ADULT_PAGES, modul
 /** 要在列表上標紅的那一筆。 */
 const flagged = (r: AdhdAdminListItem) =>
   (r.module === 'psych' && r.conclusionStatus === PSYCH_FLAG_STATUS) ||
+  (r.module === 'psych_child' && r.conclusionStatus === PSYCH_CHILD_FLAG_STATUS) ||
   (r.module === 'child' && r.conclusionStatus === CHILD_FLAG_STATUS);
 
 function saveBlob({ blob, fileName }: { blob: Blob; fileName: string }) {
@@ -102,7 +103,7 @@ export default function AdhdPeoplePanel({ onError, isGlobal = false }: { onError
     <div className="space-y-4">
       <Panel
         title="受评者列表"
-        description="每一行是一次完成的评估（走到结果报告的那一份）。点「查看报告」看受评者当时看到的同一份报告。情绪行为筛查与儿少 ADHD 筛查「重点关注」的那一笔以红色标示。"
+        description="每一行是一次完成的评估（走到结果报告的那一份）。点「查看报告」看受评者当时看到的同一份报告。情绪行为筛查与儿少 ADHD 筛查「重点关注」、儿少情绪行为筛查「建议尽快寻求专业协助」的那一笔以红色标示。"
         action={
           <div className="flex flex-wrap gap-2">
             {exportable.map(m => (

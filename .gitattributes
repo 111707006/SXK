@@ -1,3 +1,4 @@
 # 客戶原檔逐位元組保存（不做換行轉換）
 ADHD/** -text
 CHILD/** -text
+PSY/** -text

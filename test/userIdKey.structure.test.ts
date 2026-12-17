@@ -27,7 +27,16 @@ const DB_PATH = 'src/db/mysql.ts';
  * 要往回加，每一個都要在這裡寫明理由 —— 而理由得先解釋這個系統為什麼又收得到
  * 一個沒有任何入口會產生的值。
  */
-const EMAIL_ALLOWLIST: Record<string, string> = {};
+const EMAIL_ALLOWLIST: Record<string, string> = {
+  // 2026-12-17（ADR-0023）：邮箱**驗證碼**登入。同樣是「登入那一刻把外部憑據換成帳號」，收的是新欄位
+  // `users.login_email`（不是 #27 下線的 `users.email`），登入之後照舊只認使用者 id。
+  findUserByLoginEmail: '邮箱登入：（歸屬，邮箱）→ 帳號（同 findUserByPhone）',
+  listUsersByLoginEmail: '邮箱登入：身分開關開著時只看邮箱（同 listUsersByPhone）',
+  createEmailUser: '邮箱登入：第一次驗證成功建帳號（同 createPhoneUser）',
+  bindUserLoginEmail: '綁定：以使用者 id 為鍵，把驗證過的邮箱寫進 login_email',
+  findLatestEmailCode: '驗證碼表 email_codes 的查找（同 findLatestSmsCode）',
+  countRecentEmailCodesByEmail: '驗證碼表 email_codes 的防刷計數（同 countRecentSmsCodesByPhone）',
+};
 
 function read(rel: string): string {
   return fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -81,7 +90,10 @@ describe('資料層以使用者 id 為鍵（#15）', () => {
     const sql = stripComments(read(DB_PATH));
     // #27 之前這裡容許一句（`findUserByEmail`，登入的入口）。那個入口不在了，
     // 於是這個數字是零 —— 資料層完全不認得電子郵件這個鍵。
-    expect(sql.match(/WHERE[^;]*?\bemail\s*=/gi) ?? []).toEqual([]);
+    // 2026-12-17（ADR-0023）：驗證碼表 `email_codes` 自己的 `email` 欄位不算（那不是家長資料）；
+    // 撈家長的邮箱登入查的是 `login_email`。舊的 `users.email` 照舊一句都不准查。
+    const withoutCodes = sql.replace(/FROM email_codes WHERE email = \?/g, '');
+    expect(withoutCodes.match(/WHERE[^;]*?\bemail\s*=/gi) ?? []).toEqual([]);
   });
 
   it('也不再寫入電子郵件與密碼 —— 欄位留著，但沒有程式碼碰它們', () => {

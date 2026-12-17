@@ -54,7 +54,7 @@ describe('「今天」不得再被寫死', () => {
   });
 
   /**
-   * 唯一的例外：阿里雲的 API 版本號恰好長得像日期。
+   * 唯二的例外：阿里雲的 API 版本號恰好長得像日期（簡訊 Dysmsapi、郵件推送 DirectMail，ADR-0023）。
    *
    * 它不是「今天」，也不參與任何一次年齡計算 —— 那是簽名的一部分，改掉它
    * 只會讓簡訊送不出去。刻意用**整行全等比對**而不是關鍵字白名單：
@@ -62,6 +62,7 @@ describe('「今天」不得再被寫死', () => {
    */
   const ALLOWED_DATE_SHAPED_LINES = new Set([
     "src/sms.ts: const ALIYUN_API_VERSION = '2017-05-25';",
+    "src/mail.ts: const DM_API_VERSION = '2015-11-23';",
   ]);
 
   it('src 底下沒有任何寫死的日期', () => {

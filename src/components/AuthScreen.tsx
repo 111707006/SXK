@@ -267,7 +267,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
                   aria-selected={method === m}
                   onClick={() => switchMethod(m)}
                   disabled={loading}
-                  className={`py-2 text-xs font-extrabold transition cursor-pointer ${ledo ? 'rounded-full' : 'rounded-xl'} ${method === m ? (ledo ? 'bg-white text-ledo-ink shadow-sm' : 'bg-white text-brand-forest shadow-sm') : 'text-brand-charcoal/70'}`}
+                  className={`py-2 text-xs font-extrabold transition cursor-pointer ${ledo ? 'rounded-full' : 'rounded-xl'} ${method === m ? (ledo ? 'bg-white text-ledo-ink shadow-sm' : 'bg-white text-brand-forest shadow-sm') : 'text-brand-charcoal/80'}`}
                 >
                   {m === 'phone' ? tr('手机号', 'Phone') : tr('邮箱', 'Email')}
                 </button>

@@ -4404,8 +4404,9 @@ app.get('/api/auth/config', (_req, res) => {
 });
 
 /** 信裡的產品名：專案 B 不寫交付方的品牌名（同 `BRAND_NAME` 的理由）。 */
+// A 的家長端 2026-10-22 起叫「家庭评估与训练平台」（`VITE_UI_1022`，正式站開著），信件標題跟著頁面走（使用者 2026-12-18）。
 const MAIL_PRODUCT_NAME = APP_MODE === 'full'
-  ? { zh: '森心康', en: 'SenXinKang' }
+  ? { zh: '家庭评估与训练平台', en: 'Family Assessment & Training Platform' }
   : { zh: '儿少综合发展评估系统', en: 'Child Development Assessment System' };
 
 /** 同一個邮箱一天最多索取幾次（登入與綁定合計）。 */

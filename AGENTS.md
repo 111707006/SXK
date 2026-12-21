@@ -99,7 +99,7 @@
 │   │   ├── bridge.js      # 插進客戶頁面的唯一一支（純 ES5）：擋未登入、走到報告存 casePayload()、?view=／?admin-view= 只讀；換人清本機草稿
 │   │   ├── routeGate.ts   # adhd 這個程序只開哪些路徑（白名單，fail-closed）
 │   │   ├── payload.ts     # 存檔前的形狀檢查（不重算分數）；routes.ts 受評者三支；adminRoutes.ts／adminRows.ts／adminXlsx.ts 後台
-│   │   ├── AdhdShell.tsx  # 受評者端外殼：登入（B 的 AuthScreen、?c=）、歷次結果、開始新的評估；頁尾「添加医助」二維碼（`/api/wecom-qr`，2026-12-13）；`VITE_ADHD_AGE_HOME` 開著時 `adhd.` 子網域先選「儿少／成人」（選了哪個就只列那個的卡與結果）
+│   │   ├── AdhdShell.tsx  # 受評者端外殼：登入（B 的 AuthScreen、?c=）、歷次結果、開始新的評估；頁尾「添加医助」二維碼（`/api/wecom-qr`，2026-12-13）；`VITE_ADHD_AGE_HOME` 開著時 `adhd.` 子網域先選「儿少／成人」（選了哪個就只列那個的卡與結果）；選擇頁兩張卡的圖在 `public/age/`（`child.jpg`、`adult.jpg`，`adhd.`／`psy.` 共用，檔案不在就是白卡，客戶 2026-12-21）
 │   │   ├── childPage.ts   # 兒少 ADHD（第三個模組 `child`，2026-12-13）：客戶單頁 `CHILD/` 開離線版（`OFFLINE_FAMILY` 換成 true）＋`<head>` 插 `childBridge.js`（要登入、每完成一份量表就把那一次評估存進 `adhd_assessments`、`?view=`／`?admin-view=` 只讀）；`childPayload.ts` 存檔前的形狀檢查
 │   │   └── AdhdPeoplePanel.tsx # 後台「受评者列表」：列表、iframe 只讀報告、導出
 │   ├── security/          # csp.ts（CSP 指令、客戶單頁的雜湊政策）；staticGuard.ts（`dist/` 裡不給下載的檔：`server.cjs`、`.map`、點開頭的；SPA 兜底只回「像一頁」的路徑，像檔案的 404）

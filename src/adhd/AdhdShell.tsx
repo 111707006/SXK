@@ -288,17 +288,17 @@ export default function AdhdShell() {
       <header className="bg-white border-b border-brand-stone/60">
         <div className="max-w-3xl mx-auto px-4 py-3 flex items-center gap-3">
           <BrandMark box="w-10 h-10 rounded-2xl bg-brand-forest text-white flex items-center justify-center font-extrabold overflow-hidden" />
-          <h1 className="text-base font-black text-brand-forest flex-1">{title}</h1>
+          <h1 className="text-base font-black text-brand-forest flex-1 min-w-0 leading-snug">{title}</h1>
           {identity && <span className="text-xs text-brand-charcoal/70 hidden sm:inline">{identity}</span>}
           {ageHome && (
-            <button type="button" onClick={() => pick(null)} className="text-xs font-bold text-brand-forest hover:underline cursor-pointer">
+            <button type="button" onClick={() => pick(null)} className="shrink-0 whitespace-nowrap text-xs font-bold text-brand-forest hover:underline cursor-pointer">
               回首页
             </button>
           )}
           <button
             type="button"
             onClick={logout}
-            className="inline-flex items-center gap-1 text-xs font-bold text-brand-forest hover:underline cursor-pointer"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-bold text-brand-forest hover:underline cursor-pointer"
           >
             <LogOut size={13} />
             退出登录

@@ -48,7 +48,7 @@ export {
 export interface T1ReportOptions {
   writing?: '1022';
   /**
-   * 1022 寫法結論第三句的下一步：不帶／`'t2'` ＝ 做「T2 深度评估」（專案 A）；`'expert'` ＝ 约专家一对一说明
+   * 1022 寫法結論第三句的下一步：不帶／`'t2'` ＝ 做「深度评估」（專案 A）；`'expert'` ＝ 约专家一对一说明
    * （專案 B 沒有 T2，使用者 2026-11-19 把新版報告開給 B）。
    */
   nextStep?: 't2' | 'expert';
@@ -59,7 +59,7 @@ export function nextStepSentence(nextStep: T1ReportOptions['nextStep'], flagged:
   const which = flagged === 1 ? '这个' : '这几个';
   return nextStep === 'expert'
     ? `下一步建议约专家一对一说明，把${which}方面看得更细，再决定在家怎么练。`
-    : `下一步建议做「T2 深度评估」，把${which}方面看得更细，再决定在家怎么练。`;
+    : `下一步建议做「深度评估」，把${which}方面看得更细，再决定在家怎么练。`;
 }
 
 /** 新寫法只在新版報告裡：開了 `T1_REPORT_1022` 沒開 `T1_REPORT_REAL` → 起不來（看「設了沒」，不看專案；B 兩個都不生效）。 */

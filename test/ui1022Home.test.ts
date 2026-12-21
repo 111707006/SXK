@@ -29,8 +29,8 @@ describe('1022 開著', () => {
     expect(t1).toBeGreaterThan(-1);
     expect(training).toBeGreaterThan(t1);
     expect(html).not.toContain('id="home-card-t2"');
-    expect(html).not.toContain('T2 深度评估');
-    expect(html).toContain('T1 儿少综合发展评估');
+    expect(html).not.toContain('深度评估');
+    expect(html).toContain('儿少综合发展评估');
     expect(html).toContain('读懂成长信号，定制适合孩子的成长支持方案');
     expect(html).toContain('线上家庭个性化训练');
     expect(html).toContain('跟着练！科学助力孩子能力提升');

@@ -139,7 +139,7 @@ export default function LedoDashboard({ childName, completedScores, onSelectDime
             {panelArt && <img src={panelArt} alt="" className="h-full w-full object-cover" />}
           </div>
           <div className="min-w-0 flex-1">
-            <b className="block text-sm font-black text-ledo-ink">{tr(WORDING_1022.t1Name, 'T1 Child Development Screening')}</b>
+            <b className="block text-sm font-black text-ledo-ink">{tr(WORDING_1022.t1Name, 'Child Development Screening')}</b>
             <span className="text-xs text-ledo-ink-2">{tr(`${date ?? ''}完成 · ${t1.length}/${DIMENSIONS_DATA.length}`, `Done ${date ?? ''} · ${t1.length}/${DIMENSIONS_DATA.length}`)}</span>
           </div>
           <button type="button" id="ledo-start-t1" onClick={onStartT1Screening} className="shrink-0 rounded-full bg-ledo-accent px-4 py-2.5 text-sm font-black text-white cursor-pointer">
@@ -190,7 +190,7 @@ export default function LedoDashboard({ childName, completedScores, onSelectDime
     <div id="ledo-dashboard" className="mx-auto w-full max-w-xl space-y-4 rounded-[32px] bg-white p-4 text-left shadow-[0_22px_50px_-28px_rgba(36,51,44,0.45)] sm:p-6 animate-fade-in">
       <Greeting
         small={greet}
-        title={done ? tr(`${childName}的 ${DIMENSIONS_DATA.length} 个方面`, `${childName}'s ${DIMENSIONS_DATA.length} areas`) : tr(ui1022 ? WORDING_1022.dashboard.startTitle : '先做一次 T1 综合评估', 'Start with the T1 screening')}
+        title={done ? tr(`${childName}的 ${DIMENSIONS_DATA.length} 个方面`, `${childName}'s ${DIMENSIONS_DATA.length} areas`) : tr(ui1022 ? WORDING_1022.dashboard.startTitle : '先做一次综合评估', 'Start with the screening')}
       />
 
       {t1Blocked ?? (
@@ -199,7 +199,7 @@ export default function LedoDashboard({ childName, completedScores, onSelectDime
           <div className={`overflow-hidden rounded-2xl bg-white ${done ? 'aspect-square' : 'aspect-[3/2]'}`}>
             {panelArt && <img src={panelArt} alt="" className="h-full w-full object-cover" />}
           </div>
-          <b className="text-sm font-black text-ledo-ink">{tr(ui1022 ? WORDING_1022.t1Name : 'T1 综合评估', 'T1 Child Development Screening')}</b>
+          <b className="text-sm font-black text-ledo-ink">{tr(ui1022 ? WORDING_1022.t1Name : '综合评估', 'Child Development Screening')}</b>
           {(done || PRODUCT.dashboard.stepTwoHint) && (
             <span className="text-xs">{done ? tr(`${date ?? ''}完成 · ${t1.length}/${DIMENSIONS_DATA.length}`, `Done ${date ?? ''} · ${t1.length}/${DIMENSIONS_DATA.length}`) : tr(PRODUCT.dashboard.stepTwoHint, PRODUCT.features.tier2And3 ? 'Areas marked yellow or red can be looked at more closely afterwards.' : "After answering you'll get an AI development report. If any area needs attention, you can talk it through with a specialist.")}</span>
           )}
@@ -236,7 +236,7 @@ export default function LedoDashboard({ childName, completedScores, onSelectDime
                 id={`ledo-dim-${d.id}`}
                 avatar={<Avatar tone={STATUS_TONE[s!.status]} text={d.name.slice(0, 1)} />}
                 title={d.name}
-                sub={tr(`T1 得分 ${s!.score}/${s!.maxScore}`, `T1 score ${s!.score}/${s!.maxScore}`) + ` · ${sw(s!.status).label}`}
+                sub={tr(`得分 ${s!.score}/${s!.maxScore}`, `Score ${s!.score}/${s!.maxScore}`) + ` · ${sw(s!.status).label}`}
                 right={<Chip tone="white">{cta}</Chip>}
                 onClick={() => onSelectDimension(d.id)}
               />
@@ -255,7 +255,7 @@ export default function LedoDashboard({ childName, completedScores, onSelectDime
                 id={`ledo-dim-${d.id}`}
                 avatar={<Avatar tone="ok" text={d.name.slice(0, 1)} />}
                 title={d.name}
-                sub={tr(`T1 得分 ${s!.score}/${s!.maxScore}`, `T1 score ${s!.score}/${s!.maxScore}`)}
+                sub={tr(`得分 ${s!.score}/${s!.maxScore}`, `Score ${s!.score}/${s!.maxScore}`)}
                 onClick={() => onSelectDimension(d.id)}
               />
             ))}

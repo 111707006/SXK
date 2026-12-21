@@ -43,8 +43,8 @@ describe('1022 開著：評估面板', () => {
 
   it('還沒做：新叫法，沒有「会看哪些方面」與「点击亮的…」', async () => {
     const html = await renderDashboard({ VITE_UI_1022: '1' }, []);
-    expect(html).toContain('先做一次 T1 儿少综合发展评估');
-    expect(html).toContain('T1 儿少综合发展评估');
+    expect(html).toContain('先做一次儿少综合发展评估');
+    expect(html).toContain('儿少综合发展评估');
     expect(html).not.toContain('会看哪些方面');
     expect(html).not.toContain('点击高亮');
     expect(html).not.toContain('T3');

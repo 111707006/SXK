@@ -7,10 +7,10 @@ import { HOME_CARDS, openHomeCard, viewAfterLogin, landingView } from '../src/ho
  */
 
 describe('三張卡的去向（D16）', () => {
-  it('线上家庭干预练习 → 线上干预；T1综合评估 → 评估面板；线下服务点 → 介绍页', () => {
+  it('线上家庭干预练习 → 线上干预；综合评估 → 评估面板；线下服务点 → 介绍页', () => {
     expect(HOME_CARDS.map(c => [c.title, c.target])).toEqual([
       ['线上家庭干预练习', 'training'],
-      ['T1综合评估', 'dashboard'],
+      ['综合评估', 'dashboard'],
       ['线下服务点', 'offline_service'],
     ]);
   });

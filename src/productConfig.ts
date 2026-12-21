@@ -341,12 +341,12 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
     },
     buildBadge: {
       label: '完整版',
-      title: UI_1022_A ? '当前为完整版（项目 A）：包含 T2 深度评估、付费解锁与居家训练。' : '当前为完整版（项目 A）：包含 T2/T3 深度评估、付费解锁与穿戴设备商城。',
+      title: UI_1022_A ? '当前为完整版（项目 A）：包含深度评估、付费解锁与居家训练。' : '当前为完整版（项目 A）：包含 T2/T3 深度评估、付费解锁与穿戴设备商城。',
       // 低調的品牌色 —— 專案 A 是常態，徽章只需可辨識，不必搶眼。
       className: 'bg-brand-sage/40 text-brand-forest border-brand-stone/50',
     },
     nextStep: {
-      // 1022：「第二层评估」一律改叫「T2 深度评估」（issue #80）。
+      // 1022：「第二层评估」一律改叫「深度评估」（issue #80）。
       actionLabelHigh: UI_1022_A ? WORDING_1022.nextStep.actionLabel : '第二层评估',
       actionLabelMedium: UI_1022_A ? WORDING_1022.nextStep.actionLabel : '第二层评估',
       alertText: UI_1022_A ? WORDING_1022.nextStep.alertText : '建议近期进入第二层「量表评估中心」。',
@@ -450,8 +450,8 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
     dashboard: {
       stepTwoHint: '查看 AI 发展报告，如有需要留意的维度，可联系专家一对一说明',
       stepTwoIsPaid: false,
-      screeningIntro: 'T1 评估 36 题依据 HELP、儿童发展学、神经科学、语言科学综合而来，完成答题后生成 AI 发展报告，涵盖 9 个维度发展情况分析与建议。',
-      gridHintCompleted: '以下为 9 维 T1 评估结果。点击上方「生成全维 AI 深度评估报告」查看完整解读与专家咨询方向。',
+      screeningIntro: '综合评估 36 题依据 HELP、儿童发展学、神经科学、语言科学综合而来，完成答题后生成 AI 发展报告，涵盖 9 个维度发展情况分析与建议。',
+      gridHintCompleted: '以下为 9 维评估结果。点击上方「生成全维 AI 深度评估报告」查看完整解读与专家咨询方向。',
       dimensionCardSubLabel: null,
       // 「联系专家」在 issue #18 / p.9 被拿掉：這張卡片點下去到的是 AI 發展報告，
       // 專家諮詢是報告裡的下一步。改成說出這一下真正會發生的事。

@@ -86,7 +86,7 @@ export const TRAINING_PAGE = {
 /** 居家訓練使用權（`TRAINING_PLAN`，#91）在「线上干预」那一頁上的說法。 */
 export const TRAINING_PASS = {
   remaining: (days: number, endsOn: string) => `居家训练还剩 ${days} 天（到 ${Number(endsOn.slice(5, 7))} 月 ${Number(endsOn.slice(8, 10))} 日）`,
-  none: '还没有开通居家训练。开通后做一次 T1 评估，当天就会排出每周的家庭活动；以前的报告与打卡记录都还在。',
+  none: '还没有开通居家训练。开通后做一次综合评估，当天就会排出每周的家庭活动；以前的报告与打卡记录都还在。',
   expired: '居家训练已经到期。续买之后接着按孩子的结果安排活动；以前的报告与打卡记录都还在。',
   renew: '开通居家训练',
 } as const;
@@ -103,7 +103,7 @@ export const ENTRY = {
   tabs: { library: '示范片库', calendar: '打卡', expert: '问专家' },
   subtitle: '按这份报告安排，在家就能做',
   chipAll: '全部',
-  planTags: ['定制', '本周', '按 T2 结果'],
+  planTags: ['定制', '本周', '按评估结果'],
   planLead: `${PLAN_TOTAL_WEEKS} 周计划 + 每周更新`,
   weekTag: '本周',
   libraryTitle: '示范片库',
@@ -204,7 +204,7 @@ export function planWeekLabel(position: PlanPosition): string {
 
 export const PLAN_PAGE = {
   heading: '家庭活动计划',
-  checks: ['按 T2 结果', '每周更新', '在家就能做'],
+  checks: ['按评估结果', '每周更新', '在家就能做'],
   reassess: '重新评估',
 
   arrangeTitle: '我的计划安排',
@@ -220,7 +220,7 @@ export const PLAN_PAGE = {
   resultsTitle: '我的评估结果',
   /** 評估結果從哪裡來（#92、#112）。 */
   sourceProxy: '评估结果由治疗师填写',
-  sourceT1Only: '按 T1 儿少综合发展评估推定；做了 T2 深度评估，下一期会更准',
+  sourceT1Only: '按儿少综合发展评估推定；做了深度评估，下一期会更准',
   fullReport: '看完整报告',
   preparingNote: '活动准备中，可以先约专家',
 

@@ -241,7 +241,7 @@ export default function T1Screening({ child, onBack, onSaveT1Results, answeredBe
               <ClipboardCheck size={26} />
             </div>
             <div>
-              <h2 className="text-xl font-bold text-brand-forest">T1 综合评估结论</h2>
+              <h2 className="text-xl font-bold text-brand-forest">综合评估结论</h2>
               <p className="text-xs text-brand-charcoal/80 mt-0.5">
                 受测儿童：{child.name} | 实足月龄：{child.ageMonth}个月 | 评估量表：{ageBandName}
               </p>
@@ -326,7 +326,7 @@ export default function T1Screening({ child, onBack, onSaveT1Results, answeredBe
 
                   {/* Deep Assessment indicator */}
                   <div className="border-t border-brand-cream mt-2 pt-2 text-xs text-right flex items-center justify-between">
-                    <span className="text-xs text-brand-charcoal/80">T1 基础评估层</span>
+                    <span className="text-xs text-brand-charcoal/80">基础评估层</span>
                     {(score.status === 'delay' || score.status === 'borderline') ? (
                       // 顏色跟著等級走：紅＝優先諮詢、橘黃＝進一步了解。先前兩級都是 rose，
                       // 標籤分成兩句之後那樣會自相矛盾。
@@ -413,7 +413,7 @@ export default function T1Screening({ child, onBack, onSaveT1Results, answeredBe
           <h3 className="text-xs font-bold text-brand-charcoal/80 uppercase tracking-wider">分龄自适应 AI 精准评估</h3>
           <h2 className="text-base font-extrabold text-brand-forest flex items-center gap-1.5">
             <Sparkle size={16} className="text-brand-moss animate-spin-slow" />
-            T1 综合评估层 —— 全维度分龄极速检评
+            综合评估层 —— 全维度分龄极速检评
           </h2>
         </div>
         <div className="flex items-center gap-2 px-3.5 py-1.5 bg-brand-sage/40 border border-brand-stone/60 rounded-xl text-xs font-bold text-brand-forest">
@@ -445,7 +445,7 @@ export default function T1Screening({ child, onBack, onSaveT1Results, answeredBe
             <div className="text-xs uppercase font-extrabold tracking-wide text-brand-charcoal/80 flex items-center gap-1.5">
               <span>DIMENSION 0{currentStep + 1} / 09</span>
               <span className="w-1.5 h-1.5 rounded-full bg-brand-moss" />
-              <span>T1 评估入口</span>
+              <span>综合评估入口</span>
             </div>
             <h3 className="text-base font-bold text-brand-forest mt-0.5">{dimensionNames[activeDimId]}</h3>
             <p className="text-xs text-brand-charcoal/80 mt-1 leading-relaxed">
@@ -539,7 +539,7 @@ export default function T1Screening({ child, onBack, onSaveT1Results, answeredBe
                   : 'bg-brand-cream border border-brand-stone text-brand-charcoal/80 cursor-not-allowed shadow-none'
               }`}
             >
-              {PRODUCT.features.ui1022 ? '下一步' : '提交 T1 综合评估'}
+              {PRODUCT.features.ui1022 ? '下一步' : '提交综合评估'}
               <ChevronRight size={14} />
             </button>
           ) : (

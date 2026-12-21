@@ -75,7 +75,7 @@ describe('紅燈卡', () => {
     const { default: OutOfRangeCard } = await import('../src/components/OutOfRangeCard');
     const html = renderToStaticMarkup(createElement(OutOfRangeCard, { childName: '小树', onBook: () => {} }));
     expect(html).toContain('建议寻找专业人士');
-    expect(html).toContain('小树目前的年龄不在 T1 儿少综合发展评估的题目范围内');
+    expect(html).toContain('小树目前的年龄不在儿少综合发展评估的题目范围内');
     expect(html.match(/<button/g)).toHaveLength(4);
     // 能約的那一種（线上咨询说明）沒有 disabled 屬性。
     expect(html).toMatch(/<button type="button" class="[^"]*">(?:(?!<\/button>).)*线上咨询说明/);

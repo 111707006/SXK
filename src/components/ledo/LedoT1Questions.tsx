@@ -148,7 +148,7 @@ function DeskT1({ questions, answers, ageBandName, onSelect, onSubmit, onExit, s
         <div className="flex items-end justify-between gap-4 px-1">
           <div>
             <p className="text-xs text-ledo-ink-2">{ageBandName}</p>
-            <h2 className="text-[22px] font-black text-ledo-ink">{tr('T1 作答', 'T1 questions')}</h2>
+            <h2 className="text-[22px] font-black text-ledo-ink">{tr('作答', 'Questions')}</h2>
           </div>
           <button type="button" onClick={onExit} className="flex items-center gap-1.5 rounded-full border border-ledo-line bg-white px-4 py-2 text-sm font-bold text-ledo-ink cursor-pointer">
             <X size={14} />{tr('离开作答', 'Leave')}

@@ -12,7 +12,7 @@ describe('T1 報告的下一步：A 指 T2，B 指約專家', () => {
   const cases = baselineCases().filter(c => flaggedDimensions(c.input.answers).length > 0);
 
   it('句子', () => {
-    expect(nextStepSentence('t2', 1)).toBe('下一步建议做「T2 深度评估」，把这个方面看得更细，再决定在家怎么练。');
+    expect(nextStepSentence('t2', 1)).toBe('下一步建议做「深度评估」，把这个方面看得更细，再决定在家怎么练。');
     expect(nextStepSentence(undefined, 2)).toBe(nextStepSentence('t2', 2));
     expect(nextStepSentence('expert', 2)).toBe('下一步建议约专家一对一说明，把这几个方面看得更细，再决定在家怎么练。');
   });
@@ -38,6 +38,6 @@ describe('T1 報告的下一步：A 指 T2，B 指約專家', () => {
   it('B 的提示叫模型約專家、不要提 T2；A 的提示照舊', () => {
     const { input } = cases[0];
     expect(buildT1ReportPrompt(input, { writing: '1022', nextStep: 'expert' }).system).toContain('建议约专家一对一说明');
-    expect(buildT1ReportPrompt(input, { writing: '1022' }).system).toContain('建议做「T2 深度评估」');
+    expect(buildT1ReportPrompt(input, { writing: '1022' }).system).toContain('建议做「深度评估」');
   });
 });

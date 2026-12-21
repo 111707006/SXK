@@ -808,7 +808,7 @@ export default function App() {
     if (confirm(!PRODUCT.features.tier2And3
       ? tr('确定要清除孩子的档案并重新开始吗？已保存的评估结果会清空。', "Delete your child's profile and start over? All saved results will be cleared.")
       : PRODUCT.features.ui1022
-      ? `确定要清除孩子的档案并重新开始吗？已保存的评估结果会清空，T2 深度评估与${TRAINING_NAME}也会从头开始。`
+      ? `确定要清除孩子的档案并重新开始吗？已保存的评估结果会清空，深度评估与${TRAINING_NAME}也会从头开始。`
       : `确认清除当前受评少儿档案并重启评测？已保存的成绩和物流状态将会复位，深度评估与${TRAINING_NAME}也会从头开始！`)) {
       setChildProfile(null);
       setCompletedScores([]);
@@ -1236,7 +1236,7 @@ export default function App() {
   const desktopNextStep: DesktopNextStep | null = !PRODUCT.features.ui1022
     ? null
     : desktopT1.length === 0
-      ? { title: tr(WORDING_1022.t1Name, 'T1 Child Development Screening'), action: tr(WORDING_1022.buttons.startAssess, 'Start screening'), onClick: startT1Screening }
+      ? { title: tr(WORDING_1022.t1Name, 'Child Development Screening'), action: tr(WORDING_1022.buttons.startAssess, 'Start screening'), onClick: startT1Screening }
       : desktopFlagged.length > 0 && PRODUCT.features.tier2And3
         ? { title: PRODUCT.nextStep.actionLabelHigh, detail: lang === 'en' ? desktopFlagged.join(', ') : desktopFlagged.join('、'), action: WORDING_1022.buttons.deepAssess, onClick: goToT2Entrance }
         : null;
@@ -1307,7 +1307,7 @@ export default function App() {
             {/* Screening progress */}
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs text-brand-charcoal/80 font-semibold">
-                <span>{PRODUCT.features.ui1022 ? tr(`T1 评估进度（${completedScores.length}/9 个方面）`, `T1 progress (${completedScores.length}/9 areas)`) : `脑功能评估进度 (${completedScores.length}/9 维度)`}</span>
+                <span>{PRODUCT.features.ui1022 ? tr(`评估进度（${completedScores.length}/9 个方面）`, `Progress (${completedScores.length}/9 areas)`) : `脑功能评估进度 (${completedScores.length}/9 维度)`}</span>
                 <span>{Math.round((completedScores.length / 9) * 100)}%</span>
               </div>
               <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
@@ -1666,7 +1666,7 @@ export default function App() {
             <div className="flex flex-col justify-center px-12 py-12 text-left">
               <p className="text-xs text-ledo-ink-2">{tr(`欢迎使用${PRODUCT.brand.headerTitle}`, 'Welcome')}</p>
               <h2 className="mt-2 text-[22px] font-black leading-snug text-ledo-ink">
-                {PRODUCT.features.ui1022 ? tr(WORDING_1022.profile.title, 'T1 Child Development Screening') : '儿少综合发展评估'}
+                {PRODUCT.features.ui1022 ? tr(WORDING_1022.profile.title, 'Child Development Screening') : '儿少综合发展评估'}
               </h2>
               <p className="mt-2 mb-7 text-[13px] leading-relaxed text-ledo-ink-2">
                 {tr(`${WORDING_1022.profile.intro}，填好就可以开始评估。`, "Start by filling in your child's basic details.")}
@@ -1679,10 +1679,10 @@ export default function App() {
             <h2 className="text-2xl md:text-3xl font-black text-brand-forest tracking-tight max-w-lg mx-auto leading-tight mb-4">
               {/* 專案 B 的 welcomeName 是 null —— 整個強調 span 不渲染，不是留一個空的。1022 只寫平台名稱。 */}
               {PRODUCT.features.ui1022
-                ? tr(WORDING_1022.profile.title, 'T1 Child Development Screening')
+                ? tr(WORDING_1022.profile.title, 'Child Development Screening')
                 : <>欢迎使用{PRODUCT.brand.welcomeName && <> <span className="text-brand-moss">{PRODUCT.brand.welcomeName}</span> </>}儿少综合发展评估</>}
             </h2>
-            {/* 1022：建檔頁標題是「T1 儿少综合发展评估」、說明一句（issue #83）；歡迎語放在標題上面一行。 */}
+            {/* 1022：建檔頁標題是「儿少综合发展评估」、說明一句（issue #83）；歡迎語放在標題上面一行。 */}
             {PRODUCT.features.ui1022 ? (
               <p className="text-xs text-brand-charcoal/80 max-w-md mx-auto mb-10 leading-relaxed">
                 {/* 系統名照各產品自己的（A 1022＝平台名稱；B＝儿少综合发展评估系统，2026-11-19） */}
@@ -1773,7 +1773,7 @@ export default function App() {
                       {PRODUCT.brand.headerTitle}
                     </h2>
                     <div className="flex flex-col gap-1">
-                      <p className="text-xs text-brand-sand/90 font-medium"><span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-brand-moss/40 text-xs font-bold mr-1">1</span>点击「启动 T1 综合评估」，完成基础评估</p>
+                      <p className="text-xs text-brand-sand/90 font-medium"><span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-brand-moss/40 text-xs font-bold mr-1">1</span>点击「启动综合评估」，完成基础评估</p>
                       <p className="text-xs text-brand-sand/90 font-medium"><span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-brand-moss/40 text-xs font-bold mr-1">2</span>{PRODUCT.dashboard.stepTwoHint}{PRODUCT.dashboard.stepTwoIsPaid && <span className="inline-block ml-0.5 px-1 py-0 rounded bg-amber-400/90 text-xs font-bold text-brand-moss align-middle">VIP</span>}</p>
                     </div>
                   </div>
@@ -1958,7 +1958,7 @@ export default function App() {
                           <div>
                             <span className="text-xs bg-brand-forest text-white font-extrabold px-1.5 py-0.5 rounded">实时动态</span>
                             <h4 className="text-xs font-bold mt-1.5 text-brand-charcoal">当前全维动态脑智评估进度</h4>
-                            <p className="text-xs text-brand-charcoal/80 mt-0.5">基于已导入的 T1 测评分数实时核算</p>
+                            <p className="text-xs text-brand-charcoal/80 mt-0.5">基于已导入的测评分数实时核算</p>
                           </div>
                           <span className="text-xs font-extrabold text-brand-forest">{completedScores.filter(s => s.tierId === 'T1').length}/9 维度</span>
                         </div>
@@ -1976,7 +1976,7 @@ export default function App() {
                         <h4 className="text-xs font-bold text-brand-charcoal/80">已存归档报告：</h4>
                         {reportHistory.filter(r => r.type === 'T1_SCREENING').length === 0 ? (
                           <div className="border border-dashed border-brand-stone rounded-2xl py-6 px-4 text-center text-xs text-brand-charcoal/80">
-                            暂无归档的 T1 综合评估
+                            暂无归档的综合评估
                           </div>
                         ) : (
                           <div className="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">

@@ -1,5 +1,5 @@
 /**
- * T1 報告上那張「建议进入 T2 深度评估」卡的資料與字（使用者 2026-10-11）。
+ * T1 報告上那張「建议进入深度评估」卡的資料與字（使用者 2026-10-11）。
  *
  * 原本報告上直接列出要填的每一份問卷、題量與分鐘數（「建议填写 7 份问卷，约 140 分钟」）；使用者：「客人看到这么多题
  * 也不想做了」。報告上改成一張短卡：哪幾個方面、幾項、價錢、一顆按鈕；**逐份清單留到按下去之後的作答頁**
@@ -17,7 +17,7 @@ import { DIMENSION_CODES } from './types';
 import type { DimensionCode, T2Plan } from './types';
 import type { ParentPlanV3 } from './recommend/parentPlan';
 
-export const PROMO_TITLE = '建议进入 T2 深度评估';
+export const PROMO_TITLE = '建议进入深度评估';
 export const PROMO_PRICE_LABEL = '套餐价';
 export const PROMO_GUIDE_LABEL = '原价';
 export const PROMO_UNLOCK = '解锁深度评估';

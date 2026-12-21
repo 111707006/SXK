@@ -37,9 +37,9 @@ describe('新寫法的模板（年齡段 × 作答 × 有沒有逐題作答）',
     expect(sentences(r.summary), r.summary).toHaveLength(3);
     for (const d of input.answers.dimensions.filter(x => x.status === 'delay')) expect(r.summary).toContain(d.dimensionName);
     expect(r.summary).not.toMatch(/\d+\s*题|做到了\s*\d+\s*项/);
-    // 下一步：有被標記就是 T2 深度评估，全綠就是三個月後再篩一次
+    // 下一步：有被標記就是深度评估，全綠就是三個月後再篩一次
     const last = sentences(r.summary)[2];
-    if (flaggedDimensions(input.answers).length) expect(last).toContain('T2 深度评估');
+    if (flaggedDimensions(input.answers).length) expect(last).toContain('深度评估');
     else expect(last).toContain('三个月后再做一次筛查');
 
     // 每段：「这次看到的是：」開頭，接練法，沒有統計句
@@ -85,8 +85,8 @@ describe('驗證器（新寫法）', () => {
   it.each([
     ['說明裡的統計句', (o: any) => { o.perDimension[0].note = `这次看到的是：这一项 4 题里，可以做到 1 题。可以这样练：每天陪孩子多说话。`; }],
     ['說明裡用中文數字的統計', (o: any) => { o.perDimension[0].note = `这次看到的是：四题里有两题还不能。可以这样练：每天陪孩子多说话。`; }],
-    ['結論裡寫題數', (o: any) => { o.summary = `森森这次答的是 36 题，做到了 29 项。需要先关注的方面：语言沟通方面与同龄常见的发展节奏有差距，建议优先安排专业咨询。下一步建议做「T2 深度评估」。`; }],
-    ['結論裡寫合計分數', (o: any) => { o.summary = `森森这次九个方面合计 50/72 分。需要先关注的方面：语言沟通方面与同龄常见的发展节奏有差距，建议优先安排专业咨询。下一步建议做「T2 深度评估」。`; }],
+    ['結論裡寫題數', (o: any) => { o.summary = `森森这次答的是 36 题，做到了 29 项。需要先关注的方面：语言沟通方面与同龄常见的发展节奏有差距，建议优先安排专业咨询。下一步建议做「深度评估」。`; }],
+    ['結論裡寫合計分數', (o: any) => { o.summary = `森森这次九个方面合计 50/72 分。需要先关注的方面：语言沟通方面与同龄常见的发展节奏有差距，建议优先安排专业咨询。下一步建议做「深度评估」。`; }],
     ['說明不是「这次看到的是」開頭', (o: any) => { o.perDimension[0].note = '可以这样练：每天陪孩子面对面说话，共读时停下来等他回应。'; }],
     ['結論不是三句', (o: any) => { o.summary = `${o.summary}继续保持每天的亲子游戏。`; }],
   ])('擋：%s', (_name, mutate) => {
@@ -128,7 +128,7 @@ describe('提示（新寫法）', () => {
   it('結論三句、說明「这次看到的是：」開頭、不寫題數', () => {
     expect(system).toContain('三句');
     expect(system).toContain('这次看到的是：');
-    expect(system).toContain('T2 深度评估');
+    expect(system).toContain('深度评估');
     expect(system).toMatch(/不要写题数/);
   });
 

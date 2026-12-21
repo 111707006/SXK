@@ -46,14 +46,14 @@ interface T2PromoCardProps {
  */
 export default function T2PromoCard({ promo, locked, freePeriod = false, bonusMonth = false, pricing, onUnlock, onStart, allDone = false, children }: T2PromoCardProps) {
   const sentence = promoSentence(promo.dimensions);
-  const [lead, tail] = PROMO_TITLE.split('T2');
+  const [lead, tail] = PROMO_TITLE.split('深度评估');
   const done = allDone && !locked;
   const showPrice = (locked || freePeriod) && pricing !== null && !done;
   return (
     <div className="bg-white rounded-2xl border border-brand-moss/30 ring-1 ring-brand-moss/10 p-5 md:p-6 shadow-sm text-left space-y-4" id="t2-promo-card">
       <div className="space-y-2">
         <h3 className="text-lg md:text-xl font-extrabold text-brand-forest tracking-tight">
-          {lead}<span className="text-brand-clay">T2{tail}</span>
+          {lead}<span className="text-brand-clay">深度评估{tail}</span>
         </h3>
         <p className="text-xs md:text-sm text-brand-charcoal/80 leading-relaxed max-w-2xl">
           {sentence.before}

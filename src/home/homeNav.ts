@@ -21,7 +21,7 @@ export interface HomeCard {
 /** 照客戶示意圖：左一張大卡、右兩張小卡（D16）。 */
 export const HOME_CARDS: ReadonlyArray<HomeCard> = [
   { id: 'training', title: '线上家庭干预练习', target: 'training', more: '了解更多' },
-  { id: 't1', title: 'T1综合评估', target: 'dashboard', more: '了解更多' },
+  { id: 't1', title: '综合评估', target: 'dashboard', more: '了解更多' },
   { id: 'offline', title: '线下服务点', target: 'offline_service', more: '了解更多' },
 ];
 

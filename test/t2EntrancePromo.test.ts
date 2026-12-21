@@ -50,7 +50,7 @@ describe('卡', () => {
 
   it('未解鎖：幾項、套餐價（伺服器 plan 的 pricing）、劃掉的原價、解鎖鈕', () => {
     const html = render(true);
-    expect(html).toContain('建议进入 ');
+    expect(html).toContain('建议进入<span');
     expect(html).toContain('2 项深度评估');
     expect(html).toContain('19.9');
     expect(html).toContain('套餐价');

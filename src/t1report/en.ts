@@ -184,7 +184,7 @@ function nextStepSentenceEn(nextStep: T1ReportOptions['nextStep'], flagged: numb
   const which = flagged === 1 ? 'this area' : 'these areas';
   return nextStep === 'expert'
     ? `As a next step, we suggest a one-on-one talk with a specialist to look at ${which} more closely before deciding how to practice at home.`
-    : `As a next step, we suggest the T2 in-depth assessment to look at ${which} more closely before deciding how to practice at home.`;
+    : `As a next step, we suggest the in-depth assessment to look at ${which} more closely before deciding how to practice at home.`;
 }
 
 function templateNoteEn(d: T1DimensionAnswers, group: AgeGroup): string {
@@ -303,7 +303,7 @@ export function buildT1ReportPromptEn(input: T1ReportInput, options: T1ReportOpt
     `- summary: ${r(L.summary)}. The "specialist's conclusion" at the top of the report, exactly three sentences, each ending with a period:`,
     '  first, the overall picture;',
     `  second, which areas to focus on first — areas needing more support first, each named, followed by "${DELAY_ADVICE_EN.toLowerCase()}"; then areas needing a little support, followed by "${STATUS_WORDING_EN.borderline.tag.toLowerCase()}", separated by a semicolon;`,
-    `  third, the next step: if any area is marked, ${expert ? 'suggest a one-on-one talk with a specialist' : 'suggest the "T2 in-depth assessment"'} to look at those areas more closely; if every area is steady, suggest screening again in three months to compare.${expert ? ' Do not mention "T2" or an in-depth assessment.' : ''}`,
+    `  third, the next step: if any area is marked, ${expert ? 'suggest a one-on-one talk with a specialist' : 'suggest the "in-depth assessment"'} to look at those areas more closely; if every area is steady, suggest screening again in three months to compare.${expert ? ' Do not mention "T2" or an in-depth assessment.' : ''}`,
     '  If every area is steady, the first sentence says the child is developing steadily in every area, which makes a good baseline for later comparison.',
     `- perDimension: an array of { dimensionId, note }. Write exactly the areas listed under "Areas that need a note", no more and no fewer, copying dimensionId. Each note ${r(L.note)}, starting with "${NOTE_OPENING_EN}": first one sentence on what was seen in this area (from the questions answered "Not yet" or "Sometimes / partly"), then how to practice at home (what, how long, how to join in).`,
     `- rehabSuggestions: ${L.rehabCount.min}–${L.rehabCount.max} items, each ${r(L.listItem)}. How to arrange practice for the marked areas at home; nothing to buy.`,

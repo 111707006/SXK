@@ -33,7 +33,7 @@ describe('計劃大卡（§3.1 第 3 項）', () => {
 
   it('12 周计划 + 每周更新', () => {
     expect(ENTRY.planLead).toBe('12 周计划 + 每周更新');
-    expect(ENTRY.planTags).toEqual(['定制', '本周', '按 T2 结果']);
+    expect(ENTRY.planTags).toEqual(['定制', '本周', '按评估结果']);
   });
 
   it('共 12 周 · 本周 N 个活动 · 已练 N 次；打卡讀不出來就不寫「已练」', () => {

@@ -49,7 +49,7 @@ describe('10/22 新寫法（--writing 1022，#81）', () => {
     for (const name of Object.keys(SAMPLES)) expect(doc).toContain(`## ${name}：`);
     expect(doc).toContain('首席专家结论');
     expect(doc).toContain('这次看到的是：');
-    expect(doc).toContain('T2 深度评估');
+    expect(doc).toContain('深度评估');
     expect(doc).not.toContain('四个仪表');
   });
 

@@ -33,12 +33,12 @@ describe('推送規則', () => {
 });
 
 describe('報告頁', () => {
-  it('畫九宮格與「按 T1 儿少综合发展评估推定」，沒有作答回顧', () => {
+  it('畫九宮格與「按儿少综合发展评估推定」，沒有作答回顧', () => {
     const html = renderToStaticMarkup(createElement(T2ReportSnapshot, {
       entry: { id: 1, createdAt: '2026-10-23T00:00:00Z', findings, prose: null, isAiGenerated: false, aiEngine: 't1-only' } as never,
     }));
     expect(html).toContain('id="t2-non-scale-report"');
-    expect(html).toContain('按 T1 儿少综合发展评估推定');
+    expect(html).toContain('按儿少综合发展评估推定');
     expect(html.match(/data-band="not_assessed"/g)?.length).toBeGreaterThanOrEqual(8);
     expect(html).not.toContain('作答回顾');
   });

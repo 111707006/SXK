@@ -102,7 +102,7 @@ export default function DimensionGrid({
             </div>
             <h2 className="text-xl font-black text-brand-forest flex items-center gap-2 tracking-tight">
               <span className="w-2.5 h-2.5 bg-rose-500 rounded-full animate-ping shrink-0" />
-              启动 T1 综合评估入口
+              启动综合评估入口
             </h2>
             <p className="text-xs text-brand-charcoal max-w-lg leading-relaxed font-medium">
               {PRODUCT.dashboard.screeningIntro}
@@ -122,7 +122,7 @@ export default function DimensionGrid({
               <span className="absolute inset-0 w-full h-full bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000 ease-out" />
             )}
             <BrainCircuit size={16} className={`shrink-0 ${!isT1Completed ? 'animate-bounce' : ''}`} />
-            <span>{isT1Completed ? '重新进行 T1 综合评估' : '开始 T1 综合评估'}</span>
+            <span>{isT1Completed ? '重新进行综合评估' : '开始综合评估'}</span>
             {!isT1Completed && <ChevronRight size={14} className="group-hover:translate-x-1 transition-transform" />}
           </button>
         </div>
@@ -139,7 +139,7 @@ export default function DimensionGrid({
             <p className="text-xs text-brand-charcoal/80 mt-1">
               {isT1Completed
                 ? PRODUCT.dashboard.gridHintCompleted
-                : '待完成上方 T1 综合评估。评估通过后，本模块将自适应更新并解锁。'
+                : '待完成上方综合评估。评估通过后，本模块将自适应更新并解锁。'
               }
             </p>
           </div>
@@ -240,7 +240,7 @@ export default function DimensionGrid({
                       t1Rec.status === 'borderline' ? 'bg-amber-50 text-amber-700 border-amber-200 animate-pulse' :
                       'bg-emerald-50 text-emerald-700 border-emerald-200'
                     }`}>
-                      T1 {STATUS_WORDING[t1Rec.status].label}
+                      {STATUS_WORDING[t1Rec.status].label}
                     </span>
                   ) : (
                     <span className="text-xs text-brand-charcoal/80 py-1 px-2.5 bg-brand-cream border border-brand-stone/30 rounded-full">未完成</span>
@@ -260,12 +260,12 @@ export default function DimensionGrid({
                 <div className="flex items-center justify-between w-full pt-2 border-t border-brand-cream mt-2 text-xs">
                   {!isT1Completed ? (
                     <span className="text-brand-charcoal/80 flex items-center gap-0.5">
-                      待 T1 评估入口
+                      待综合评估
                     </span>
                   ) : t1Rec ? (
                     <div className="flex flex-col gap-0.5">
                       <div className="flex items-center gap-1">
-                        <span className="text-brand-charcoal/80">T1 得分:</span>
+                        <span className="text-brand-charcoal/80">得分:</span>
                         <span className="font-bold text-brand-forest">{t1Rec.score}/{t1Rec.maxScore}</span>
                       </div>
                       {deepRec && (

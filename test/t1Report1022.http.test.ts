@@ -53,7 +53,7 @@ describe('T1_REPORT_1022=1（專案 A）', () => {
     expect(data.report.version).toBe(T1_REPORT_REAL_VERSION);
     expect(data.report).toEqual(templateT1Report(t1ReportInputOf(CHILD, SCORES), W));
     expect(data.report.perDimension[0].note.startsWith('这次看到的是：')).toBe(true);
-    expect(data.report.summary).toContain('T2 深度评估');
+    expect(data.report.summary).toContain('深度评估');
   });
 
   it('提示是新寫法：三句、不給題數合計', async () => {

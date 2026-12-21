@@ -397,8 +397,8 @@ function NonScaleReport({ entry, onReady }: { entry: T2ReportEntry & { findings:
 
 const NON_SCALE_COPY = {
   proxy: '由治疗师填写',
-  t1Only: '按 T1 儿少综合发展评估推定',
-  note: '每周的家庭活动照这份结果安排；做了 T2 深度评估之后，下一期改照深度评估的结果。',
+  t1Only: '按儿少综合发展评估推定',
+  note: '每周的家庭活动照这份结果安排；做了深度评估之后，下一期改照深度评估的结果。',
 } as const;
 
 function LegacyReport({

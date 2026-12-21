@@ -49,6 +49,13 @@ const SLOT_HINT: Record<HomeMediaSlot, string> = {
   ad: '家长登录后的评估面板与报告页上的横幅，只收图片；点下去开连结。同一家有好几张启用中的会轮流出现。',
 };
 
+/**
+ * 後台畫各區塊的先後（照家長走過的頁面排）。`HOME_MEDIA_SLOTS` 的順序跟著資料庫 ENUM（新的值只能接在最後），不拿來排畫面。
+ */
+const DISPLAY_ORDER: ReadonlyArray<HomeMediaSlot> = ['splash', 'banner', 'card_t1', 'card_training', 'card_plan', 'card_report', 'login', 'ad'];
+// 漏列一個槽位就整塊不出現：型別擋不到，啟動時擋。
+if (HOME_MEDIA_SLOTS.some(s => !DISPLAY_ORDER.includes(s))) throw new Error('HomeMediaPanel 的 DISPLAY_ORDER 漏了槽位');
+
 /** 篩查系統（專案 B）的字：那裡沒有「首页」，T1 卡在評估面板上、廣告也在評估面板與報告頁。 */
 const SCREENING_TITLE: Partial<Record<HomeMediaSlot, string>> = { card_t1: '评估面板上的图' };
 const SCREENING_HINT: Partial<Record<HomeMediaSlot, string>> = {
@@ -172,7 +179,7 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
     try {
       const result = await adminApi.homeMedia();
       // 舊的伺服器不帶 `slots`：照 A 原本那幾個畫。
-      const slots = Array.isArray(result.slots) ? HOME_MEDIA_SLOTS.filter(s => result.slots!.includes(s)) : HOME_MEDIA_SLOTS_A.filter(s => s !== 'login');
+      const slots = Array.isArray(result.slots) ? DISPLAY_ORDER.filter(s => result.slots!.includes(s)) : HOME_MEDIA_SLOTS_A.filter(s => s !== 'login');
       return { items: result.items, slots, off: false };
     } catch (err) {
       // 伺服器開關 HOME_MEDIA（篩查系統是 B_HOME_MEDIA）關著：那幾支不註冊（404）。

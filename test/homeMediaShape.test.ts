@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
-import { homeMediaFromRow, isSafeMediaLink, publicHomeMedia, readPublicHomeMedia, type HomeMediaItem } from '../src/homeMedia/shape';
+import { adsForCompany, homeMediaFromRow, isSafeMediaLink, publicHomeMedia, readPublicAds, readPublicHomeMedia, type HomeMediaItem } from '../src/homeMedia/shape';
 import { precheckHomeMediaFile } from '../src/admin/panels/HomeMediaPanel';
 
 /**
@@ -86,6 +86,65 @@ describe('上傳前的檢查（後台畫面）', () => {
     expect(precheckHomeMediaFile({ type: 'image/jpeg', size: 2 * 1024 * 1024 + 1 })).toHaveProperty('error');
     expect(precheckHomeMediaFile({ type: 'video/mp4', size: 30 * 1024 * 1024 })).toEqual({ kind: 'video' });
     expect(precheckHomeMediaFile({ type: 'video/mp4', size: 30 * 1024 * 1024 + 1 })).toHaveProperty('error');
+  });
+});
+
+describe('登录页的图與廣告（12/21，ADR-0024）', () => {
+  const ad = (id: number, company_id: number | null, over: Record<string, unknown> = {}) =>
+    homeMediaFromRow(row({ id, slot: 'ad', url: `/media/home/promo-${id}.jpg?v=1`, link: 'https://example.com/', company_id, ...over }))!;
+
+  it('登录页的圖：只在有啟用中的那一張時才出現在公開的那一包；只收圖片', () => {
+    expect('login' in publicHomeMedia([])).toBe(false);
+    const items = [row({ id: 2, slot: 'login', sort_order: 2 }), row({ id: 3, slot: 'login', sort_order: 1, active: 0 })].map(r => homeMediaFromRow(r)!);
+    expect(publicHomeMedia(items).login!.id).toBe(2);
+    expect(homeMediaFromRow(row({ slot: 'login', kind: 'video' }))).toBeNull();
+    expect(readPublicHomeMedia(JSON.parse(JSON.stringify(publicHomeMedia(items)))).login!.id).toBe(2);
+    expect(readPublicHomeMedia({ splash: null, banners: [], cards: { t1: null, training: null } }).login).toBeUndefined();
+  });
+
+  it('廣告不進公開的那一包（另一支端點給）；companyId 只掛在廣告上', () => {
+    const pub = publicHomeMedia([ad(1, null), ad(2, 7)]);
+    expect(JSON.stringify(pub)).not.toContain('promo-');
+    expect(ad(2, 7).companyId).toBe(7);
+    expect(ad(1, null).companyId).toBeNull();
+    expect('companyId' in homeMediaFromRow(row({ id: 9, slot: 'banner' }))!).toBe(false);
+  });
+
+  it('自己的優先；沒有自己的看預設；兩邊都沒有就是空的', () => {
+    const items = [ad(1, null, { sort_order: 2 }), ad(2, null, { sort_order: 1 }), ad(3, 7), ad(4, 7, { active: 0 }), ad(5, 8, { active: 0 })];
+    expect(adsForCompany(items, 7).map(a => a.id)).toEqual([3]);
+    expect(adsForCompany(items, 8).map(a => a.id)).toEqual([2, 1]); // 自己的全停用 → 預設，照排序
+    expect(adsForCompany(items, 99).map(a => a.id)).toEqual([2, 1]);
+    expect(adsForCompany(items, null).map(a => a.id)).toEqual([2, 1]);
+    expect(adsForCompany([ad(3, 7)], null)).toEqual([]); // 別家的廣告不會漏給沒有歸屬的家長
+    expect(adsForCompany([ad(3, 7)], 8)).toEqual([]);
+    expect(Object.keys(adsForCompany(items, 7)[0]).sort()).toEqual(['id', 'link', 'url']);
+  });
+
+  it('前端讀回：形狀不對的丟掉、不安全的連結當成沒有連結', () => {
+    expect(readPublicAds(null)).toEqual([]);
+    expect(readPublicAds({ items: 'x' })).toEqual([]);
+    expect(
+      readPublicAds({
+        items: [
+          { id: 1, url: '/media/home/promo-1.jpg?v=1', link: 'https://example.com/a' },
+          { id: 2, url: '/media/home/promo-2.jpg?v=1', link: 'javascript:alert(1)' },
+          { id: 3, url: 'https://evil.example/x.jpg', link: null },
+          { id: 'x', url: '/media/home/promo-4.jpg', link: null },
+          null,
+        ],
+      }),
+    ).toEqual([
+      { id: 1, url: '/media/home/promo-1.jpg?v=1', link: 'https://example.com/a' },
+      { id: 2, url: '/media/home/promo-2.jpg?v=1', link: null },
+    ]);
+  });
+
+  it('後台上傳前：登录页與廣告只收圖片', () => {
+    expect(precheckHomeMediaFile({ type: 'video/mp4', size: 10 }, 'login')).toHaveProperty('error');
+    expect(precheckHomeMediaFile({ type: 'video/mp4', size: 10 }, 'ad')).toHaveProperty('error');
+    expect(precheckHomeMediaFile({ type: 'image/png', size: 10 }, 'ad')).toEqual({ kind: 'image' });
+    expect(precheckHomeMediaFile({ type: 'video/mp4', size: 10 }, 'banner')).toEqual({ kind: 'video' });
   });
 });
 

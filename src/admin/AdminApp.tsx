@@ -34,7 +34,7 @@ import {
   type AdminTabId,
 } from './adminView';
 import { PRODUCT } from '../productConfig';
-import type { AdminCenterShape } from './companyScope';
+import { isProjectA, type AdminCenterShape } from './companyScope';
 import { BeianFooter } from '../components/BeianFooter';
 import LazyBoundary from '../components/LazyBoundary';
 import { Button, ErrorNote, Field, Spinner, TextInput, toErrorView } from './ui';
@@ -91,6 +91,8 @@ function shapeFrom(raw: unknown): AdminCenterShape {
     ...(BUILD_SHAPE.adhd ? { adhd: true } : {}),
     // 服務關係開關（#119）：伺服器開著才帶。
     ...(r.serviceRelations === true ? { serviceRelations: true } : {}),
+    // 篩查系統的素材與廣告（`B_HOME_MEDIA`，ADR-0024）：伺服器開著才帶。
+    ...(r.siteMedia === true ? { siteMedia: true } : {}),
   };
 }
 
@@ -393,7 +395,7 @@ function AdminCenter() {
           {activeTab === 'summary' && <SummaryPanel onError={handleError} unitWord={unitWord} unassignedName={unitsEnabled(shape) ? unassignedLabel(shape) : undefined} />}
           {activeTab === 'activities' && <ActivitiesPanel onError={handleError} />}
           {activeTab === 'videos' && <VideoTaggingPanel onError={handleError} />}
-          {activeTab === 'homeMedia' && <HomeMediaPanel onError={handleError} />}
+          {activeTab === 'homeMedia' && <HomeMediaPanel onError={handleError} companies={companies} screening={!isProjectA(shape)} />}
           {activeTab === 'legal' && <LegalPanel onError={handleError} />}
           {/* 兌換碼與優惠券（2026-11-10 使用者：合成一個分頁；2026-11-24：優惠券併進推薦人清單，每一列各自產兌換碼與優惠券）。 */}
           {activeTab === 'referrers' && (

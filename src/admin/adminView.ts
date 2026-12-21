@@ -201,7 +201,9 @@ export function visibleTabs(
   const merged = unitsMergedView(options.unitsMerged === true, shape);
   // 2026-10-23（#89）：A 也可以有合作公司 —— 「A 才有的分頁」看是不是 A，「多公司才有的分頁」看有沒有合作公司。
   const tabs = all
-    .filter(t => isProjectA(shape) || !SINGLE_COMPANY_ONLY_TABS.includes(t.id))
+    // 2026-12-21（ADR-0024）：篩查系統開了 `B_HOME_MEDIA`（伺服器在 shape 帶 `siteMedia`）時也有素材那一頁，改叫「图片与广告」。
+    .filter(t => isProjectA(shape) || !SINGLE_COMPANY_ONLY_TABS.includes(t.id) || (t.id === 'homeMedia' && shape.siteMedia === true))
+    .map(t => (t.id === 'homeMedia' && !isProjectA(shape) ? { ...t, label: '图片与广告' } : t))
     .filter(t => shape.multiCompany || !MULTI_COMPANY_ONLY_TABS.includes(t.id))
     // 合併之後帳號在「合作单位」那一頁裡管。
     .filter(t => !(merged && t.id === 'adminUsers'))

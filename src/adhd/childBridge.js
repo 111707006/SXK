@@ -57,6 +57,27 @@
     document.head.appendChild(style);
   }
 
+  // ───────────────────────── 頁首的排法（客戶 2026-12-21）─────────────────────────
+  // 字標換成模組的全名（`childPage.ts` 的 CHILD_TEXT_PATCHES）之後比原本長得多，原檔的頁首是「字標｜導覽」一列、
+  // 窄螢幕（微信裡約 390px）兩邊互擠，字被擠成一兩個字一行。這裡改成：字標不換行（放不下就省略號）、導覽的每一項不換行；
+  // 900px 以下字標自己一列，導覽在下一列、放不下就左右捲。
+  // 這一段比客戶頁面自己的 <style> 早進 <head>，所以選擇器都多寫一層（header.mast …）壓過原檔同名的規則。
+  addStyle(
+    'header.mast .headerIn{gap:16px}' +
+    'header.mast .headerIn .brand{min-width:0;flex:0 1 auto;font-size:1.2rem;letter-spacing:.02em;line-height:1.35;text-align:left;white-space:nowrap}' +
+    'header.mast .headerIn .brand>span{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    'header.mast .headerIn nav{flex:none;gap:6px}' +
+    'header.mast .headerIn nav button,header.mast .headerIn nav a{flex:none;white-space:nowrap}' +
+    'header.mast .headerIn nav a.sxk-home{margin-left:4px;padding:8px 12px;font-size:.94rem;line-height:inherit}' +
+    '@media(max-width:900px){' +
+    'header.mast .headerIn{height:auto;min-height:0;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:4px;padding:10px 0 6px}' +
+    'header.mast .headerIn .brand{font-size:1.06rem;letter-spacing:.01em;justify-content:flex-start;width:100%}' +
+    'header.mast .headerIn nav{gap:2px;margin:0 -8px;padding:0 0 2px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}' +
+    'header.mast .headerIn nav::-webkit-scrollbar{display:none}' +
+    'header.mast .headerIn nav button,header.mast .headerIn nav a.sxk-home{margin-left:0;padding:6px 9px;font-size:.86rem}' +
+    '}'
+  );
+
   /** 角落一行字。 */
   var toastEl = null;
   function toast(text, retry) {
@@ -317,7 +338,9 @@
       var a = document.createElement('a');
       a.href = '/';
       a.textContent = '返回首页';
-      a.style.cssText = 'margin-left:8px;padding:6px 12px;border-radius:999px;font-size:14px;color:inherit;text-decoration:none;white-space:nowrap';
+      // 間距與字級在上面「頁首的排法」那一段（窄螢幕要縮，行內樣式縮不了）。
+      a.className = 'sxk-home';
+      a.style.cssText = 'border-radius:999px;color:inherit;text-decoration:none;white-space:nowrap';
       nav.appendChild(a);
     }
   });

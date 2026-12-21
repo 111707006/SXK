@@ -92,6 +92,26 @@ describe('兒少 ADHD 頁面（src/adhd/childPage.ts）', () => {
     // 純 ES5 寫法，跟客戶頁面同一個執行環境：不 import、不用箭頭函式。
     expect(bridge).not.toMatch(/^\s*import\s|=>/m);
   });
+
+  it('頁首在窄螢幕不把字擠成一兩個字一行（客戶 2026-12-21，微信裡約 390px）', () => {
+    // 原檔的頁首是「字標｜導覽」一列；字標換成模組全名之後放不下。
+    expect(original).toContain('.headerIn{height:76px;display:flex;align-items:center;justify-content:space-between}');
+    const css = bridge.slice(bridge.indexOf('頁首的排法'), bridge.indexOf('/** 角落一行字。 */'));
+    // 字標不換行、放不下就省略號；導覽每一項不換行。
+    expect(css).toContain("'header.mast .headerIn .brand>span{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'");
+    expect(css).toContain("'header.mast .headerIn nav button,header.mast .headerIn nav a{flex:none;white-space:nowrap}'");
+    // 900px 以下：字標自己一列，導覽在下一列、放不下左右捲。
+    const narrow = css.slice(css.indexOf('@media(max-width:900px){'));
+    expect(narrow).toContain('flex-direction:column');
+    expect(narrow).toMatch(/header\.mast \.headerIn nav\{[^}]*overflow-x:auto/);
+    // 這一段比客戶頁面的 <style> 早進 <head>：每一條都要比原檔的同名規則重（多一層 header.mast），不然會被蓋掉。
+    for (const rule of css.match(/'[^'@}][^']*\{/g) ?? []) expect(rule, rule).toMatch(/^'header\.mast \.headerIn/);
+    // 在兩種模式（作答、只讀）分流之前就加，不用等 DOMContentLoaded（不閃一下舊排法）；不是新的內嵌 script（CSP）。
+    expect(bridge.indexOf('頁首的排法')).toBeLessThan(bridge.indexOf('if (viewId || adminViewId) {'));
+    // 「返回首页」的間距與字級交給同一段 CSS（行內樣式在窄螢幕縮不了）。
+    expect(bridge).toContain("a.className = 'sxk-home';");
+    expect(bridge).not.toContain('margin-left:8px;padding:6px 12px');
+  });
 });
 
 describe('兒少 ADHD 的存檔檢查（src/adhd/childPayload.ts）', () => {

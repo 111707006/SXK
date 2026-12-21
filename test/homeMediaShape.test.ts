@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
-import { homeMediaFromRow, isSafeMediaLink, publicHomeMedia, readPublicHomeMedia, type HomeMediaItem } from '../src/homeMedia/shape';
+import { HOME_MEDIA_SLOTS, homeMediaFromRow, isSafeMediaLink, publicHomeMedia, readPublicHomeMedia, type HomeMediaItem } from '../src/homeMedia/shape';
 import { precheckHomeMediaFile } from '../src/admin/panels/HomeMediaPanel';
 
 /**
@@ -52,7 +52,7 @@ describe('列與公開那一份', () => {
   });
 
   it('前端讀回來形狀不對就當成沒有素材', () => {
-    const none = { splash: null, banners: [], cards: { t1: null, training: null } };
+    const none = { splash: null, banners: [], cards: { t1: null, training: null, plan: null } };
     expect(readPublicHomeMedia(null)).toEqual(none);
     expect(readPublicHomeMedia({ splash: { url: 1 }, banners: 'x' })).toEqual(none);
     // 舊伺服器沒有 cards、或卡片是短片：當成沒設
@@ -64,13 +64,18 @@ describe('列與公開那一份', () => {
       row({ id: 1, slot: 'card_t1', sort_order: 2 }), row({ id: 2, slot: 'card_t1', sort_order: 1 }),
       row({ id: 3, slot: 'card_training', sort_order: 1, active: 0 }), row({ id: 4, slot: 'card_training', sort_order: 2 }),
       row({ id: 5, slot: 'banner', sort_order: 1 }),
+      // 訓練頁的計劃大卡（2026-12-21）：自己的一格，不跟 card_training 共用
+      row({ id: 6, slot: 'card_plan', sort_order: 3 }), row({ id: 7, slot: 'card_plan', sort_order: 1, active: 0 }),
     ].map(r => homeMediaFromRow(r)!) as HomeMediaItem[];
     const pub = publicHomeMedia(items);
     expect(pub.cards.t1!.id).toBe(2);
     expect(pub.cards.training!.id).toBe(4);
+    expect(pub.cards.plan!.id).toBe(6);
+    expect(homeMediaFromRow(row({ slot: 'card_plan', kind: 'video' }))).toBeNull();
+    expect(publicHomeMedia(items.filter(i => i.slot !== 'card_plan')).cards.plan).toBeNull();
     expect(pub.banners.map(b => b.id)).toEqual([5]);
     expect(homeMediaFromRow(row({ slot: 'card_t1', kind: 'video' }))).toBeNull();
-    expect(publicHomeMedia([]).cards).toEqual({ t1: null, training: null });
+    expect(publicHomeMedia([]).cards).toEqual({ t1: null, training: null, plan: null });
   });
 });
 
@@ -100,7 +105,8 @@ describe('schema 與遷移', () => {
 
   // 11/03 第 7 頁：slot 多兩個值，由 2026-11-07 的 MODIFY 加上；schema.sql 寫的是加完之後的樣子。
   const SLOT_V1 = "`slot` ENUM('splash','banner') NOT NULL,";
-  const SLOT_V2 = "`slot` ENUM('splash','banner','card_t1','card_training') NOT NULL";
+  // 2026-12-21：再多一個 card_plan（訓練頁的計劃大卡），由 2026-12-21 的遷移加上。
+  const SLOT_V2 = "`slot` ENUM('splash','banner','card_t1','card_training','card_plan') NOT NULL";
 
   it('CREATE TABLE 一字不差（slot 換成 11/07 加長後的定義）、遷移只加表', () => {
     const migration = read('deploy/migrations/2026-10-23-home-media.sql');
@@ -109,9 +115,29 @@ describe('schema 與遷移', () => {
     expect(migration).not.toMatch(/ALTER TABLE|DROP /);
   });
 
-  it('11/07 的遷移只 MODIFY slot、加長成 schema.sql 的那一個', () => {
-    const migration = read('deploy/migrations/2026-11-07-home-media-cards.sql');
-    const stmts = migration.split('\n').filter(l => /^\s*(ALTER|DROP|CREATE|UPDATE|DELETE|INSERT)/i.test(l));
-    expect(stmts).toEqual([`ALTER TABLE \`home_media\` MODIFY ${SLOT_V2};`]);
+  /**
+   * 往 slot 加值的遷移都「從欄位現在的定義接著加」，不寫死整串 ENUM：`migrate.mjs` 每次把全部遷移再跑一遍，
+   * 寫死的那一種重跑時會把後來的遷移（或另一條分支）加的值拿掉。兩種順序與重跑在 MySQL 8.0 上實跑過（2026-12-21）；
+   * 這裡釘的是寫法：沒有寫死的 ENUM 清單、只在還沒有那個值時才 MODIFY、驗證句只看那個值在不在。
+   */
+  it.each([
+    ['2026-11-07-home-media-cards.sql', ['card_t1', 'card_training']],
+    ['2026-12-21-home-media-card-plan.sql', ['card_plan']],
+  ] as const)('%s 接著加、不寫死整串', (file, values) => {
+    const sql = read(`deploy/migrations/${file}`).split('\n').filter(l => !l.trim().startsWith('--')).join('\n');
+    expect(sql).not.toMatch(/MODIFY\s+`slot`\s+ENUM/i);
+    expect(sql).not.toMatch(/^\s*(ALTER|DROP|CREATE|UPDATE|DELETE|INSERT)/im);
+    for (const v of values) {
+      expect(sql).toContain(`LOCATE('''${v}''', @slot_type) > 0,\n  'SELECT 1',`);
+      expect(sql).toContain(`CONCAT('ALTER TABLE \`home_media\` MODIFY \`slot\` ', LEFT(@slot_type, CHAR_LENGTH(@slot_type) - 1), ',''${v}'') NOT NULL')`);
+      expect(sql).toContain(`LOCATE('''${v}''', COLUMN_TYPE) > 0`);
+    }
+    expect(sql).not.toMatch(/COLUMN_TYPE\s*=/);
+    // schema.sql 寫的是加完之後的樣子
+    for (const v of values) expect(block(read('deploy/schema.sql'))).toContain(`'${v}'`);
+  });
+
+  it('程式認得的槽位 ＝ schema.sql 的 ENUM', () => {
+    expect(SLOT_V2).toBe(`\`slot\` ENUM(${HOME_MEDIA_SLOTS.map(s => `'${s}'`).join(',')}) NOT NULL`);
   });
 });

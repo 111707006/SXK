@@ -6,11 +6,14 @@
 /**
  * `card_t1`／`card_training`（客戶 11/03 第 7 頁）：首頁 T1 卡與「線上家庭個性化訓練」卡的圖，只收圖片、
  * 取啟用中排序最前的一張；沒設＝首頁照舊用內建的圖。
+ *
+ * `card_plan`（客戶 2026-12-21）：線上家庭訓練頁入口那張計劃大卡（「查看{孩子名}的活动计划」）的圖，規則同上兩張；
+ * 不在首頁上，但與它們同一張表、同一個公開端點（`cards.plan`）。與 `card_training` 分開上傳：兩處各換各的。
  */
-export type HomeMediaSlot = 'splash' | 'banner' | 'card_t1' | 'card_training';
-export const HOME_MEDIA_SLOTS: ReadonlyArray<HomeMediaSlot> = ['splash', 'banner', 'card_t1', 'card_training'];
-/** 首頁卡的槽位：只收圖片。 */
-export const HOME_CARD_SLOTS: ReadonlyArray<HomeMediaSlot> = ['card_t1', 'card_training'];
+export type HomeMediaSlot = 'splash' | 'banner' | 'card_t1' | 'card_training' | 'card_plan';
+export const HOME_MEDIA_SLOTS: ReadonlyArray<HomeMediaSlot> = ['splash', 'banner', 'card_t1', 'card_training', 'card_plan'];
+/** 卡片圖的槽位（首頁兩張卡＋訓練頁的計劃大卡）：只收圖片。 */
+export const HOME_CARD_SLOTS: ReadonlyArray<HomeMediaSlot> = ['card_t1', 'card_training', 'card_plan'];
 export function isHomeMediaSlot(v: unknown): v is HomeMediaSlot {
   return typeof v === 'string' && (HOME_MEDIA_SLOTS as ReadonlyArray<string>).includes(v);
 }
@@ -31,10 +34,12 @@ export interface HomeMediaItem {
   createdAt: string | null;
 }
 
-/** 首頁兩張卡的圖（各取啟用中排序最前的一張）。 */
+/** 首頁兩張卡與訓練頁計劃大卡的圖（各取啟用中排序最前的一張）。 */
 export interface HomeCardMedia {
   t1: HomeMediaItem | null;
   training: HomeMediaItem | null;
+  /** 線上家庭訓練頁入口的計劃大卡（`card_plan`）。 */
+  plan: HomeMediaItem | null;
 }
 
 /** 公開端點回的：啟用中的開屏（排序最前的一張）、輪播（依排序）、首頁兩張卡的圖。 */
@@ -44,7 +49,7 @@ export interface PublicHomeMedia {
   cards: HomeCardMedia;
 }
 
-export const EMPTY_HOME_MEDIA: PublicHomeMedia = { splash: null, banners: [], cards: { t1: null, training: null } };
+export const EMPTY_HOME_MEDIA: PublicHomeMedia = { splash: null, banners: [], cards: { t1: null, training: null, plan: null } };
 
 /** 上限（暫採，規格 Further Notes）：圖片 2 MB、短片 30 MB。 */
 export const MAX_HOME_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -119,6 +124,7 @@ export function publicHomeMedia(items: ReadonlyArray<HomeMediaItem>): PublicHome
     cards: {
       t1: active.find(i => i.slot === 'card_t1') ?? null,
       training: active.find(i => i.slot === 'card_training') ?? null,
+      plan: active.find(i => i.slot === 'card_plan') ?? null,
     },
   };
 }
@@ -136,6 +142,6 @@ export function readPublicHomeMedia(body: unknown): PublicHomeMedia {
   return {
     splash: ok(b.splash) ? b.splash : null,
     banners: Array.isArray(b.banners) ? b.banners.filter(ok) : [],
-    cards: { t1: img(cards.t1), training: img(cards.training) },
+    cards: { t1: img(cards.t1), training: img(cards.training), plan: img(cards.plan) },
   };
 }

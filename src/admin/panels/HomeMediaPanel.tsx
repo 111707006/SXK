@@ -28,19 +28,21 @@ const SLOT_TITLE: Record<HomeMediaSlot, string> = {
   banner: '首页轮播',
   card_t1: '首页卡片：发育筛查（T1）',
   card_training: '首页卡片：线上家庭个性化训练',
+  card_plan: '线上家庭训练页 · 活动计划卡的图',
 };
 const SLOT_HINT: Record<HomeMediaSlot, string> = {
   splash: '家长每次打开网站先看到 3 秒，右上角可以跳过；只用启用中排在最前的那一张。',
   banner: '首页大图，5 秒换一张、可以左右滑；全部停用时首页照旧是固定示范片。',
   card_t1: '首页 T1 卡上的图，只收图片；只用启用中排在最前的那一张，全部停用时用内建的图。',
   card_training: '首页「线上家庭个性化训练」那张宽卡左边的图，只收图片；只用启用中排在最前的那一张，全部停用时用内建的图。',
+  card_plan: '「线上家庭训练」页最上面那张大卡（「查看…的活动计划」）的图，和首页那张训练卡分开、各换各的。只收图片；只用启用中排在最前的那一张，全部停用时用内建的图。建议上传 16:9 的横图（例如 1600×900），主体放在正中间：这张卡固定是 16:9，别的比例会裁掉上下或左右。',
 };
 
 /** 上傳前在瀏覽器先擋（伺服器照樣再擋）。回錯誤訊息，沒問題回 null。卡片槽位只收圖片。 */
 export function precheckHomeMediaFile(file: { type: string; size: number }, slot?: HomeMediaSlot): { kind: HomeMediaKind } | { error: string } {
   const imageOnly = slot !== undefined && HOME_CARD_SLOTS.includes(slot);
   const kind: HomeMediaKind | null = HOME_MEDIA_TYPES.video.includes(file.type) ? 'video' : HOME_MEDIA_TYPES.image.includes(file.type) ? 'image' : null;
-  if (imageOnly && kind !== 'image') return { error: '首页卡片只收 jpg、png 图片。' };
+  if (imageOnly && kind !== 'image') return { error: '卡片的图只收 jpg、png 图片。' };
   if (!kind) return { error: '只收 jpg、png 图片或 mp4 短片。' };
   const max = kind === 'video' ? MAX_HOME_VIDEO_BYTES : MAX_HOME_IMAGE_BYTES;
   if (file.size > max) return { error: `${kind === 'video' ? '短片' : '图片'}太大了（上限 ${max / 1024 / 1024} MB）。` };
@@ -49,7 +51,7 @@ export function precheckHomeMediaFile(file: { type: string; size: number }, slot
 
 function Preview({ item, slot }: { item: HomeMediaItem; slot: HomeMediaSlot }) {
   // 開屏是整個手機畫面（9:19.5），輪播是首頁那張 16:9 的大卡，首頁卡片的圖約 4:3（畫面照比例裁切）。
-  const frame = slot === 'splash' ? 'w-[96px] aspect-[9/19.5]' : HOME_CARD_SLOTS.includes(slot) ? 'w-[128px] aspect-[4/3]' : 'w-[170px] aspect-video';
+  const frame = slot === 'splash' ? 'w-[96px] aspect-[9/19.5]' : slot === 'card_plan' ? 'w-[170px] aspect-video' : HOME_CARD_SLOTS.includes(slot) ? 'w-[128px] aspect-[4/3]' : 'w-[170px] aspect-video';
   return (
     <div className={`${frame} shrink-0 overflow-hidden rounded-xl border border-brand-stone bg-brand-cream`}>
       {item.kind === 'video' ? (

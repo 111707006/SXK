@@ -1,5 +1,5 @@
 /**
- * Ledo 版的線上干預入口（設計稿第 10 頁）：打招呼標題、計劃插畫大卡、維度膠囊、本週活動一行一個
+ * Ledo 版的線上干預入口（設計稿第 10 頁）：打招呼標題、計劃插畫大卡（圖可由後台「首页素材」換，`PlanHeroArt`）、維度膠囊、本週活動一行一個
  * （示範片縮圖＋播放鈕）、換著玩兩欄小卡、問專家一條。
  *
  * 資料、篩選、點下去推哪一層，全部與舊版 `ReportEntry` 同一套（`useTraining`、`trainingData` 的函式）；
@@ -13,7 +13,8 @@ import { SITE_DIMENSION_NAME } from '../../t2/dimensionMap';
 import { PREPARING_SENTENCE, ageBandLabel, weekRangeLabel } from '../../t2/weeklyCopy';
 import { ENTRY, ENTRY_1103, LEDO_ENTRY, PLAN_HERO, PLAN_PAGE, practicedTimes, swapCount, swapHeading, swapSub, weekAgeLine } from '../../t2/trainingCopy';
 import type { Activity, DimensionCode } from '../../t2/types';
-import { Avatar, Chip, Greeting, LEDO_ART, ListRow, PlayButton, RoundArrow, SectionHead } from '../ledo/ui';
+import { Avatar, Chip, Greeting, ListRow, PlayButton, RoundArrow, SectionHead } from '../ledo/ui';
+import PlanHeroArt from './PlanHeroArt';
 import { useTraining } from './TrainingContext';
 import { alternateRows, filterDimensions, planPositionOf } from './trainingData';
 import { SHOW_LIBRARY } from './visibility';
@@ -144,9 +145,7 @@ function Entry1103() {
           onClick={() => nav.openPage({ name: 'plan' })}
           className="block w-full overflow-hidden rounded-[28px] border border-ledo-line bg-white text-left cursor-pointer active:scale-[0.99] transition"
         >
-          <span className="relative block aspect-video w-full bg-ledo-accent-soft">
-            <img src={LEDO_ART.training} alt="" className="absolute inset-0 h-full w-full object-cover" />
-          </span>
+          <PlanHeroArt />
           {/* 底下白色一條（2026-11-10 使用者）：「查看英英的活动计划」＋點擊按鈕。 */}
           <span className="flex items-center justify-between gap-3 bg-white px-4 py-3">
             <span className="min-w-0 text-sm font-black text-ledo-ink">{PLAN_HERO.label(childName)}</span>
@@ -305,9 +304,7 @@ function LedoEntryV1() {
           onClick={() => nav.openPage({ name: 'plan' })}
           className="block w-full overflow-hidden rounded-[28px] border border-ledo-line bg-white text-left cursor-pointer active:scale-[0.99] transition"
         >
-          <span className="relative block aspect-video w-full bg-ledo-accent-soft">
-            <img src={LEDO_ART.training} alt="" className="absolute inset-0 h-full w-full object-cover" />
-          </span>
+          <PlanHeroArt />
           {/* 底下白色一條（2026-11-10 使用者）：「查看英英的活动计划」＋點擊按鈕。 */}
           <span className="flex items-center justify-between gap-3 bg-white px-4 py-3">
             <span className="min-w-0 text-sm font-black text-ledo-ink">{PLAN_HERO.label(childName)}</span>

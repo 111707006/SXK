@@ -10,6 +10,8 @@ import { EMPTY_HOME_MEDIA, readPublicHomeMedia, type PublicHomeMedia } from '../
 export const HOME_MEDIA_TIMEOUT_MS = 1500;
 
 let pending: Promise<PublicHomeMedia> | null = null;
+/** 已經讀到的那一份：後來才掛上的畫面（例如從首頁走到線上家庭訓練頁，計劃大卡讀 `cards.plan`）第一次畫就有，不先閃一下內建的圖。 */
+let loaded: PublicHomeMedia | null = null;
 
 /** 整頁只問一次；不設逾時（讀失敗＝沒有素材）。 */
 function fetchHomeMedia(): Promise<PublicHomeMedia> {
@@ -18,7 +20,8 @@ function fetchHomeMedia(): Promise<PublicHomeMedia> {
     pending = fetch('/api/home/media')
       .then(resp => (resp.ok ? resp.json() : null))
       .then(body => readPublicHomeMedia(body))
-      .catch(() => EMPTY_HOME_MEDIA);
+      .catch(() => EMPTY_HOME_MEDIA)
+      .then(media => (loaded = media));
   }
   return pending;
 }
@@ -34,9 +37,9 @@ export function loadHomeMedia(): Promise<PublicHomeMedia> {
   ]);
 }
 
-/** 讀到之前是 null（首頁先畫固定示範片的位置，不閃空白）；讀到了才換成輪播，多慢都等。 */
+/** 讀到之前是 null（首頁先畫固定示範片的位置，不閃空白）；讀到了才換成輪播，多慢都等。整頁讀過一次之後，後來的畫面一開始就拿到。 */
 export function useHomeMedia(): PublicHomeMedia | null {
-  const [media, setMedia] = useState<PublicHomeMedia | null>(null);
+  const [media, setMedia] = useState<PublicHomeMedia | null>(loaded);
   useEffect(() => {
     let alive = true;
     void fetchHomeMedia().then(m => {
@@ -50,7 +53,7 @@ export function useHomeMedia(): PublicHomeMedia | null {
 }
 
 /**
- * 首頁卡片的圖（11/03 第 7 頁）：後台「首页素材」設了 `card_t1`／`card_training` 就用那一張，
+ * 首頁卡片的圖（11/03 第 7 頁；訓練頁計劃大卡的 `cards.plan` 不走這一支，見 `PlanHeroArt`）：後台「首页素材」設了 `card_t1`／`card_training` 就用那一張，
  * 沒設、還沒讀到、或不是這兩張卡（例如 T2 卡）用內建的圖。
  */
 export function homeCardImage(media: PublicHomeMedia | null, cardId: string, fallback: string): string {

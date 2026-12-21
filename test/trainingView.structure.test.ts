@@ -71,8 +71,9 @@ describe('資料與狀態重寫，不搬樣品', () => {
   it('圖與片只來自活動庫的欄位（posterUrl、步驟的 imageUrl、示範片 videoUrl → clip）', () => {
     const srcs = all.match(/src=\{[^}]+\}/g) ?? [];
     for (const s of srcs) {
-      // 例外只有 Ledo 版入口的計劃插畫（`LEDO_ART.training`，使用者 2026-10-21 的設計稿，不是活動內容、也不是 Keep 樣品的圖）。
-      expect(s, s).toMatch(/src=\{(src|photo|clip|loaded \? clip : undefined|a\.posterUrl|activity\.posterUrl|step\.imageUrl|s\.imageUrl|LEDO_ART\.training)\}/);
+      // 例外只有 Ledo 版入口的計劃大卡（`PlanHeroArt` 的 `art`：後台首頁素材的 `card_plan`，沒有就是內建插畫 `LEDO_ART.training`——
+      // 使用者 2026-10-21 的設計稿；客戶 2026-12-21 要它能在後台換。不是活動內容、也不是 Keep 樣品的圖）。
+      expect(s, s).toMatch(/src=\{(src|photo|clip|loaded \? clip : undefined|a\.posterUrl|activity\.posterUrl|step\.imageUrl|s\.imageUrl|art)\}/);
     }
     // clip 只從活動的 videoUrl 來
     for (const f of files.filter(x => /\bclip\b/.test(x.source) && /<video/.test(x.source))) {

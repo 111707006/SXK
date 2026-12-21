@@ -2244,7 +2244,7 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       }
     });
 
-    // `POST /home-media?slot=banner|splash|card_t1|card_training&kind=image|video`，本體是檔案。
+    // `POST /home-media?slot=banner|splash|card_t1|card_training|card_plan&kind=image|video`，本體是檔案。
     router.post('/home-media', async (req: AuthedRequest, res) => {
       if (!requireGlobal(req, res)) { req.resume(); return; }
       const slot = req.query.slot;
@@ -2257,7 +2257,7 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       // 首頁卡片（11/03 第 7 頁）只收圖片。
       if (HOME_CARD_SLOTS.includes(slot) && kind !== 'image') {
         req.resume();
-        res.status(400).json({ error: '首页卡片只收图片（jpg／png）。' });
+        res.status(400).json({ error: '卡片的图只收图片（jpg／png）。' });
         return;
       }
       try {

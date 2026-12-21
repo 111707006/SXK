@@ -1,7 +1,8 @@
 /**
  * 家長端讀首頁素材（公開端點 `GET /api/home/media`，#87／#88）。整頁只問一次（開屏與輪播共用同一次），
  * 讀失敗＝沒有素材：首頁照舊是固定示範片、開屏不出現；開屏另外只等 1.5 秒（暫採），輪播讀到了才換上。
- * 只有專案 A 有首頁（`PRODUCT.features.home`）；B 不問。
+ * 只有專案 A 有首頁（`PRODUCT.features.home`）。篩查系統（B）2026-12-21 起也問（ADR-0024：評估面板與登录页的圖；
+ * 伺服器開關 `B_HOME_MEDIA` 關著是 404＝沒有素材）；成人篩查不問。
  */
 import { useEffect, useState } from 'react';
 import { PRODUCT } from '../productConfig';
@@ -13,9 +14,24 @@ let pending: Promise<PublicHomeMedia> | null = null;
 /** 已經讀到的那一份：後來才掛上的畫面（例如從首頁走到線上家庭訓練頁，計劃大卡讀 `cards.plan`）第一次畫就有，不先閃一下內建的圖。 */
 let loaded: PublicHomeMedia | null = null;
 
+/** 這個產品會不會問素材：A（有首頁）與篩查系統。 */
+export function asksHomeMedia(): boolean {
+  return PRODUCT.features.home || PRODUCT.mode === 't1only';
+}
+
+/**
+ * 可以由後台換掉的內建圖（評估面板的圖、登录页的圖）：設了就用那一張，沒設用內建的。
+ * 還在問的時候回 `undefined`（先不畫，免得內建的圖閃一下又換掉）；不會問的產品直接是內建的圖。
+ */
+export function replaceableArt(media: PublicHomeMedia | null, pick: (m: PublicHomeMedia) => { url: string } | null | undefined, fallback: string): string | undefined {
+  if (!asksHomeMedia()) return fallback;
+  if (media === null) return undefined;
+  return pick(media)?.url ?? fallback;
+}
+
 /** 整頁只問一次；不設逾時（讀失敗＝沒有素材）。 */
 function fetchHomeMedia(): Promise<PublicHomeMedia> {
-  if (!PRODUCT.features.home) return Promise.resolve(EMPTY_HOME_MEDIA);
+  if (!asksHomeMedia()) return Promise.resolve(EMPTY_HOME_MEDIA);
   if (!pending) {
     pending = fetch('/api/home/media')
       .then(resp => (resp.ok ? resp.json() : null))

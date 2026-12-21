@@ -16,6 +16,7 @@ import T1Screening from './components/T1Screening';
 import EditProfileModal from './components/EditProfileModal';
 import AuthScreen from './components/AuthScreen';
 import AgeBandDriftNotice from './components/AgeBandDriftNotice';
+import PromoBanner from './components/PromoBanner';
 
 /**
  * 專案 A 專屬的大型元件，改用 lazy 載入切成獨立 chunk。
@@ -1749,6 +1750,8 @@ export default function App() {
                   onStartT1Screening={startT1Screening}
                   onOpenT2={PRODUCT.features.ui1022 && PRODUCT.features.tier2And3 ? goToT2Entrance : undefined}
                 />
+                {/* 廣告橫幅（篩查系統，12/21，ADR-0024）：登入後才問，沒有廣告整塊不畫。 */}
+                {PRODUCT.mode === 't1only' && userIdentity && <PromoBanner place="home" />}
               </div>
             ) : currentView === 'dashboard' ? (
               <div className="space-y-8 animate-fade-in">
@@ -1853,6 +1856,7 @@ export default function App() {
               viewingLiveT1 ? (
                 <div className="animate-fade-in">
                   <AnalysisReport
+                    loggedIn={Boolean(userIdentity)}
                     child={child}
                     completedScores={completedScores}
                     onBack={() => {
@@ -1878,6 +1882,7 @@ export default function App() {
               ) : activeT1Record ? (
                 <div className="animate-fade-in">
                   <AnalysisReport
+                    loggedIn={Boolean(userIdentity)}
                     child={child}
                     completedScores={activeT1Record.scores}
                     onBack={() => {

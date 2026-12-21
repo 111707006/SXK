@@ -666,16 +666,18 @@ export const adminApi = {
   proxySms: (phone: string) => request<{ sms: ProxySmsInfo }>('/referrer/proxy/sms', { method: 'POST', body: JSON.stringify({ phone }) }),
 
   // ── 首頁素材（客戶 10/22，#87；伺服器開關 HOME_MEDIA 關著時這幾支是 404）──
-  homeMedia: () => request<{ items: HomeMediaItem[] }>('/home-media'),
+  // `slots`＝這個系統開了哪幾個位置（12/21，ADR-0024；舊的伺服器不帶）。
+  homeMedia: () => request<{ items: HomeMediaItem[]; slots?: HomeMediaSlot[] }>('/home-media'),
 
   // 條款（11/03 第 14 頁，`LEGAL_DOCS`）
   legalDocs: () => request<LegalDocs>('/legal'),
   saveLegalDoc: (key: LegalDocKey, markdown: string) =>
     request<{ doc: LegalDoc }>(`/legal/${key}`, { method: 'PUT', body: JSON.stringify({ markdown }) }),
 
-  uploadHomeMedia: async (slot: HomeMediaSlot, kind: HomeMediaKind, file: Blob) => {
+  /** `company`：只有廣告（`ad`）帶，這張廣告給哪一家合作公司的家長看；不帶＝預設那一組。 */
+  uploadHomeMedia: async (slot: HomeMediaSlot, kind: HomeMediaKind, file: Blob, company?: number) => {
     const token = getAdminToken();
-    const resp = await fetch(`/api/admin/home-media?slot=${slot}&kind=${kind}`, {
+    const resp = await fetch(`/api/admin/home-media?slot=${slot}&kind=${kind}${company === undefined ? '' : `&company=${company}`}`, {
       method: 'POST',
       headers: { 'Content-Type': file.type || (kind === 'video' ? 'video/mp4' : 'image/jpeg'), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: file,

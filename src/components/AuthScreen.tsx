@@ -10,6 +10,7 @@ import { trFor, useLang } from '../i18n/lang';
 import { serverErrorText } from '../i18n/serverErrors';
 import { useEmailLogin } from '../utils/authConfig';
 import { normalizeEmail } from '../utils/emailAddress';
+import { replaceableArt, useHomeMedia } from '../home/homeMediaClient';
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, ArrowRight, CheckCircle2, ShieldCheck, Smartphone, KeyRound, Mail } from 'lucide-react';
 
@@ -197,6 +198,8 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
 
   // 電腦版分屏（原型版型 C 的登入頁）：只在 Ledo＋wide 成立，同一組表單放進右半邊，外面那張卡的 class 改由外框給。
   const desk = ledo && wide;
+  // 左半邊那張圖可以在後台換（12/21，ADR-0024，槽位 login）；沒設、成人篩查（不問）都是內建的圖。
+  const loginArt = replaceableArt(useHomeMedia(), m => m.login, LEDO_ART.training);
 
   const card = (
     <div className={desk
@@ -462,7 +465,7 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
   return (
     <div id="auth-desktop" className="grid w-full max-w-5xl mx-auto grid-cols-2 overflow-hidden rounded-[32px] bg-white shadow-[0_22px_50px_-28px_rgba(36,51,44,0.45)]">
       <div className="relative min-h-[560px] bg-ledo-accent-soft">
-        <img src={LEDO_ART.training} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+        {loginArt && <img src={loginArt} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />}
       </div>
       <div className="flex items-center justify-center px-10 py-12">{card}</div>
     </div>

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
-import { HOME_MEDIA_SLOTS, homeMediaFromRow, isSafeMediaLink, publicHomeMedia, readPublicHomeMedia, type HomeMediaItem } from '../src/homeMedia/shape';
+import { HOME_MEDIA_SLOTS, adsForCompany, homeMediaFromRow, isSafeMediaLink, publicHomeMedia, readPublicAds, readPublicHomeMedia, type HomeMediaItem } from '../src/homeMedia/shape';
 import { precheckHomeMediaFile } from '../src/admin/panels/HomeMediaPanel';
 
 /**
@@ -94,6 +94,65 @@ describe('上傳前的檢查（後台畫面）', () => {
   });
 });
 
+describe('登录页的图與廣告（12/21，ADR-0024）', () => {
+  const ad = (id: number, company_id: number | null, over: Record<string, unknown> = {}) =>
+    homeMediaFromRow(row({ id, slot: 'ad', url: `/media/home/promo-${id}.jpg?v=1`, link: 'https://example.com/', company_id, ...over }))!;
+
+  it('登录页的圖：只在有啟用中的那一張時才出現在公開的那一包；只收圖片', () => {
+    expect('login' in publicHomeMedia([])).toBe(false);
+    const items = [row({ id: 2, slot: 'login', sort_order: 2 }), row({ id: 3, slot: 'login', sort_order: 1, active: 0 })].map(r => homeMediaFromRow(r)!);
+    expect(publicHomeMedia(items).login!.id).toBe(2);
+    expect(homeMediaFromRow(row({ slot: 'login', kind: 'video' }))).toBeNull();
+    expect(readPublicHomeMedia(JSON.parse(JSON.stringify(publicHomeMedia(items)))).login!.id).toBe(2);
+    expect(readPublicHomeMedia({ splash: null, banners: [], cards: { t1: null, training: null } }).login).toBeUndefined();
+  });
+
+  it('廣告不進公開的那一包（另一支端點給）；companyId 只掛在廣告上', () => {
+    const pub = publicHomeMedia([ad(1, null), ad(2, 7)]);
+    expect(JSON.stringify(pub)).not.toContain('promo-');
+    expect(ad(2, 7).companyId).toBe(7);
+    expect(ad(1, null).companyId).toBeNull();
+    expect('companyId' in homeMediaFromRow(row({ id: 9, slot: 'banner' }))!).toBe(false);
+  });
+
+  it('自己的優先；沒有自己的看預設；兩邊都沒有就是空的', () => {
+    const items = [ad(1, null, { sort_order: 2 }), ad(2, null, { sort_order: 1 }), ad(3, 7), ad(4, 7, { active: 0 }), ad(5, 8, { active: 0 })];
+    expect(adsForCompany(items, 7).map(a => a.id)).toEqual([3]);
+    expect(adsForCompany(items, 8).map(a => a.id)).toEqual([2, 1]); // 自己的全停用 → 預設，照排序
+    expect(adsForCompany(items, 99).map(a => a.id)).toEqual([2, 1]);
+    expect(adsForCompany(items, null).map(a => a.id)).toEqual([2, 1]);
+    expect(adsForCompany([ad(3, 7)], null)).toEqual([]); // 別家的廣告不會漏給沒有歸屬的家長
+    expect(adsForCompany([ad(3, 7)], 8)).toEqual([]);
+    expect(Object.keys(adsForCompany(items, 7)[0]).sort()).toEqual(['id', 'link', 'url']);
+  });
+
+  it('前端讀回：形狀不對的丟掉、不安全的連結當成沒有連結', () => {
+    expect(readPublicAds(null)).toEqual([]);
+    expect(readPublicAds({ items: 'x' })).toEqual([]);
+    expect(
+      readPublicAds({
+        items: [
+          { id: 1, url: '/media/home/promo-1.jpg?v=1', link: 'https://example.com/a' },
+          { id: 2, url: '/media/home/promo-2.jpg?v=1', link: 'javascript:alert(1)' },
+          { id: 3, url: 'https://evil.example/x.jpg', link: null },
+          { id: 'x', url: '/media/home/promo-4.jpg', link: null },
+          null,
+        ],
+      }),
+    ).toEqual([
+      { id: 1, url: '/media/home/promo-1.jpg?v=1', link: 'https://example.com/a' },
+      { id: 2, url: '/media/home/promo-2.jpg?v=1', link: null },
+    ]);
+  });
+
+  it('後台上傳前：登录页與廣告只收圖片', () => {
+    expect(precheckHomeMediaFile({ type: 'video/mp4', size: 10 }, 'login')).toHaveProperty('error');
+    expect(precheckHomeMediaFile({ type: 'video/mp4', size: 10 }, 'ad')).toHaveProperty('error');
+    expect(precheckHomeMediaFile({ type: 'image/png', size: 10 }, 'ad')).toEqual({ kind: 'image' });
+    expect(precheckHomeMediaFile({ type: 'video/mp4', size: 10 }, 'banner')).toEqual({ kind: 'video' });
+  });
+});
+
 describe('schema 與遷移', () => {
   const ROOT = path.resolve(__dirname, '..');
   const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
@@ -103,15 +162,30 @@ describe('schema 與遷移', () => {
     return sql.slice(start, sql.indexOf('ENGINE=InnoDB', start));
   };
 
-  // 11/03 第 7 頁：slot 多兩個值，由 2026-11-07 的 MODIFY 加上；schema.sql 寫的是加完之後的樣子。
+  // 11/03 第 7 頁：slot 多兩個值，由 2026-11-07 的 MODIFY 加上；12/21 再多兩個值與 company_id（ADR-0024）。
+  // schema.sql 寫的是全部加完之後的樣子。
   const SLOT_V1 = "`slot` ENUM('splash','banner') NOT NULL,";
-  // 2026-12-21：再多一個 card_plan（訓練頁的計劃大卡），由 2026-12-21 的遷移加上。
-  const SLOT_V2 = "`slot` ENUM('splash','banner','card_t1','card_training','card_plan') NOT NULL";
+  const SLOT_V2 = "`slot` ENUM('splash','banner','card_t1','card_training') NOT NULL";
+  const SLOT_V3 = "`slot` ENUM('splash','banner','card_t1','card_training','login','ad') NOT NULL";
+  const COMPANY_COLUMN = '`company_id` INT UNSIGNED NULL';
+  const statements = (sql: string) => sql.split('\n').filter(l => /^\s*(ALTER|DROP|CREATE|UPDATE|DELETE|INSERT)/i.test(l));
+  const SLOT_ALL = "`slot` ENUM('splash','banner','card_t1','card_training','card_plan','login','ad') NOT NULL";
 
-  it('CREATE TABLE 一字不差（slot 換成 11/07 加長後的定義）、遷移只加表', () => {
+  it('CREATE TABLE 一字不差（slot 換成加長後的定義、多 12/21 的 company_id）、遷移只加表', () => {
     const migration = read('deploy/migrations/2026-10-23-home-media.sql');
     expect(block(migration)).toContain(SLOT_V1);
-    expect(block(migration).replace(SLOT_V1, `${SLOT_V2},`)).toBe(block(read('deploy/schema.sql')));
+    const schema = block(read('deploy/schema.sql'));
+    // schema.sql 在 link 後面多一行註解與 company_id 那一欄；拿掉之後要跟 10/23 的定義一樣。
+    const lines = schema.split('\n');
+    const at = lines.findIndex(l => l.trim() === `${COMPANY_COLUMN},`);
+    expect(at).toBeGreaterThan(0);
+    expect(lines[at - 1].trim().startsWith('-- ')).toBe(true);
+    expect(lines[at - 2].trim()).toBe('`link` VARCHAR(500) NULL,');
+    const withoutCompany = [...lines.slice(0, at - 1), ...lines.slice(at + 1)].join('\n');
+    // slot 那一行：schema.sql 列的值要含 12/21 加完的那幾個（別的遷移再加值時只動 schema.sql 那一行）。
+    const slotLine = lines.find(l => l.trim().startsWith('`slot` ENUM('))!.trim();
+    for (const v of ['splash', 'banner', 'card_t1', 'card_training', 'login', 'ad']) expect(slotLine).toContain(`'${v}'`);
+    expect(block(migration).replace(SLOT_V1, slotLine)).toBe(withoutCompany);
     expect(migration).not.toMatch(/ALTER TABLE|DROP /);
   });
 
@@ -138,6 +212,34 @@ describe('schema 與遷移', () => {
   });
 
   it('程式認得的槽位 ＝ schema.sql 的 ENUM', () => {
-    expect(SLOT_V2).toBe(`\`slot\` ENUM(${HOME_MEDIA_SLOTS.map(s => `'${s}'`).join(',')}) NOT NULL`);
+    expect(SLOT_ALL).toBe(`\`slot\` ENUM(${HOME_MEDIA_SLOTS.map(s => `'${s}'`).join(',')}) NOT NULL`);
+  });
+
+  it('12/21 的遷移只加不刪：slot 從欄位現在的定義接上 login、ad（不寫死整串）、company_id 加在 link 後面（已經有就跳過）', () => {
+    const migration = read('deploy/migrations/2026-12-21-home-media-login-ad.sql');
+    // 沒有一句寫死的 ALTER：同一天另一份遷移也在加長這個 ENUM，寫死整串會把對方加的值刪掉。
+    expect(statements(migration)).toEqual([]);
+    expect(migration).not.toMatch(/MODIFY `slot` ENUM\(/);
+    expect(migration).toContain("CONCAT('ALTER TABLE `home_media` MODIFY `slot` ', @slot_new, ' NOT NULL')");
+    for (const value of ['login', 'ad']) {
+      expect(migration).toContain(`IF(LOCATE('''${value}''', @slot_new) = 0, CONCAT(LEFT(@slot_new, CHAR_LENGTH(@slot_new) - 1), ',''${value}'')'), @slot_new)`);
+    }
+    expect(migration).toContain(`'ALTER TABLE \`home_media\` ADD COLUMN ${COMPANY_COLUMN} AFTER \`link\`'`);
+    expect(migration).toContain("COLUMN_NAME = 'company_id'");
+    expect(migration).not.toMatch(/DROP |DELETE |UPDATE /);
+    // 驗證句的別名照 migrate.mjs 的約定（`_ok` 必須回 1）
+    expect(migration.match(/AS \w+_ok\b/g)).toHaveLength(2);
+    // migrate.mjs 用分號切句子：註解以外的地方，分號只能在行尾
+    const code = migration.split('\n').filter(l => !l.trim().startsWith('--'));
+    expect(code.filter(l => /;(?!\s*$)/.test(l))).toEqual([]);
+  });
+
+  it('接上去的結果：從 11/07 的定義出發是 schema.sql 那幾個值；別的遷移先加了值也留著', () => {
+    // 照遷移那兩句 IF 的做法在這裡重算一次（字串運算，跟 MySQL 的 LOCATE／LEFT／CONCAT 同義）。
+    const extend = (type: string) => ['login', 'ad'].reduce((t, v) => (t.includes(`'${v}'`) ? t : `${t.slice(0, -1)},'${v}')`), type);
+    const lower = (def: string) => def.replace(/^`slot` ENUM/, 'enum').replace(/ NOT NULL$/, '');
+    expect(extend(lower(SLOT_V2))).toBe(lower(SLOT_V3));
+    expect(extend("enum('splash','banner','card_t1','card_training','card_plan')")).toBe("enum('splash','banner','card_t1','card_training','card_plan','login','ad')");
+    expect(extend(lower(SLOT_V3))).toBe(lower(SLOT_V3));
   });
 });

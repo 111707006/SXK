@@ -9,6 +9,7 @@ import { statusWordingIn } from '../../i18n/common';
 import { dimensionNameIn } from '../../i18n/t1En';
 import { WORDING_1022 } from '../../wording1022';
 import { useDesktopLayout } from '../../desktop/useDesktopLayout';
+import { replaceableArt, useHomeMedia } from '../../home/homeMediaClient';
 
 /**
  * Ledo 版評估面板（設計稿第 3 頁）：打招呼、大小不一的色塊（插畫卡＋兩個數字）、
@@ -59,6 +60,9 @@ export default function LedoDashboard({ childName, completedScores, onSelectDime
   const ui1022 = PRODUCT.features.ui1022;
   // 電腦版側欄工作台（VITE_DESKTOP_LAYOUT、≥ 1024px）：同一組區塊排成兩欄；關著時 class 一字不差。
   const desk = useDesktopLayout();
+  // 篩查系統（B）這張圖可以在後台換（12/21，ADR-0024，槽位 card_t1）；A 的評估面板照舊是內建的圖（A 的 card_t1 是首頁那張卡）。
+  const media = useHomeMedia();
+  const panelArt = PRODUCT.mode === 't1only' ? replaceableArt(media, m => m.cards.t1, LEDO_ART.panel) : LEDO_ART.panel;
 
   // 1022 做完 T1（簡報 11/03 第 16–17 頁，使用者 2026-11-06）：由上而下 ①紅／黃／綠三顆，各顯示幾項
   // ②九宮格（主要內容，「评估细项概要」）③T1 卡與「重新评估」。底色由藍改灰；紅、黃點了到 T2 購買區，綠的不能點。
@@ -132,7 +136,7 @@ export default function LedoDashboard({ childName, completedScores, onSelectDime
     const summary = (
         <div id="ledo-dash-summary" className={desk ? 'flex flex-wrap items-center gap-3 rounded-[28px] bg-white p-4 shadow-[0_14px_34px_-26px_rgba(36,51,44,0.5)] [&>button]:w-full' : 'flex items-center gap-3 rounded-[28px] bg-ledo-field p-3'}>
           <div className={desk ? 'h-16 w-16 shrink-0 overflow-hidden rounded-2xl bg-ledo-field' : 'h-16 w-16 shrink-0 overflow-hidden rounded-2xl bg-white'}>
-            <img src={LEDO_ART.panel} alt="" className="h-full w-full object-cover" />
+            {panelArt && <img src={panelArt} alt="" className="h-full w-full object-cover" />}
           </div>
           <div className="min-w-0 flex-1">
             <b className="block text-sm font-black text-ledo-ink">{tr(WORDING_1022.t1Name, 'T1 Child Development Screening')}</b>
@@ -193,7 +197,7 @@ export default function LedoDashboard({ childName, completedScores, onSelectDime
       <div id="ledo-dash-summary" className="grid grid-cols-2 gap-2.5">
         <div className={`flex flex-col gap-2 rounded-3xl bg-ledo-accent-soft p-3.5 text-ledo-accent-soft-ink ${done ? 'row-span-2' : 'col-span-2'}`}>
           <div className={`overflow-hidden rounded-2xl bg-white ${done ? 'aspect-square' : 'aspect-[3/2]'}`}>
-            <img src={LEDO_ART.panel} alt="" className="h-full w-full object-cover" />
+            {panelArt && <img src={panelArt} alt="" className="h-full w-full object-cover" />}
           </div>
           <b className="text-sm font-black text-ledo-ink">{tr(ui1022 ? WORDING_1022.t1Name : 'T1 综合评估', 'T1 Child Development Screening')}</b>
           {(done || PRODUCT.dashboard.stepTwoHint) && (

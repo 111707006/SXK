@@ -735,3 +735,29 @@ describe('formatScore', () => {
     expect(formatScore({ score: 58, maxScore: 72 })).toBe('58 / 72');
   });
 });
+
+// 2026-12-21（ADR-0024）：篩查系統開了 `B_HOME_MEDIA`（伺服器在 shape 帶 `siteMedia`）才有素材那一頁。
+describe('篩查系統的「图片与广告」分頁', () => {
+  const B_ON: AdminCenterShape = { multiCompany: true, siteMedia: true };
+  const tab = (identity: AdminIdentityView, shape: AdminCenterShape) => visibleTabs(identity, shape).find(t => t.id === 'homeMedia');
+
+  it('沒帶 siteMedia 的 B 沒有這一頁（照舊）', () => {
+    expect(tab(globalUnselected, MULTI)).toBeUndefined();
+  });
+
+  it('帶了：全域管理員看得到，叫「图片与广告」，其他 A 才有的分頁照舊不出現', () => {
+    expect(tab(globalUnselected, B_ON)?.label).toBe('图片与广告');
+    const ids = visibleTabs(globalUnselected, B_ON).map(t => t.id);
+    for (const id of ['videos', 'legal', 'referrers', 'revenueSplit'] as AdminTabId[]) expect(ids, id).not.toContain(id);
+    expect(ids.filter(id => id !== 'homeMedia')).toEqual(visibleTabs(globalUnselected, MULTI).map(t => t.id));
+  });
+
+  it('公司成員看不到', () => {
+    expect(tab(member, B_ON)).toBeUndefined();
+  });
+
+  it('A 的分頁名稱不變', () => {
+    expect(tab(globalUnselected, SINGLE)?.label).toBe(visibleTabs(globalUnselected, { ...SINGLE, siteMedia: true }).find(t => t.id === 'homeMedia')?.label);
+    expect(tab(globalUnselected, SINGLE)?.label).not.toBe('图片与广告');
+  });
+});

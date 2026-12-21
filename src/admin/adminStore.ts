@@ -1357,6 +1357,8 @@ export async function recordCompanySwitch(
 //
 // `home_media` 是全站一套的開屏與輪播，不屬於任何一家合作公司，也不含任何一位家長的資料 —— 同活動庫，
 // 刻意不帶 `${scope.sql}`，列在 `test/adminScope.structure.test.ts` 的 `GLOBAL_TABLES`；路由層限定全域管理員。
+// 2026-12-21（ADR-0024）：廣告（slot='ad'）多一欄 `company_id`，寫的是「這張廣告給哪一家的家長看」，不是視野：
+// 仍然沒有家長資料、仍然只有全域管理員碰得到（公司成員連自家的廣告都不經手），所以照舊不帶 `${scope.sql}`。
 
 /** 全部素材（含停用的），依槽位、排序。 */
 export async function listHomeMedia(): Promise<HomeMediaItem[]> {
@@ -1366,14 +1368,20 @@ export async function listHomeMedia(): Promise<HomeMediaItem[]> {
 }
 
 /** 新增一張素材，排在同槽位最後面。回整張。 */
-export async function createHomeMedia(input: { slot: HomeMediaSlot; kind: HomeMediaKind; url: string; link: string | null }): Promise<HomeMediaItem | null> {
+export async function createHomeMedia(input: { slot: HomeMediaSlot; kind: HomeMediaKind; url: string; link: string | null; companyId?: number | null }): Promise<HomeMediaItem | null> {
   const p = requirePool();
   const [maxRows] = await p.execute('SELECT COALESCE(MAX(sort_order), 0) AS m FROM home_media WHERE slot = ?', [input.slot]);
   const next = Number((maxRows as any[])[0]?.m ?? 0) + 1;
-  const [result] = await p.execute(
-    'INSERT INTO home_media (slot, kind, url, link, sort_order, active) VALUES (?, ?, ?, ?, ?, 1)',
-    [input.slot, input.kind, input.url, input.link, next],
-  );
+  // 某一家公司的廣告才寫 `company_id`（12/21 的遷移加的欄位）；其他素材的 INSERT 與以前一字不差，不碰那一欄。
+  const [result] = typeof input.companyId === 'number'
+    ? await p.execute(
+        'INSERT INTO home_media (slot, kind, url, link, company_id, sort_order, active) VALUES (?, ?, ?, ?, ?, ?, 1)',
+        [input.slot, input.kind, input.url, input.link, input.companyId, next],
+      )
+    : await p.execute(
+        'INSERT INTO home_media (slot, kind, url, link, sort_order, active) VALUES (?, ?, ?, ?, ?, 1)',
+        [input.slot, input.kind, input.url, input.link, next],
+      );
   return findHomeMedia((result as ResultSetHeader).insertId);
 }
 

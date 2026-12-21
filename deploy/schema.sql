@@ -769,16 +769,18 @@ CREATE TABLE IF NOT EXISTS `legal_documents` (
   `updated_by` INT UNSIGNED NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 首页素材（客户 10/22，#87；迁移 deploy/migrations/2026-10-23-home-media.sql，只有专案 A 用）。
+-- 首页素材（客户 10/22，#87；迁移 deploy/migrations/2026-10-23-home-media.sql）。2026-12-21 起筛查系统也用（登录页的图、广告横幅，ADR-0024）。
 CREATE TABLE IF NOT EXISTS `home_media` (
   `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  `slot` ENUM('splash','banner','card_t1','card_training','card_plan') NOT NULL,
+  `slot` ENUM('splash','banner','card_t1','card_training','card_plan','login','ad') NOT NULL,
   `kind` ENUM('image','video') NOT NULL,
   `url` VARCHAR(255) NOT NULL,
   -- 短片的封面（后台浏览器抽的一格）；图片是 NULL。
   `poster_url` VARCHAR(255) NULL,
   -- 点下去去哪里：站内路径或 https 网址（src/homeMedia/shape.ts 的 isSafeMediaLink）；NULL＝不连。
   `link` VARCHAR(500) NULL,
+  -- 只有 slot='ad' 用：NULL＝预设广告；填了＝那一家合作公司自己的广告（迁移 2026-12-21-home-media-login-ad.sql）。
+  `company_id` INT UNSIGNED NULL,
   `sort_order` INT NOT NULL DEFAULT 0,
   `active` TINYINT(1) NOT NULL DEFAULT 1,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

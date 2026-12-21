@@ -234,6 +234,18 @@ scp -r media/activities root@你的IP:/var/www/sxk/media/
 「后台上传首页素材」那一段 `location`（30 MB）加进 `/etc/nginx/sites-enabled/sxk` 并 reload；③ 跑 Node 的使用者要能写
 `/var/www/sxk/media/home/`（目录会自己建，上一层要可写）。开关关着时程式码不碰那张表与那个目录。
 
+**筛查系统的图片与广告（客户 12/21，ADR-0024，开关 `B_HOME_MEDIA`，只有 B）**：后台「图片与广告」换评估面板与登录页的图、上传广告横幅，
+档案写进 B 的 `<MEDIA_DIR>/home/`（没设 `MEDIA_DIR` 就是 B 的进程目录底下的 `media/home/`，跟企业微信二维码的 `media/wecom/` 同一层；**不要在 `dist/` 里面**）。照这个顺序：
+
+1. 确认 `deploy/migrations/2026-11-07-home-media-cards.sql` 已经是「只补缺的值」那一版（分支 `feat/training-plan-image-1221` 改写的）。
+   `migrate.mjs` 每次重跑全部迁移，旧版写死四个值的 ENUM，重跑会把 `login`、`ad` 拿掉。**还是旧版就先不要做下面几步。**
+2. A、B、成人筛查三个库都跑迁移（`2026-12-21-home-media-login-ad.sql`；先不带 `--confirm` 看检查结果）。
+3. 部署新版程式码（A、B、成人筛查；开关没开，画面与端点都不变）。
+4. 把 `deploy/nginx.conf` 里 B 那一段「后台上传图片与广告」的 `location`（3 MB）加进 B 的站台设定并 reload；跑 Node 的使用者要能写 B 的 `media/`。
+5. B 的环境档加 `B_HOME_MEDIA=1`、重启 B。验：`curl -s https://t1.sxkscreen.com/api/home/promos` 回 `{"items":[]}`（没开是 404）。
+
+回退＝拿掉开关重启（传过的档与资料列留着，不影响）。A 想让登录页的图也能换：A 本来就开着 `HOME_MEDIA` 的话，部署后后台「首页素材」会多一区「登录页的图」，不用另外开。
+
 ### B→A 交接（ADR-0009；规格 `docs/specs/b-to-a-handoff.md`）
 
 B 的家长在报告页按「到森心康做深度评估」，不用再登入就到 A、带着孩子档案与 T1 成绩停在 T2 入口。

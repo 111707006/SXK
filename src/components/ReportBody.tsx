@@ -145,6 +145,8 @@ export interface ReportBodyProps {
   t2Slot?: React.ReactNode;
   /** 家長端專屬：掃碼把報告帶回家的二維碼卡。放在預後說明與每週課表之間。 */
   takeawaySlot?: React.ReactNode;
+  /** 家長端專屬：廣告橫幅（篩查系統，ADR-0024）。放在二維碼卡下面、最後那一區上面。掃碼頁、後台、列印不給。 */
+  adSlot?: React.ReactNode;
   /** 家長端專屬：專家預約入口。放在每週課表底下，與它同屬最後那一區。 */
   bookingSlot?: React.ReactNode;
   /**
@@ -179,6 +181,7 @@ export default function ReportBody({
   reportId,
   t2Slot,
   takeawaySlot,
+  adSlot,
   bookingSlot,
   history,
   reportCreatedAt,
@@ -456,6 +459,9 @@ export default function ReportBody({
 
       {/* 家長端專屬：掃碼把報告帶回自己的手機（issue #22）。 */}
       {takeawaySlot}
+
+      {/* 家長端專屬：廣告橫幅（篩查系統，12/21）。 */}
+      {adSlot}
 
       {/* 3. Gamified Weekly Sensori-Motor Training Calendar */}
       {/* 週計劃圖拿掉之後，沒有插槽的地方（後台、列印、掃碼頁）這一區是空的：整塊不畫，不留一條空的分隔線。 */}

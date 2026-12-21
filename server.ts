@@ -18,8 +18,8 @@ import { t1OnlyFindings } from './src/t2/t1OnlySnapshot';
 import { listTrainingPasses, insertTrainingPass, hasScaleT2Findings } from './src/db/trainingPasses';
 import { grantTrainingPass, trainingPassState, type TrainingPassDeps, type TrainingPassState } from './src/t2/trainingPassService';
 import { NON_SCALE_TOOLKITS, PROXY_TOOLKIT } from './src/t2/snapshotKinds';
-import { loadPublicHomeMedia } from './src/db/homeMedia';
-import { EMPTY_HOME_MEDIA } from './src/homeMedia/shape';
+import { loadAdsForCompany, loadPublicHomeMedia } from './src/db/homeMedia';
+import { EMPTY_HOME_MEDIA, HOME_MEDIA_SLOTS_A, HOME_MEDIA_SLOTS_B } from './src/homeMedia/shape';
 import { findWecomQr } from './src/wecomQr/store';
 import { mergeStaleSave, revisionOf } from './src/utils/syncMerge';
 import { loadLegalDocs } from './src/db/legalDocs';
@@ -353,6 +353,15 @@ const HOME_V2_REQUESTED = resolvePaywallSwitch('HOME_V2', process.env.HOME_V2);
 // ⚠️ 要先跑 `deploy/migrations/2026-10-23-home-media.sql`。
 const HOME_MEDIA_REQUESTED = resolvePaywallSwitch('HOME_MEDIA', process.env.HOME_MEDIA);
 const HOME_MEDIA = HOME_MEDIA_REQUESTED && APP_MODE === 'full';
+
+// 篩查系統（專案 B）的素材與廣告（客戶 12/21，ADR-0024）：開著時 B 的後台多「首页素材」（全域管理員）——
+// 評估面板 T1 卡的圖、登入頁的圖、廣告橫幅（每家合作公司可以有自己的）；用的是同一套 `home_media` 與 `MEDIA_DIR/home/`。
+// 家長端讀 `GET /api/home/media`（卡與登入頁的圖）與 `GET /api/home/promos`（廣告）。關著＝那幾支在 B 照舊是 404。
+// **另開一個開關而不是讓 `HOME_MEDIA` 在 B 生效**：`HOME_MEDIA` 在 B「設了不生效」是寫明、有測試的承諾，B 的環境檔裡
+// 可能早就抄著它；部署新版程式碼不該讓任何一個站的行為自己變。**只在專案 B**（A、成人篩查設了不生效，啟動印一行）。
+// ⚠️ 要先跑 `deploy/migrations/2026-12-21-home-media-login-ad.sql`。
+const B_HOME_MEDIA_REQUESTED = resolvePaywallSwitch('B_HOME_MEDIA', process.env.B_HOME_MEDIA);
+const B_HOME_MEDIA = B_HOME_MEDIA_REQUESTED && APP_MODE === 't1only';
 
 // 後台可編輯的條款（客戶 11/03 第 14 頁，規格 docs/specs/client-changes-2026-11-03.md）：開著時後台「条款」分頁（全域管理員）
 // 編輯服務及免責條款、隱私保護條款（Markdown，`legal_documents` 表），家長端條款彈窗讀公開端點 `GET /api/legal`；
@@ -2658,6 +2667,17 @@ if (APP_MODE === 't1only' || APP_MODE === 'adhd') {
   app.use(
     '/media/wecom',
     express.static(path.join(MEDIA_DIR, 'wecom'), { index: false, redirect: false, maxAge: '1h' }),
+    (_req: express.Request, res: express.Response) => {
+      res.status(404).end();
+    },
+  );
+}
+// 篩查系統開了素材與廣告（`B_HOME_MEDIA`，ADR-0024）：多掛 `home/` 那一個子目錄（T1 卡、登入頁的圖、廣告）。
+// 其餘 `/media` 照舊不掛；找不到一律 404，不落到 SPA 兜底。
+if (B_HOME_MEDIA) {
+  app.use(
+    '/media/home',
+    express.static(path.join(MEDIA_DIR, 'home'), { index: false, redirect: false, maxAge: '1h' }),
     (_req: express.Request, res: express.Response) => {
       res.status(404).end();
     },
@@ -5383,11 +5403,12 @@ tier2Only.get('/api/legal', async (_req, res) => {
 
 /**
  * 首頁素材（開關 `HOME_MEDIA`，#87／#88）：啟用中的開屏（排序最前的一張）與輪播。**公開，不需要登入**（同首頁設定）。
- * 開關關著、沒有資料庫、讀失敗一律回沒有素材 —— 首頁照舊是固定示範片，不擋家長。只在專案 A。
+ * 開關關著、沒有資料庫、讀失敗一律回沒有素材 —— 首頁照舊是固定示範片，不擋家長。專案 A 一直有這一支；
+ * 篩查系統（B）在 `B_HOME_MEDIA` 開著時才註冊（T1 卡與登入頁的圖，ADR-0024），關著照舊是 404。廣告不在這一份裡。
  */
-tier2Only.get('/api/home/media', async (_req, res) => {
+(APP_MODE === 'full' || B_HOME_MEDIA ? app : express.Router()).get('/api/home/media', async (_req, res) => {
   res.setHeader('Cache-Control', 'no-cache');
-  if (!HOME_MEDIA) {
+  if (!HOME_MEDIA && !B_HOME_MEDIA) {
     res.json(EMPTY_HOME_MEDIA);
     return;
   }
@@ -5396,6 +5417,37 @@ tier2Only.get('/api/home/media', async (_req, res) => {
   } catch (err: any) {
     console.error('[HomeMedia] load failed:', err.message);
     res.json(EMPTY_HOME_MEDIA);
+  }
+});
+
+/**
+ * 廣告橫幅（`B_HOME_MEDIA`，ADR-0024，**只在篩查系統**）：回 `{items: [{id, url, link}]}`，這位家長看的那幾張。
+ * 是哪一家公司的家長：登入了看帳號的歸屬，沒登入看 `?c=`（與 `/api/company-brand`、`/api/wecom-qr` 同一套）；
+ * 公司停用、查不到、沒有歸屬＝預設廣告。那家公司有自己啟用中的廣告就只回自己的，沒有回預設的（`adsForCompany`）。
+ * **公開**（只回圖片網址與連結，不帶是哪一家的）；`no-store`（同一個網址不同家長拿到的不一樣）。
+ * 沒有資料庫、讀失敗回空 —— 沒有廣告不擋家長。開關關著、A、成人篩查都不註冊（404）。
+ * 路徑不寫 `ads`：瀏覽器的廣告攔截外掛照網址擋。
+ */
+(B_HOME_MEDIA ? app : express.Router()).get('/api/home/promos', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    if (!mysqlDb.isConfigured()) {
+      res.json({ items: [] });
+      return;
+    }
+    let companyId: number | null = null;
+    try {
+      const lookup = headerUnitLookup({ serviceRelations: false, userId: toDbUserId(currentUserId(req)), slug: companySlugQuery(req) });
+      if (lookup.kind === 'account') companyId = await withTimeout(mysqlDb.findActiveCompanyIdByUserId(lookup.userId), 2000);
+      else if (lookup.kind === 'slug') companyId = await withTimeout(mysqlDb.findActiveCompanyIdBySlug(lookup.slug), 2000);
+    } catch (err: any) {
+      // 查不出是哪一家：退預設廣告（不猜、也不因此整塊不出）。
+      console.warn('[Promos] company lookup failed:', err.message);
+    }
+    res.json({ items: await withTimeout(loadAdsForCompany(companyId), 2000) });
+  } catch (err: any) {
+    console.error('[Promos] load failed:', err.message);
+    res.json({ items: [] });
   }
 });
 
@@ -5653,7 +5705,7 @@ app.use(
   '/api/admin',
   createAdminRouter(
     // `serviceRelations`（#118）：開著時後台範圍改看服務關係（`src/serviceRelations/scope.ts`）。關著不帶這一欄（`/me` 的 shape 一字不動）。
-    { multiCompany: ADMIN_MULTI_COMPANY, projectA: APP_MODE === 'full', ...(SERVICE_RELATIONS ? { serviceRelations: true } : {}) },
+    { multiCompany: ADMIN_MULTI_COMPANY, projectA: APP_MODE === 'full', ...(SERVICE_RELATIONS ? { serviceRelations: true } : {}), ...(B_HOME_MEDIA ? { siteMedia: true } : {}) },
     {
       // 硬刪要連記憶體裡這份熱備份一起刪（ADR-0006）。少了這一行，被刪掉的孩子的
       // 姓名、生日、分數與整串報告歷史會留在跑著的進程裡直到下一次重啟，而條款
@@ -5673,8 +5725,9 @@ app.use(
         : undefined,
       // 後台上傳示範片與封面（使用者 2026-10-08）：寫進同一個 `/media` 目錄。只有專案 A（B 沒有活動）。
       activityMediaDir: APP_MODE === 'full' ? MEDIA_DIR : undefined,
-      // 首頁素材（#87）：只在專案 A、`HOME_MEDIA` 開著。
-      homeMediaDir: HOME_MEDIA ? MEDIA_DIR : undefined,
+      // 首頁素材（#87）：專案 A、`HOME_MEDIA` 開著；或篩查系統、`B_HOME_MEDIA` 開著（ADR-0024，開的槽位不一樣）。
+      homeMediaDir: HOME_MEDIA || B_HOME_MEDIA ? MEDIA_DIR : undefined,
+      homeMediaSlots: B_HOME_MEDIA ? HOME_MEDIA_SLOTS_B : HOME_MEDIA_SLOTS_A,
       // 企業微信客服二維碼（使用者 2026-11-10）：只在專案 A（`/media` 只在 A 掛）。
       wecomQrDir: MEDIA_DIR,
       // 兌換碼（#110）：只在專案 A、`TRAINING_PLAN` 開著。
@@ -5920,6 +5973,13 @@ export async function startServer() {
         HOME_MEDIA
           ? '[SenXinKang Server] HOME_MEDIA=1: splash and home carousel come from the admin uploads (home_media).'
           : '[SenXinKang Server] HOME_MEDIA is set but ignored: project B has no home page (A only).'
+      );
+    }
+    if (B_HOME_MEDIA_REQUESTED) {
+      console.log(
+        B_HOME_MEDIA
+          ? '[SenXinKang Server] B_HOME_MEDIA=1: T1 card picture, login picture and per-company ad banners come from the admin uploads (home_media).'
+          : '[SenXinKang Server] B_HOME_MEDIA is set but ignored: only the screening product (project B) uses it.'
       );
     }
     if (DEMO_LOGIN_CODE) {

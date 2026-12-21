@@ -39,6 +39,13 @@ const AdminApp = lazy(() => import('./admin/AdminApp.tsx'));
 const AdhdShell = lazy(() => import('./adhd/AdhdShell.tsx'));
 
 /**
+ * 「服务与价格」（`/services`，只在專案 A）：不用登入的公開頁，微信支付 H5 審核要看得到賣什麼、多少錢、售後。
+ * B 與成人篩查的建置裡 `PRODUCT.mode === 'full'` 摺成 false，這個 chunk 一起被移除。
+ */
+const ServicesPage = lazy(() => import('./servicesPage/ServicesPage.tsx'));
+const isServices = PRODUCT.mode === 'full' && /^\/services\/?$/.test(window.location.pathname);
+
+/**
  * 精確比對 `/admin` 與它底下的路徑，不用 `startsWith('/admin')`。
  *
  * 伺服器的 SPA 兜底會把任何未匹配的路徑都回 index.html，所以 `startsWith` 會讓
@@ -69,6 +76,10 @@ createRoot(document.getElementById('root')!).render(
     ) : PRODUCT.mode === 'adhd' ? (
       <LazyBoundary>
         <AdhdShell />
+      </LazyBoundary>
+    ) : isServices ? (
+      <LazyBoundary>
+        <ServicesPage />
       </LazyBoundary>
     ) : scanToken !== null ? (
       <ScanReportPage token={scanToken} />

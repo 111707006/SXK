@@ -2212,6 +2212,11 @@ export default function App() {
             <button onClick={() => setShowServiceModal(true)} className="whitespace-nowrap hover:text-brand-forest transition-colors cursor-pointer">{tr('服务及免责条款', 'Terms of Service')}</button>
             <span>•</span>
             <button onClick={() => setShowPrivacyModal(true)} className="whitespace-nowrap hover:text-brand-forest transition-colors cursor-pointer">{tr('隐私保护条款', 'Privacy Policy')}</button>
+            {/* 服务与价格（只在 A）：不用登入的公開頁，微信支付 H5 審核要從首頁走得到。 */}
+            {PRODUCT.mode === 'full' && (<>
+            <span>•</span>
+            <a id="footer-services" href="/services" className="whitespace-nowrap hover:text-brand-forest transition-colors">{tr('服务与价格', 'Services & Pricing')}</a>
+            </>)}
             {/* 1022：頁尾只留版權、兩個條款、備案號（暫採：歸檔聲明從頁尾拿掉；它連的 `#specs` 站上本來就沒有這個錨點）。 */}
             {!PRODUCT.features.ui1022 && (<>
             <span>•</span>

@@ -65,9 +65,10 @@ describe('廣告橫幅本身', () => {
     expect(src).toContain('/api/home/promos');
   });
 
-  it('列印不印、標「广告」', () => {
+  it('列印不印、角落標小小的「AD」（客戶 2026-12-21）', () => {
     expect(src).toMatch(/<aside[^>]*print:hidden/);
-    expect(src).toContain(`tr('广告', 'Ad')`);
+    expect(src).toMatch(/<span className="absolute left-1 top-1 [^"]*text-xs[^"]*">AD<\/span>/);
+    expect(src).not.toContain(`tr('广告', 'Ad')`);
   });
 
   it('外面的網址另開分頁、帶 noopener noreferrer；站內路徑原地換頁；沒有連結就不是連結', () => {

@@ -16,7 +16,7 @@ import { trFor, useLang } from '../i18n/lang';
  * - 沒登入不掛（掛它的兩個地方擋）；沒有廣告、讀不到、開關關著（404）整塊不畫，不佔位置。
  * - 好幾張：5 秒換一張（同首頁輪播），底下的點可以點。
  * - 站內連結原地換頁；外面的網址另開分頁、`rel="noopener noreferrer"`。沒有連結就只是一張圖。
- * - 左上角固定標「广告」。不記點擊。
+ * - 左上角角落固定標一個小小的「AD」（客戶 2026-12-21：縮到角落、改用 AD 字樣；字級仍守家長端最小 12px）。不記點擊。
  */
 export const PROMO_INTERVAL_MS = 5000;
 
@@ -79,7 +79,7 @@ export default function PromoBanner({ place }: { place: 'home' | 'report' }) {
   const picture = (
     <>
       <img src={item.url} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
-      <span className="absolute left-2 top-2 rounded-md bg-black/45 px-1.5 py-0.5 text-xs font-bold leading-none text-white">{tr('广告', 'Ad')}</span>
+      <span className="absolute left-1 top-1 rounded bg-black/35 px-1 py-px text-xs font-semibold leading-none tracking-wide text-white/90">AD</span>
     </>
   );
   const frame = 'relative block aspect-[4/1] w-full overflow-hidden rounded-2xl bg-brand-cream';

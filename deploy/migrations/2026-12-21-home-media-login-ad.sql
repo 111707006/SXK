@@ -27,6 +27,9 @@
 -- 只有 slot='ad' 用：NULL＝预设广告（没有归属的家长、以及没有自己广告的合作公司看到的）；
 -- 填了＝那一家合作公司自己的广告（有启用中的就只看自己的）。其他 slot 一律 NULL。
 -- 不设外键：这张表不含任何家长资料，公司不在了那几列只是再也对不上任何人。
+-- ⚠️ 依賴：`2026-11-07-home-media-cards.sql` 要是「只補缺的值」那一版（分支 feat/training-plan-image-1221 改寫的）。
+--    `deploy/migrate.mjs` 每次都把全部遷移重跑一遍；舊的 11-07 寫死四個值的 ENUM，重跑會把這裡加的 login、ad 拿掉。
+--    那個改寫合進來之前，這一份不要上任何一個庫。驗證句只看 login、ad 在不在，不管別的值（別的分支會再加）。
 
 -- 加完之后 slot 含 deploy/schema.sql 的 CREATE TABLE `home_media` 列的这几个值（test/homeMediaShape.test.ts 比对）。
 SET @slot_now := (
@@ -53,7 +56,6 @@ DEALLOCATE PREPARE stmt;
 -- 验证（deploy/migrate.mjs 跑这几句，_ok 必须回 1）
 SELECT COUNT(*) AS home_media_login_ad_slots_ok FROM information_schema.COLUMNS
  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'home_media' AND COLUMN_NAME = 'slot'
-   AND COLUMN_TYPE LIKE 'enum(%' AND COLUMN_TYPE LIKE '%''login''%' AND COLUMN_TYPE LIKE '%''ad''%'
-   AND COLUMN_TYPE LIKE '%''splash''%' AND COLUMN_TYPE LIKE '%''banner''%' AND COLUMN_TYPE LIKE '%''card_t1''%' AND COLUMN_TYPE LIKE '%''card_training''%';
+   AND COLUMN_TYPE LIKE 'enum(%' AND COLUMN_TYPE LIKE '%''login''%' AND COLUMN_TYPE LIKE '%''ad''%';
 SELECT COUNT(*) AS home_media_company_id_ok FROM information_schema.COLUMNS
  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'home_media' AND COLUMN_NAME = 'company_id' AND IS_NULLABLE = 'YES';

@@ -56,6 +56,8 @@ export interface ProductProfile {
     documentTitle: string;
     /** 頁首與登入頁的大標題 */
     headerTitle: string;
+    /** 後台（管理中心）頁首、登入框與分頁標題的名字（客戶 2026-12-21：三個系統各自寫明是誰的管理中心） */
+    adminCenterName: string;
     /**
      * 系統名的英文（`T1_BILINGUAL` 開著、家長切到 EN 時）：頁首、分頁、頁尾版權都用這一個，
      * 與中文那三處同一個約定 —— 一個名字。B 照舊不帶品牌名。
@@ -317,6 +319,7 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
       // 系統名三處（documentTitle、headerTitle、copyright）在 1022 開著時一起換成平台名稱。
       documentTitle: UI_1022_A ? WORDING_1022.documentTitle : '森心康 - 儿少综合发展评估系统',
       headerTitle: UI_1022_A ? WORDING_1022.platformName : '森心康儿少综合发展评估系统',
+      adminCenterName: UI_1022_A ? `${WORDING_1022.platformName}管理中心` : '森心康管理中心',
       headerTitleEn: UI_1022_A ? 'Family Assessment & Training Platform' : 'SenXinKang Child Development Assessment System',
       welcomeName: UI_1022_A ? WORDING_1022.platformName : '森心康',
       reportTitle: '森心康 AI 神经网络分层评估报告生成器',
@@ -402,6 +405,7 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
       // 1022 開著也不換成 A 的平台名稱（2026-11-19 使用者：名字改回去）。
       documentTitle: '儿少综合发展评估系统',
       headerTitle: '儿少综合发展评估系统',
+      adminCenterName: '儿少综合发展评估系统管理中心',
       headerTitleEn: 'Child Development Assessment System',
       welcomeName: null,
       reportTitle: 'AI 神经网络分层评估报告生成器',
@@ -493,6 +497,7 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
     brand: {
       documentTitle: '成人 ADHD 筛查',
       headerTitle: '成人 ADHD 筛查',
+      adminCenterName: 'ADHD与情绪筛查管理中心',
       // 成人平台沒有英文畫面（T1_BILINGUAL 只在兒童 T1）；型別要，照 B 的不指名講法填。
       headerTitleEn: 'Adult ADHD Screening',
       welcomeName: null,

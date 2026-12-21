@@ -155,7 +155,7 @@ function AdminCenter() {
   }, []);
 
   useEffect(() => {
-    document.title = '管理中心';
+    document.title = PRODUCT.brand.adminCenterName;
     void boot();
   }, [boot]);
 
@@ -280,7 +280,7 @@ function AdminCenter() {
           <div className="flex items-center gap-2.5">
             <Building2 size={16} className="text-brand-moss" />
             <div>
-              <p className="text-sm font-bold text-brand-forest">管理中心</p>
+              <p className="text-sm font-bold text-brand-forest">{PRODUCT.brand.adminCenterName}</p>
               <p className="text-[11px] text-brand-charcoal/50">
                 当前视野：{selectionLabel(current, companies, shape)}
               </p>
@@ -523,7 +523,7 @@ function LoginForm({
   return (
     <div className="mx-auto max-w-sm pt-10">
       <div className="rounded-3xl border border-brand-stone bg-white p-6">
-        <h1 className="text-sm font-bold text-brand-forest">管理中心</h1>
+        <h1 className="text-sm font-bold text-brand-forest">{PRODUCT.brand.adminCenterName}</h1>
         <p className="mt-1 text-[11px] leading-relaxed text-brand-charcoal/50">
           这是给合作公司与系统管理员使用的后台，与{BUILD_SHAPE.adhd ? '受评者端' : '家长端'}是两个各自独立的登入。
         </p>

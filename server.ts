@@ -120,6 +120,7 @@ import { generateLegacyFallbackReport } from './src/t1report/legacy';
 import { BRAND_FONT_DIR, BRAND_FONT_LINK_TAG, BRAND_FONT_STACK } from './src/brandFont';
 import { createMediaProxy, resolveMediaUpstream } from './src/mediaProxy';
 import { resolveDemoLoginCode } from './src/demoLogin';
+import { isReviewPhone, resolveReviewLogin } from './src/reviewLogin';
 import { pickPhoneAccount } from './src/phoneIdentity';
 import { buildVerificationMail, sendVerificationMail } from './src/mail';
 import { maskEmail, normalizeEmail } from './src/utils/emailAddress';
@@ -988,6 +989,13 @@ function generateSmsCode(): string {
  * 設了它：索取驗證碼不送簡訊、不套防刷（沒有簡訊費、也沒有真人會被轟炸），其餘照正式那一條走。
  */
 const DEMO_LOGIN_CODE = resolveDemoLoginCode(process.env.DEMO_LOGIN_CODE, process.env.MYSQL_HOST);
+
+/**
+ * 審核專用的測試帳號（`src/reviewLogin.ts`，微信支付 H5 審核用）：只有那一支手機號拿固定驗證碼、不送簡訊。
+ * 只在專案 A；格式不對或只設一半起不來。審核通過後把兩行拿掉。
+ */
+const REVIEW_LOGIN_PARSED = resolveReviewLogin(process.env.REVIEW_LOGIN_PHONE, process.env.REVIEW_LOGIN_CODE);
+const REVIEW_LOGIN = APP_MODE === 'full' ? REVIEW_LOGIN_PARSED : null;
 
 // ── coze-coding-dev-sdk LLM client ──
 const llmConfig = new Config();
@@ -4050,11 +4058,13 @@ async function handleSmsRequest(req: express.Request, res: express.Response): Pr
   const requestIp = normalizeRequestIp(req.ip);
   let codeId: number | null = null;
 
-  if (DEMO_LOGIN_CODE) {
+  // 固定驗證碼：展示環境（任何號碼）或審核專用帳號（只有那一支號碼）。都不送簡訊，其餘照正式那一條。
+  const fixedCode = DEMO_LOGIN_CODE ?? (isReviewPhone(REVIEW_LOGIN, phone) ? REVIEW_LOGIN!.code : null);
+  if (fixedCode) {
     try {
       await withTimeout(mysqlDb.createSmsCode({
         phone,
-        codeHash: await hashSecret(DEMO_LOGIN_CODE),
+        codeHash: await hashSecret(fixedCode),
         ttlSec: SMS_CODE_TTL_SEC,
         requestIp,
       }), 2000);
@@ -5981,6 +5991,14 @@ export async function startServer() {
           ? '[SenXinKang Server] B_HOME_MEDIA=1: T1 card picture, login picture and per-company ad banners come from the admin uploads (home_media).'
           : '[SenXinKang Server] B_HOME_MEDIA is set but ignored: only the screening product (project B) uses it.'
       );
+    }
+    if (REVIEW_LOGIN) {
+      console.warn(
+        `[SenXinKang Server] REVIEW LOGIN ACTIVE (REVIEW_LOGIN_*): phone ending ${REVIEW_LOGIN.phone.slice(-4)} gets a fixed code and no SMS. ` +
+        'Meant for the WeChat Pay H5 review only: remove both lines once the review has passed.'
+      );
+    } else if (REVIEW_LOGIN_PARSED) {
+      console.log('[SenXinKang Server] REVIEW_LOGIN_* is set but ignored: only project A uses it.');
     }
     if (DEMO_LOGIN_CODE) {
       console.warn(

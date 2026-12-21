@@ -86,9 +86,11 @@ const HOME_HINT_KEY = 'senxinkang_home_v2';
 
 export function readHomeV2Hint(): boolean {
   try {
-    return localStorage.getItem(HOME_HINT_KEY) === '1';
+    // 沒記過＝第一次來：先當開著（2026-12-21）。以前當關著，第一次來的人在 `/api/home/config` 回來之前看到的是登入頁，
+    // 網路慢時會停好幾秒 —— 微信支付審核員看到的就是「一進站就要登入」。伺服器說關著時照舊換回去。
+    return localStorage.getItem(HOME_HINT_KEY) !== '0';
   } catch {
-    return false;
+    return true;
   }
 }
 

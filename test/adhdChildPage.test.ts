@@ -46,6 +46,21 @@ describe('兒少 ADHD 頁面（src/adhd/childPage.ts）', () => {
     // 網頁標題＝模組的名字（客戶 2026-12-21 改名），跟外殼同一句。
     expect(patched).toContain(`<title>${ADULT_PAGES.child.title}</title>`);
     expect(ADULT_PAGES.child.title).toBe('儿少ADHD注意力与执行功能筛查');
+    // 頁首（客戶 2026-12-21）：字標寫模組的名字、葉子圖示不在；頁尾、整體報告的標題同一個名字。
+    expect(patched).toContain(`aria-label="评估首页"><span>${ADULT_PAGES.child.title}</span></button>`);
+    expect(patched).not.toContain('<span class="mark"');
+    expect(patched).not.toContain('<span>儿少评估</span>');
+    expect(patched).toContain(`<footer class="wrap footer"><b>${ADULT_PAGES.child.title}</b><button`);
+    expect(patched).toContain(`<h1>${ADULT_PAGES.child.title}报告</h1>`);
+    // 首頁大標沒有「ADHD」（客戶寫的字）；說明那一段不再提打印報告。
+    expect(patched).toContain("(portable?'家长填写':'森心康 · 家长评估室')+'</div><h1>儿少注意力<br>与执行功能筛查</h1><p>'+(portable?'填写量表并查看图示报告，可以分次完成。每完成一份量表，结果会保存到您的账号，之后可以再次查看。':");
+    expect(patched).not.toContain('或打印报告');
+    // 舊名只剩離線版走不到的兩處（機構版的 landing() 與家長入口），量表題目、計分、報告內容照原檔。
+    expect(patched.split('儿童注意力').length - 1).toBe(2);
+    expect(patched).toContain("<div class=\"eyebrow\">森心康 · 家长评估室</div><h1>儿童注意力<br>与学习评估</h1><p>家长请打开机构发给您的专属邀请链接。");
+    expect(patched).toContain(" · 家长入口</div><h1>儿童注意力与学习评估</h1>");
+    expect(original).toContain("const isParent=()=>!portable&&");
+    expect(original).toContain("hasChannel=()=>!portable&&");
     // bridge 要在頁面所有 script 之前（頁面一載入就讀本機紀錄）。
     expect(patched.indexOf(childBridgeTag(V))).toBeLessThan(patched.indexOf('<script>'));
     expect(patched.indexOf(CHILD_OFFLINE_ON)).toBeLessThan(patched.indexOf('window.OFFLINE_FAMILY===true'));

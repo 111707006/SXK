@@ -565,6 +565,7 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 | `MEDIA_DIR` | 示范片与封面的目录（预设 `<cwd>/media`，正式站 A 即 `/var/www/sxk/media`），`server.ts` 挂在 `/media`，只在专案 A。**不要指到 `dist/` 里面**：每次部署会整个换掉 | 否 |
 | `MEDIA_UPSTREAM` | 只给 Render 展示环境：`/media` 本机找不到的片与封面改由伺服器向这个主机拿（例 `https://sxkscreen.com`，`src/mediaProxy.ts`；只代理 `/activities/A001.mp4\|jpg`，Range 原样转）。浏览器不能直接嵌正式站的片 —— 正式站回 `Cross-Origin-Resource-Policy: same-origin`。只收 https 的「协定＋主机」，认不得的值让程序起不来；**正式站 A 不要设** | 否 |
 | `DEMO_LOGIN_CODE` | 只给 Render 展示站 `sxk-demo`（`deploy/demo/`、`deploy/render-demo.md`）：6 位数字的固定验证码，索取验证码不送简讯、不套防刷（`src/demoLogin.ts`）。**只在 `MYSQL_HOST` 是 127.0.0.1／localhost 时收**，否则程序起不来 —— 正式站绝对不可以设 | 否 |
+| `REVIEW_LOGIN_PHONE`／`REVIEW_LOGIN_CODE` | 審核專用的測試帳號（2026-12-21，微信支付 H5 審核要求「网站必须登录就提供测试号」，`src/reviewLogin.ts`，**只在专案 A**）：两个一起设；只有那一支手机号索取验证码时不送简讯、验证码就是这一组（6 位数字，重复数字与 123456 不收），其余照正式那一条。别的号码不受影响。设一半或格式不对起不来。那个帐号等于公开（写在申请表上），只放测试资料；**审核通过后把两行拿掉**。公开的「服务与价格」页在 `/services`（`src/servicesPage/`，不用登入；售后文字在 `copy.ts`） | 否 |
 | `HANDOFF_SECRET` | B→A 交接（ADR-0009）：A、B 两边填**同一串**（`openssl rand -hex 32`，至少 32 字）。没设＝交接关闭 | 否 |
 | `HANDOFF_TARGET_ORIGIN` | 只在专案 B：A 的对外网址（`https://sxkscreen.com`），交接连结指去那里。设了密钥就必填 | 否 |
 | `HANDOFF_SOURCE_ORIGIN` | 只在专案 A：B 的内部网址（`http://127.0.0.1:5001`），A 从这里兑换、不经公网。设了密钥就必填 | 否 |

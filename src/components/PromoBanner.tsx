@@ -79,7 +79,7 @@ export default function PromoBanner({ place }: { place: 'home' | 'report' }) {
   const picture = (
     <>
       <img src={item.url} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
-      <span className="absolute left-2 top-2 rounded-md bg-black/45 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{tr('广告', 'Ad')}</span>
+      <span className="absolute left-2 top-2 rounded-md bg-black/45 px-1.5 py-0.5 text-xs font-bold leading-none text-white">{tr('广告', 'Ad')}</span>
     </>
   );
   const frame = 'relative block aspect-[4/1] w-full overflow-hidden rounded-2xl bg-brand-cream';

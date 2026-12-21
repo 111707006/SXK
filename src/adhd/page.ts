@@ -139,9 +139,9 @@ export const PSYCH_TEXT_PATCHES: readonly (readonly [from: string, to: string])[
  * 0–5、6–10、11–15、16–20 分，任一題達「大部分」以上至少適度關注）。這裡把成人原檔的 `ATTENTION`／`attention`／四色
  * `LEVEL_FILL`／`.lv` 的顏色原樣搬過來（測試拿成人原檔逐句比對），標籤與分數條改用它；欄寬照成人版（四個字比三個字寬）。
  *
- * **只改顯示**：計分（`domainData`）、哪幾列有底色與「需要重点关注的方面」列哪幾個（`state()` 的 `focus`：≥6 分或有一題
- * 「大部分」以上——恰好就是 `attention(d)>0`）、整體結論（`tier`、`summary`）、存檔的內容都沒動，
- * 後台列表與導出照舊（`psychPayload.ts` 的 `psychChildResult`）。
+ * **只改顯示**：計分（`domainData`）、哪幾列有底色與「需要关注的方面」列哪幾個（`state()` 的 `focus`：≥6 分或有一題
+ * 「大部分」以上——恰好就是 `attention(d)>0`）、整體結論分幾級（`tier`）與建議、存檔的內容都沒動；
+ * 總結裡的「重点关注」改成成人版的說法（最後三條），後台列表與導出的那一句跟著改（`psychPayload.ts`）。
  */
 export const PSYCH_CHILD_GRADE_PATCHES: readonly (readonly [from: string, to: string])[] = [
   [
@@ -163,6 +163,14 @@ export const PSYCH_CHILD_GRADE_PATCHES: readonly (readonly [from: string, to: st
   ['grid-template-columns:166px minmax(36px,1fr) 48px 58px;', 'grid-template-columns:166px minmax(36px,1fr) 48px 82px;'],
   ['.srow{grid-template-columns:minmax(0,1fr) 48px 58px}', '.srow{grid-template-columns:minmax(0,1fr) 48px 82px}'],
   ['.srow{grid-template-columns:140px minmax(36px,1fr) 42px 50px;', '.srow{grid-template-columns:140px minmax(36px,1fr) 42px 70px;'],
+  // 總結的用字（使用者 2026-12-21 選「只改用字」）：每列有了真正的「重点关注」（16 分以上）之後，原檔總結把 6 分以上一律叫
+  // 「重点关注」就對不上了，改成成人版的說法。分幾級、建議做什麼不動；`psychPayload.ts` 的 PSYCH_CHILD_TIERS 跟著改同一句。
+  [
+    "return ['目前各方面暂未达到重点关注程度','本次筛查没有需要重点关注的方面。",
+    "return ['目前各方面暂时只需常规关注','本次筛查各方面暂时只需常规关注。",
+  ],
+  ["'方面需要重点关注，建议'", "'方面需要留意，建议'"],
+  ['<h3>需要重点关注的方面</h3>', '<h3>需要关注的方面</h3>'],
 ];
 
 /**

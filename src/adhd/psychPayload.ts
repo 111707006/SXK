@@ -128,7 +128,7 @@ export function checkPsychPayload(payload: unknown): PsychPayloadCheck {
 
 /** 兒童版的整體結論（頁面報告頂端那一句的標題）。 */
 export const PSYCH_CHILD_TIERS = [
-  { status: 'routine', title: '目前各方面暂未达到重点关注程度' },
+  { status: 'routine', title: '目前各方面暂时只需常规关注' },
   { status: 'consult', title: '建议咨询专业人员进一步评估' },
   { status: 'urgent', title: '建议尽快寻求专业协助' },
 ] as const;

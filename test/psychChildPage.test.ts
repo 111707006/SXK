@@ -137,12 +137,20 @@ describe('兒少版：各方面的分級照成人版', () => {
     }
   });
 
-  it('只改顯示：計分、哪幾列有底色、整體結論、作答的五個選項都照原檔', () => {
+  it('總結的用字照成人版（使用者 12/21）：不再把 6 分以上叫「重点关注」；分幾級與建議不動', () => {
+    expect(html).not.toContain('需要重点关注');
+    expect(html).not.toContain('目前各方面暂未达到重点关注程度');
+    expect(html).toContain("return ['目前各方面暂时只需常规关注','本次筛查各方面暂时只需常规关注。");
+    expect(html).toContain("'方面需要留意，建议'");
+    expect(html).toContain('<h3>需要关注的方面</h3>');
+    expect(html).toContain("tier===2?'建议尽快寻求专业协助':'建议咨询专业人员进一步评估'");
+  });
+
+  it('只改顯示：計分、哪幾列有底色、整體結論分幾級、作答的五個選項都照原檔', () => {
     for (const kept of [
       'const score=known>=4?Math.round(sum*5/known):null,high=scored.some(n=>n>=3);',
       'const focus=keys.filter(k=>{const d=domainData(c.screen[k]);return d.score>=6||d.high});',
       'const tier=!focus.length?0:focus.length>=3||focus.some(k=>domainData(c.screen[k]).score>=11)?2:1;',
-      "return ['目前各方面暂未达到重点关注程度'",
       "'<div class=\"srow'+(s.focus.includes(k)?' on':'')+'\">",
       "const UNSURE=5,LEVELS=['无','少部分','部分','大部分','一直'];",
     ]) {
@@ -230,7 +238,7 @@ describe('兒童青少年版：存檔前的形狀檢查', () => {
   it('收兒童版、回頁面那一句當結論；成人版的檢查不收它', () => {
     expect(checkModulePayload('psych_child', payload())).toEqual({
       ok: true,
-      summary: { subjectName: '小明', conclusionStatus: 'routine', conclusionTitle: '目前各方面暂未达到重点关注程度' },
+      summary: { subjectName: '小明', conclusionStatus: 'routine', conclusionTitle: '目前各方面暂时只需常规关注' },
     });
     expect(checkPsychPayload(payload()).ok).toBe(false);
     expect(checkPsychChildPayload({ ...payload(), kind: 'adult', age: 30 }).ok).toBe(false);

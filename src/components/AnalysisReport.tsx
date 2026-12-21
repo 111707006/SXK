@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { DIMENSIONS_DATA } from '../data';
 import { PRODUCT } from '../productConfig';
+import PromoBanner from './PromoBanner';
 import { peekDeviceId } from '../utils/deviceId';
 import {
   DEFAULT_SERVICE_TYPE,
@@ -197,6 +198,8 @@ interface AnalysisReportProps {
   completedScores: DimensionScore[];
   onBack: () => void;
   onSaveReportToHistory: (record: AssessmentRecord) => void;
+  /** 家長已登入（廣告橫幅只給登入後的家長，篩查系統，ADR-0024）。 */
+  loggedIn?: boolean;
   /**
    * T2 深度評估入口（票 #56）。專案 B 不會收到（`features.tier2And3` 為 false）；
    * 只在**即時**報告上出現（`historicalRecord` 為 null）—— plan 是伺服器依最新篩查算的，
@@ -250,7 +253,7 @@ interface AnalysisReportProps {
   reportHistory?: AssessmentRecord[];
 }
 
-export default function AnalysisReport({ child, completedScores, onBack, onSaveReportToHistory, t2, handoff, historicalRecord, focusBooking, focusBookingService, resumeFrom, generateOnOpen, focusT2, onOpenTraining, reportHistory }: AnalysisReportProps) {
+export default function AnalysisReport({ child, completedScores, onBack, onSaveReportToHistory, loggedIn, t2, handoff, historicalRecord, focusBooking, focusBookingService, resumeFrom, generateOnOpen, focusT2, onOpenTraining, reportHistory }: AnalysisReportProps) {
   const resumed = !historicalRecord && resumeFrom?.aiReport ? resumeFrom : null;
   // 電腦版側欄工作台：報告寬一點，ReportBody 裡兩兩並排。
   const desk = useDesktopLayout();
@@ -979,6 +982,7 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
           reportId={reportId}
           t2Slot={t2Slot}
           takeawaySlot={<ReportTakeawayCard reportId={reportId} />}
+          adSlot={PRODUCT.mode === 't1only' && loggedIn ? <PromoBanner place="report" /> : undefined}
           bookingSlot={bookingSlot}
           history={reportHistory}
           reportCreatedAt={reportCreatedAt}

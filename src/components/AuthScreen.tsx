@@ -199,7 +199,8 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
   // 電腦版分屏（原型版型 C 的登入頁）：只在 Ledo＋wide 成立，同一組表單放進右半邊，外面那張卡的 class 改由外框給。
   const desk = ledo && wide;
   // 左半邊那張圖可以在後台換（12/21，ADR-0024，槽位 login）；沒設、成人篩查（不問）都是內建的圖。
-  const loginArt = replaceableArt(useHomeMedia(), m => m.login, LEDO_ART.training);
+  // 客戶 12/21：「这个位置的图片更换路径同家庭训练首图」—— login 沒設時跟著首頁訓練卡那一張（card_training，只有 A 有）。
+  const loginArt = replaceableArt(useHomeMedia(), m => m.login ?? m.cards.training, LEDO_ART.training);
 
   const card = (
     <div className={desk

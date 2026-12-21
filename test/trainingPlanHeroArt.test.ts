@@ -100,10 +100,11 @@ describe('選哪一張（planHeroArt）', () => {
     expect(planHeroArt(mediaWith('/media/home/card_plan-2.jpg?v=2'), CUSTOM)).toBe('/media/home/card_plan-2.jpg?v=2');
   });
 
-  it('兩張各換各的：只換了首頁訓練卡，計劃大卡照舊是內建插畫；只換計劃大卡，首頁訓練卡照舊', async () => {
+  it('只換了首頁訓練卡：計劃大卡跟著那一張（客戶 12/21）；計劃大卡自己有就用自己的；只換計劃大卡，首頁訓練卡照舊', async () => {
     const { planHeroArt } = await import('../src/components/training/PlanHeroArt');
     const { homeCardImage } = await import('../src/home/homeMediaClient');
-    expect(planHeroArt(mediaWith(null, HOME_CARD))).toBe(BUILT_IN);
+    expect(planHeroArt(mediaWith(null, HOME_CARD))).toBe(HOME_CARD);
+    expect(planHeroArt(mediaWith(null, HOME_CARD), HOME_CARD)).toBe(BUILT_IN);
     expect(homeCardImage(mediaWith(null, HOME_CARD), 'training', BUILT_IN)).toBe(HOME_CARD);
     expect(planHeroArt(mediaWith(CUSTOM, HOME_CARD))).toBe(CUSTOM);
     expect(homeCardImage(mediaWith(CUSTOM), 'training', BUILT_IN)).toBe(BUILT_IN);
@@ -112,11 +113,17 @@ describe('選哪一張（planHeroArt）', () => {
 
 describe.each(['1', '0'] as const)('入口的大卡（VITE_UI_1022=%s）', ui1022 => {
   it('沒有素材：內建插畫，框是 16:9', async () => {
-    for (const media of [null, mediaWith(null), mediaWith(null, HOME_CARD)]) {
+    for (const media of [null, mediaWith(null)]) {
       const art = artOf(await renderEntry(ui1022, media));
       expect(art).toContain(`src="${BUILT_IN}"`);
       expect(art).toContain('aspect-video');
     }
+  });
+
+  it('計劃大卡沒設、首頁訓練卡有：跟著首頁訓練卡那一張（客戶 12/21）', async () => {
+    const art = artOf(await renderEntry(ui1022, mediaWith(null, HOME_CARD)));
+    expect(art).toContain(`src="${HOME_CARD}"`);
+    expect(art).toContain('aspect-video');
   });
 
   it('後台有啟用中的 card_plan：畫那一張，同一個框裁切置中、alt 留空；不畫內建的、也不是首頁訓練卡那一張', async () => {

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ADHD_PAGE_FILE, PAGE_PROBES, bridgeTag, patchAdhdPage } from '../src/adhd/page';
+import { ADHD_PAGE_FILE, ADHD_TEXT_PATCHES, PAGE_PROBES, bridgeTag, patchAdhdPage } from '../src/adhd/page';
 import { buildAssessFiles } from '../src/adhd/pageFiles';
 import { brandShift, recolorPage } from '../src/adhd/recolor';
 
@@ -10,9 +10,14 @@ const ROOT = join(__dirname, '..');
 const original = readFileSync(join(ROOT, ADHD_PAGE_FILE), 'utf8');
 
 describe('成人 ADHD 頁面：客戶原檔＋一行 bridge', () => {
-  it('站上那一份＝換過色的原檔在 </body> 前多一段 bridgeTag，其他位元組不動', () => {
+  it('站上那一份＝換過字（ADHD_TEXT_PATCHES）、換過色的原檔在 </body> 前多一段 bridgeTag，其他位元組不動', () => {
     const { html, bridgeVersion } = buildAssessFiles(ROOT);
-    const recolored = recolorPage(original);
+    let text = original;
+    for (const [from, to] of ADHD_TEXT_PATCHES) {
+      expect(text.split(from), from).toHaveLength(2);
+      text = text.replace(from, to);
+    }
+    const recolored = recolorPage(text);
     const at = recolored.indexOf('</body>');
     expect(html).toBe(recolored.slice(0, at) + bridgeTag(bridgeVersion) + recolored.slice(at));
   });
@@ -33,6 +38,18 @@ describe('成人 ADHD 頁面：客戶原檔＋一行 bridge', () => {
 
   it('bridge 版本只收十六進位', () => {
     expect(() => bridgeTag('"><script>')).toThrow();
+  });
+
+  it('六題逐項卡的「需要关注」不帶底色（客戶 2026-12-21）：原檔的 .warn 通用規則會給它淡黃底，站上那一份蓋回透明', () => {
+    // 原因還在原檔裡：狀態那一行的 class 帶 warn，而 .warn 是說明框的通用規則（有底色）。
+    expect(original).toContain(".warn{background:#FDF6EC;border-left-color:var(--gold)}");
+    expect(original).toContain("var tone = !answered ? 'missing' : !eligible ? 'neutral' : hit ? 'hit' : near ? 'warn' : 'clear';");
+    expect(original).not.toMatch(/(?:^|[},])\.(?:hit|clear)\{[^}]*background/m);
+    const { html } = buildAssessFiles(ROOT);
+    expect(html).toContain('.sr-answer-status.warn{color:#c26a00;font-weight:700;background:transparent}');
+    // 蓋的那一條排在通用規則後面、選擇器也比它重。
+    expect(html.indexOf('.sr-answer-status.warn{')).toBeGreaterThan(html.indexOf('.warn{background:'));
+    expect(() => patchAdhdPage(original.replace('.sr-answer-status.warn{', '.sr-answer-status.warnx{'), 'abcdef012345')).toThrow(/不是恰好一個/);
   });
 });
 

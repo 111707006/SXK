@@ -126,6 +126,15 @@ export const PSYCH_CHILD_TEXT_PATCHES: readonly (readonly [from: string, to: str
   ],
 ];
 
+/**
+ * 成人 ADHD 站上要換的字（客戶 2026-12-21）：六題逐項卡上橘色的「需要关注」後面有一條淡黃底、紅色的「明显困扰」沒有。
+ * 原因在原檔自己的 CSS：那一行的 class 是 `sr-answer-status warn`，撞到說明框用的通用規則
+ * `.warn{background:#FDF6EC;border-left-color:var(--gold)}`（`hit`／`clear` 沒有同名的通用規則）。這裡把底色蓋回透明。
+ */
+export const ADHD_TEXT_PATCHES: readonly (readonly [from: string, to: string])[] = [
+  ['.sr-answer-status.warn{color:#c26a00;font-weight:700}', '.sr-answer-status.warn{color:#c26a00;font-weight:700;background:transparent}'],
+];
+
 export const ADULT_PAGES: Record<AdultModule, AdultPage> = {
   adhd: {
     module: 'adhd',
@@ -138,6 +147,7 @@ export const ADULT_PAGES: Record<AdultModule, AdultPage> = {
     bridgePath: BRIDGE_PATH,
     distDir: 'assess',
     probes: PAGE_PROBES,
+    textPatches: ADHD_TEXT_PATCHES,
   },
   // 情緒行為綜合篩查量表（成人版），客戶 2026-12-02 給的第 4 版。
   psych: {

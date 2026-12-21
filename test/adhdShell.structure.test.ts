@@ -1,6 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { adhdRouteVerdict } from '../src/adhd/routeGate';
+import { isPrivateDistPath, spaFallbackVerdict } from '../src/security/staticGuard';
 
 /**
  * 成人篩查平台外殼（`src/adhd/AdhdShell.tsx`）的結構檢查：不渲染，只看原始碼裡的字與 class
@@ -19,7 +21,8 @@ describe('外殼頁首（客戶 2026-12-21）', () => {
 });
 
 describe('「添加医助」那一塊（客戶 2026-12-21：綠底白字）', () => {
-  const block = shell.slice(shell.indexOf('function AssistantQr()'), shell.indexOf('function AgeHome('));
+  const start = shell.indexOf('function AssistantQr()');
+  const block = shell.slice(start, shell.indexOf('</section>', start));
 
   it('整塊是主色綠底、白字', () => {
     expect(block).toMatch(/<section id="assistant-qr" className="[^"]*\bbg-brand-forest\b[^"]*\btext-white\b/);
@@ -41,5 +44,51 @@ describe('兒少 ADHD 模組的名字（客戶 2026-12-21）', () => {
     expect(shell).toContain('{ADULT_PAGES.child.title}');
     expect(shell).toContain('{ADULT_PAGES[childModule].title}');
     expect(shell).toContain('const title = hostModule ? ADULT_PAGES[shown[0]].title : PLATFORM_TITLE;');
+  });
+});
+
+describe('選擇頁兩張卡的圖（客戶 2026-12-21：白底、字在左、圖在右、白漸層到圖）', () => {
+  const card = shell.slice(shell.indexOf('export const AGE_ART'), shell.indexOf('function AgeHome('));
+  const home = shell.slice(shell.indexOf('function AgeHome('), shell.indexOf('export default function AdhdShell'));
+
+  it('兩張圖是 public/age/ 底下的靜態檔，adhd.、psy. 共用（不看子網域）', () => {
+    expect(card).toContain("{ child: '/age/child.jpg', adult: '/age/adult.jpg' }");
+    expect(card).not.toMatch(/host|hostModule/);
+    expect(home).toContain('<AgeCard group="child"');
+    expect(home).toContain('<AgeCard group="adult"');
+  });
+
+  it('兒少那一張在 repo 裡，是 JPEG（取自客戶兒少頁內嵌的插圖）', () => {
+    const file = join(ROOT, 'public/age/child.jpg');
+    expect(existsSync(file)).toBe(true);
+    const bytes = readFileSync(file);
+    expect(bytes.subarray(0, 3).toString('hex')).toBe('ffd8ff');
+    // 內嵌的那一張原封不動取出來的：客戶頁面裡的 base64 解開就是這個檔。
+    const page = readFileSync(join(ROOT, 'CHILD/森心康家长评估系统_20261213.html'), 'utf8');
+    const m = /--assessment-illustration:url\('data:image\/jpeg;base64,([A-Za-z0-9+/=]+)'\)/.exec(page);
+    expect(m).not.toBeNull();
+    expect(Buffer.from(m![1], 'base64').equals(bytes)).toBe(true);
+  });
+
+  it('白底卡片；圖載不出來（成人那一張還沒補、404）就拿掉，剩原本的白卡', () => {
+    expect(card).toMatch(/className="[^"]*\bbg-white\b/);
+    expect(card).toContain("onError={() => setArt('missing')}");
+    expect(card).toContain("{art !== 'missing' && (");
+    // 載好才顯示：不閃破圖的圖示。
+    expect(card).toContain("onLoad={() => setArt('ready')}");
+    expect(card).toMatch(/art === 'ready' \? 'opacity-100' : 'opacity-0'/);
+    // 白 → 透明的漸層蓋在圖上（字那一邊是白的）。
+    expect(card).toMatch(/bg-gradient-to-r from-white\b[^"]*\bto-transparent\b/);
+    // 純裝飾：讀屏不唸。
+    expect(card).toContain('alt=""');
+    expect(card).toContain('aria-hidden="true"');
+  });
+
+  it('adhd 這個程序放行 /age/*.jpg；檔案不在是 404，不是回首頁那一頁 HTML（<img> 的 onError 才會觸發）', () => {
+    for (const p of ['/age/child.jpg', '/age/adult.jpg']) {
+      expect(adhdRouteVerdict(p), p).toBe('pass');
+      expect(isPrivateDistPath(p), p).toBe(false);
+      expect(spaFallbackVerdict(p), p).toBe('not_found');
+    }
   });
 });

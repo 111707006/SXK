@@ -138,23 +138,52 @@ function AssistantQr() {
   );
 }
 
+/**
+ * 選擇頁兩張卡右邊的圖（客戶 2026-12-21：「白底加个图，白渐层到图」）。靜態檔在 `public/age/`，`adhd.`、`psy.` 共用同兩張。
+ * 兒少那一張取自客戶兒少頁內嵌的插圖；成人那一張之後才補 —— 檔案不在（404）或載不出來就不畫，卡片是原本的白底。
+ */
+export const AGE_ART: Record<AgeGroup, string> = { child: '/age/child.jpg', adult: '/age/adult.jpg' };
+
+function AgeCard({ group, name, desc, onPick }: { group: AgeGroup; name: string; desc: string; onPick: (group: AgeGroup) => void }) {
+  // 載好才顯示、載不出來就拿掉：不會閃一下破圖的圖示。
+  const [art, setArt] = useState<'loading' | 'ready' | 'missing'>('loading');
+  return (
+    <button
+      type="button"
+      onClick={() => onPick(group)}
+      className="relative isolate overflow-hidden w-full min-h-32 rounded-3xl border bg-white border-brand-forest/40 text-left cursor-pointer transition-shadow hover:border-brand-forest hover:shadow-lg hover:shadow-brand-forest/10"
+    >
+      {art !== 'missing' && (
+        <span aria-hidden="true" className={`absolute inset-y-0 right-0 w-[62%] -z-10 transition-opacity duration-300 ${art === 'ready' ? 'opacity-100' : 'opacity-0'}`}>
+          <img
+            src={AGE_ART[group]}
+            alt=""
+            onLoad={() => setArt('ready')}
+            onError={() => setArt('missing')}
+            className="absolute inset-0 w-full h-full object-cover object-center"
+          />
+          {/* 白 → 透明：字那一邊是白底，往右淡進圖裡。左邊多蓋 1px，圖的邊不會露出一條線。 */}
+          <span className="absolute -inset-px bg-gradient-to-r from-white from-5% via-white/70 via-40% to-transparent to-80%" />
+        </span>
+      )}
+      <span className="flex min-h-32 w-[62%] flex-col justify-center gap-1 p-6 pr-0">
+        <span className="block text-xl font-black text-brand-forest">{name}</span>
+        <span className="block text-xs leading-relaxed text-brand-charcoal/80 text-balance">{desc}</span>
+      </span>
+    </button>
+  );
+}
+
 function AgeHome({ host, onPick }: { host: AdultModule; onPick: (group: AgeGroup) => void }) {
   const copy = AGE_HOME_COPY[host] ?? AGE_HOME_COPY.adhd!;
   const childModule = CHILD_MODULE_OF[host] ?? 'child';
-  const card = 'w-full rounded-3xl border p-6 text-left space-y-1 bg-white border-brand-forest/40 hover:bg-brand-sage/20 cursor-pointer';
   return (
     <div className="min-h-screen bg-brand-cream/40 flex flex-col items-center justify-center gap-5 p-4 text-brand-charcoal">
       <h1 className="text-lg font-black text-brand-forest text-center">{copy.title}</h1>
       <p className="text-xs text-brand-charcoal/70">请选择要做的筛查</p>
-      <div className="w-full max-w-md grid gap-3 sm:grid-cols-2">
-        <button type="button" onClick={() => onPick('child')} className={card}>
-          <span className="block text-base font-black text-brand-forest">儿少</span>
-          <span className="block text-xs text-brand-charcoal/70">{ADULT_PAGES[childModule].title}</span>
-        </button>
-        <button type="button" onClick={() => onPick('adult')} className={card}>
-          <span className="block text-base font-black text-brand-forest">成人</span>
-          <span className="block text-xs text-brand-charcoal/70">{copy.adult}</span>
-        </button>
+      <div className="w-full max-w-md grid gap-3">
+        <AgeCard group="child" name="儿少" desc={ADULT_PAGES[childModule].title} onPick={onPick} />
+        <AgeCard group="adult" name="成人" desc={copy.adult} onPick={onPick} />
       </div>
       <BeianFooter />
     </div>

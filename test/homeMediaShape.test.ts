@@ -98,20 +98,40 @@ describe('schema 與遷移', () => {
     return sql.slice(start, sql.indexOf('ENGINE=InnoDB', start));
   };
 
-  // 11/03 第 7 頁：slot 多兩個值，由 2026-11-07 的 MODIFY 加上；schema.sql 寫的是加完之後的樣子。
+  // 11/03 第 7 頁：slot 多兩個值，由 2026-11-07 的 MODIFY 加上；12/21 再多兩個值與 company_id（ADR-0024）。
+  // schema.sql 寫的是全部加完之後的樣子。
   const SLOT_V1 = "`slot` ENUM('splash','banner') NOT NULL,";
   const SLOT_V2 = "`slot` ENUM('splash','banner','card_t1','card_training') NOT NULL";
+  const SLOT_V3 = "`slot` ENUM('splash','banner','card_t1','card_training','login','ad') NOT NULL";
+  const COMPANY_COLUMN = '`company_id` INT UNSIGNED NULL';
+  const statements = (sql: string) => sql.split('\n').filter(l => /^\s*(ALTER|DROP|CREATE|UPDATE|DELETE|INSERT)/i.test(l));
 
-  it('CREATE TABLE 一字不差（slot 換成 11/07 加長後的定義）、遷移只加表', () => {
+  it('CREATE TABLE 一字不差（slot 換成加長後的定義、多 12/21 的 company_id）、遷移只加表', () => {
     const migration = read('deploy/migrations/2026-10-23-home-media.sql');
     expect(block(migration)).toContain(SLOT_V1);
-    expect(block(migration).replace(SLOT_V1, `${SLOT_V2},`)).toBe(block(read('deploy/schema.sql')));
+    const schema = block(read('deploy/schema.sql'));
+    // schema.sql 在 link 後面多一行註解與 company_id 那一欄；拿掉之後要跟 10/23 的定義一樣。
+    const lines = schema.split('\n');
+    const at = lines.findIndex(l => l.trim() === `${COMPANY_COLUMN},`);
+    expect(at).toBeGreaterThan(0);
+    expect(lines[at - 1].trim().startsWith('-- ')).toBe(true);
+    expect(lines[at - 2].trim()).toBe('`link` VARCHAR(500) NULL,');
+    const withoutCompany = [...lines.slice(0, at - 1), ...lines.slice(at + 1)].join('\n');
+    expect(block(migration).replace(SLOT_V1, `${SLOT_V3},`)).toBe(withoutCompany);
     expect(migration).not.toMatch(/ALTER TABLE|DROP /);
   });
 
-  it('11/07 的遷移只 MODIFY slot、加長成 schema.sql 的那一個', () => {
-    const migration = read('deploy/migrations/2026-11-07-home-media-cards.sql');
-    const stmts = migration.split('\n').filter(l => /^\s*(ALTER|DROP|CREATE|UPDATE|DELETE|INSERT)/i.test(l));
-    expect(stmts).toEqual([`ALTER TABLE \`home_media\` MODIFY ${SLOT_V2};`]);
+  it('11/07 的遷移只 MODIFY slot（加兩張卡）', () => {
+    expect(statements(read('deploy/migrations/2026-11-07-home-media-cards.sql'))).toEqual([`ALTER TABLE \`home_media\` MODIFY ${SLOT_V2};`]);
+  });
+
+  it('12/21 的遷移只加不刪：MODIFY slot 成 schema.sql 的那一個、company_id 加在 link 後面（已經有就跳過）', () => {
+    const migration = read('deploy/migrations/2026-12-21-home-media-login-ads.sql');
+    expect(statements(migration)).toEqual([`ALTER TABLE \`home_media\` MODIFY ${SLOT_V3};`]);
+    expect(migration).toContain(`'ALTER TABLE \`home_media\` ADD COLUMN ${COMPANY_COLUMN} AFTER \`link\`'`);
+    expect(migration).toContain("COLUMN_NAME = 'company_id'");
+    expect(migration).not.toMatch(/DROP |DELETE |UPDATE /);
+    // 驗證句的別名照 migrate.mjs 的約定（`_ok` 必須回 1）
+    expect(migration.match(/AS \w+_ok\b/g)).toHaveLength(2);
   });
 });

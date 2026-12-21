@@ -291,6 +291,31 @@ describe('首頁卡片的圖（11/03 第 7 頁）', () => {
     await patch(t1Item.id, { active: false }, token);
     expect((await (await client.get('/api/home/media')).json()).cards.t1).toBeNull();
   });
+
+  // 客戶 2026-12-21：線上家庭訓練頁那張「活动计划」大卡的圖，自己的一格（不跟首頁訓練卡共用）。
+  it('card_plan：收圖片、公開端點的 cards.plan 讀得到；短片 400 不寫檔；首頁訓練卡那一張不受影響；停用／刪除後回 null', async () => {
+    const token = await login('god@sxk.com', 'pw-god-123');
+    expect((await (await client.get('/api/home/media')).json()).cards.plan).toBeNull();
+    const trainingBefore = (await (await client.get('/api/home/media')).json()).cards.training;
+
+    const up = await upload('slot=card_plan&kind=image', JPG, 'image/jpeg', token);
+    expect(up.status).toBe(200);
+    const item = (await up.json()).item;
+    expect(item.slot).toBe('card_plan');
+    expect(item.url).toMatch(/^\/media\/home\/card_plan-\d+-[0-9a-f]{8}\.jpg\?v=\d+$/);
+
+    const before = homeFiles().length;
+    expect((await upload('slot=card_plan&kind=video', MP4, 'video/mp4', token)).status).toBe(400);
+    expect(homeFiles().length).toBe(before);
+
+    const pub = await (await client.get('/api/home/media')).json();
+    expect(pub.cards.plan.id).toBe(item.id);
+    expect(pub.cards.training).toEqual(trainingBefore);
+    expect(pub.banners.map((x: any) => x.id)).not.toContain(item.id);
+
+    await patch(item.id, { active: false }, token);
+    expect((await (await client.get('/api/home/media')).json()).cards.plan).toBeNull();
+  });
 });
 
 describe('首頁設定帶開關', () => {

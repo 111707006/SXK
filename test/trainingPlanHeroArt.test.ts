@@ -152,6 +152,6 @@ describe('結構', () => {
     expect(art).not.toContain('fetch(');
     const client = strip(readFileSync('src/home/homeMediaClient.ts', 'utf8'));
     expect(client.split("fetch('/api/home/media')").length - 1).toBe(1);
-    expect(client).toContain('if (!PRODUCT.features.home) return Promise.resolve(EMPTY_HOME_MEDIA);');
+    expect(client).toContain('if (!asksHomeMedia()) return Promise.resolve(EMPTY_HOME_MEDIA);');
   });
 });

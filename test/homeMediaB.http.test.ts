@@ -346,7 +346,7 @@ describe('T1 卡與登入頁的圖（公開端點）', () => {
   it('都沒設：與 A 沒設時同一個形狀，沒有 login 這個鍵', async () => {
     const resp = await client.get('/api/home/media');
     expect(resp.status).toBe(200);
-    expect(await resp.json()).toStrictEqual({ splash: null, banners: [], cards: { t1: null, training: null } });
+    expect(await resp.json()).toStrictEqual({ splash: null, banners: [], cards: { t1: null, training: null, plan: null } });
   });
 
   it('設了：cards.t1 與 login 各取啟用中排序最前的一張；廣告不在這一份裡', async () => {

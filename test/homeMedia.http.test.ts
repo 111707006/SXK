@@ -327,11 +327,11 @@ describe('首頁設定帶開關', () => {
 describe('登入頁的圖與廣告（12/21，ADR-0024）在專案 A', () => {
   it('後台列表帶 slots：原本四個＋登入頁的圖，沒有廣告', async () => {
     const body = await (await client.get('/api/admin/home-media', h(await login('god@sxk.com', 'pw-god-123')))).json();
-    expect(body.slots).toEqual(['splash', 'banner', 'card_t1', 'card_training', 'login']);
+    expect(body.slots).toEqual(['splash', 'banner', 'card_t1', 'card_training', 'card_plan', 'login']);
   });
 
   it('沒有登入頁的圖時，公開端點回的東西跟以前一個位元組都不差（沒有 login 這個鍵、素材沒有 companyId）', async () => {
-    expect(await (await client.get('/api/home/media')).text()).toBe('{"splash":null,"banners":[],"cards":{"t1":null,"training":null}}');
+    expect(await (await client.get('/api/home/media')).text()).toBe('{"splash":null,"banners":[],"cards":{"t1":null,"training":null,"plan":null}}');
     const token = await login('god@sxk.com', 'pw-god-123');
     await upload('slot=banner&kind=image', JPG, 'image/jpeg', token);
     const pub = await (await client.get('/api/home/media')).json();

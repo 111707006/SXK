@@ -39,7 +39,8 @@ export const CHILD_OFFLINE_ON = 'window.OFFLINE_FAMILY=true;';
  * 量表題目、計分、出處（含《森心康…量表》這類量表名）一個字不動。
  */
 export const CHILD_TEXT_PATCHES: readonly (readonly [from: string, to: string])[] = [
-  ['<title>森心康 · 儿童注意力与学习评估</title>', '<title>儿童注意力与学习评估</title>'],
+  // 模組的名字（客戶 2026-12-21 改名）：跟外殼的 `ADULT_PAGES.child.title` 同一句。
+  ['<title>森心康 · 儿童注意力与学习评估</title>', '<title>儿少ADHD注意力与执行功能筛查</title>'],
   ['aria-label="森心康评估首页"', 'aria-label="评估首页"'],
   ['<span>森心康</span></button>', '<span>儿少评估</span></button>'],
   ['<b>森心康</b><span>儿童注意力与学习评估</span>', '<b>儿童注意力与学习评估</b>'],

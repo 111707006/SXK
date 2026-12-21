@@ -32,3 +32,14 @@ describe('「添加医助」那一塊（客戶 2026-12-21：綠底白字）', ()
     expect(block).toMatch(/<img[^>]*\brounded-2xl\b/);
   });
 });
+
+describe('兒少 ADHD 模組的名字（客戶 2026-12-21）', () => {
+  it('外殼頁首、登入卡、那一張卡、選擇頁「儿少」卡的副標都取 ADULT_PAGES 的 title，不另外寫死', async () => {
+    const { ADULT_PAGES } = await import('../src/adhd/page');
+    expect(ADULT_PAGES.child.title).toBe('儿少ADHD注意力与执行功能筛查');
+    expect(shell).not.toContain('儿童注意力与学习评估');
+    expect(shell).toContain('{ADULT_PAGES.child.title}');
+    expect(shell).toContain('{ADULT_PAGES[childModule].title}');
+    expect(shell).toContain('const title = hostModule ? ADULT_PAGES[shown[0]].title : PLATFORM_TITLE;');
+  });
+});

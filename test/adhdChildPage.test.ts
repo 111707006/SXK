@@ -43,6 +43,9 @@ describe('兒少 ADHD 頁面（src/adhd/childPage.ts）', () => {
     expect(back).toBe(original);
     // 頁面外框不再出現品牌字與「離線版」；剩下的都是量表出處／量表名與機構功能（離線版走不到）。
     expect(patched).not.toMatch(/家长离线版|<title>森心康|<span>森心康<\/span>|<b>森心康<\/b>/);
+    // 網頁標題＝模組的名字（客戶 2026-12-21 改名），跟外殼同一句。
+    expect(patched).toContain(`<title>${ADULT_PAGES.child.title}</title>`);
+    expect(ADULT_PAGES.child.title).toBe('儿少ADHD注意力与执行功能筛查');
     // bridge 要在頁面所有 script 之前（頁面一載入就讀本機紀錄）。
     expect(patched.indexOf(childBridgeTag(V))).toBeLessThan(patched.indexOf('<script>'));
     expect(patched.indexOf(CHILD_OFFLINE_ON)).toBeLessThan(patched.indexOf('window.OFFLINE_FAMILY===true'));

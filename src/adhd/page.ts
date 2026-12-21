@@ -185,7 +185,8 @@ export const ADULT_PAGES: Record<AdultModule, AdultPage> = {
   child: {
     module: 'child',
     label: '儿少 ADHD 筛查',
-    title: '儿童注意力与学习评估',
+    // 客戶 2026-12-21 改名（原「儿童注意力与学习评估」）；兒少頁的 <title> 是同一句（`CHILD_TEXT_PATCHES`，測試比對）。
+    title: '儿少ADHD注意力与执行功能筛查',
     file: CHILD_PAGE_FILE,
     version: CHILD_PAGE_VERSION,
     bridgeFile: CHILD_BRIDGE_FILE,

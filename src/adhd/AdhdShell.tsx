@@ -118,19 +118,22 @@ function writeGroup(group: AgeGroup | null) {
   }
 }
 
-/** 頁尾的「添加医助」二維碼：後台上傳的那一張，沒有就用內建的（同 T1）。 */
+/**
+ * 頁尾的「添加医助」二維碼：後台上傳的那一張，沒有就用內建的（同 T1）。
+ * 客戶 2026-12-21：這一塊要顯眼 —— 綠底白字（主色 forest）；二維碼自己留在白色圓角底上，掃得到。
+ */
 function AssistantQr() {
   const src = useWecomQrSrc();
   if (src === null) return null;
   return (
-    <section id="assistant-qr" className="bg-white rounded-3xl border border-brand-stone/60 p-5 flex flex-col items-center gap-2 text-center">
-      <h2 className="text-sm font-black text-brand-forest">{ASSISTANT_QR_TITLE}</h2>
+    <section id="assistant-qr" className="bg-brand-forest text-white rounded-3xl p-6 flex flex-col items-center gap-3 text-center shadow-lg shadow-brand-forest/20">
+      <h2 className="text-base font-black text-white">{ASSISTANT_QR_TITLE}</h2>
       {src ? (
-        <img src={src} alt="医助二维码" className="w-40 h-40 rounded-2xl bg-white p-2 border border-brand-stone/60" />
+        <img src={src} alt="医助二维码" className="w-44 h-44 rounded-2xl bg-white p-2.5" />
       ) : (
-        <div className="w-40 h-40 rounded-2xl bg-white border border-brand-stone/60" aria-hidden="true" />
+        <div className="w-44 h-44 rounded-2xl bg-white" aria-hidden="true" />
       )}
-      <p className="text-xs leading-relaxed text-brand-charcoal/70">微信内长按二维码即可识别添加。</p>
+      <p className="text-xs leading-relaxed text-white/85">微信内长按二维码即可识别添加。</p>
     </section>
   );
 }

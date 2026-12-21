@@ -260,7 +260,7 @@ export default function AdhdShell() {
           {identity && <span className="text-xs text-brand-charcoal/70 hidden sm:inline">{identity}</span>}
           {ageHome && (
             <button type="button" onClick={() => pick(null)} className="text-xs font-bold text-brand-forest hover:underline cursor-pointer">
-              切换儿少／成人
+              回首页
             </button>
           )}
           <button

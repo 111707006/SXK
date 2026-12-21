@@ -1,3 +1,4 @@
+import { stripTierWordsDeep } from '../utils/tierWords';
 import React from 'react';
 import { DimensionScore, AssessmentStatus } from '../types';
 import {
@@ -176,7 +177,7 @@ export interface ReportBodyProps {
 export default function ReportBody({
   childName,
   scores,
-  aiReport,
+  aiReport: storedAiReport,
   isAiGenerated,
   reportId,
   t2Slot,
@@ -189,6 +190,8 @@ export default function ReportBody({
   noWeeklyPlan,
   ledoSummary,
 }: ReportBodyProps) {
+  /** 舊快照裡寫著「T2 深度评估」的，顯示時拿掉代號（客戶 2026-12-21，`src/utils/tierWords.ts`）。 */
+  const aiReport = React.useMemo(() => stripTierWordsDeep(storedAiReport), [storedAiReport]);
   /**
    * 新版 T1 報告（`T1_REPORT_REAL`）：看**快照**換版，不看開關（`src/t1report/shape.ts`）。
    * A、B 都是（2026-11-19 使用者把新版報告開給 B）：B 的伺服器開了 `T1_REPORT_REAL` 才產新版，舊快照照舊畫。
@@ -214,12 +217,17 @@ export default function ReportBody({
   const ui1022 = PRODUCT.features.ui1022;
   /**
    * 電腦版側欄工作台（VITE_DESKTOP_LAYOUT，只在家長端的 App 裡成立；後台、掃碼頁、列印永遠 false）：
-   * 同一組區塊兩兩並排（雷達圖｜作答的樣子、關聯圖｜歷次對照與接下来怎么做）。關著時兩個區塊照舊上下排。
+   * 同一組區塊排成兩欄（見下面的 `quad`）。關著時兩個區塊照舊上下排。
    */
   const desk = useDesktopLayout() && Boolean(ledoSummary);
-  const pair = (a: React.ReactNode, b: React.ReactNode) => desk
-    ? <div className="grid grid-cols-2 items-start gap-8"><div className="min-w-0 space-y-8">{a}</div><div className="min-w-0 space-y-8">{b}</div></div>
-    : <>{a}{b}</>;
+  /**
+   * 四塊：雷達圖、作答的樣子（含「接下来可以多练的」）、關聯圖、歷次對照與接下来怎么做。手機照這個順序上下排。
+   * 電腦版左欄放雷達圖、關聯圖、接下来怎么做，右欄整欄給「接下来可以多练的」——被標記的方面一多它就很長，
+   * 以前兩兩並排時雷達圖底下會空一大塊（客戶 2026-12-21）。
+   */
+  const quad = (radar: React.ReactNode, answers: React.ReactNode, links: React.ReactNode, next: React.ReactNode) => desk
+    ? <div className="grid grid-cols-2 items-start gap-8"><div className="min-w-0 space-y-8">{radar}{links}{next}</div><div className="min-w-0 space-y-8">{answers}</div></div>
+    : <>{radar}{answers}{links}{next}</>;
 
   return (
     <div className={ledoSummary
@@ -382,7 +390,7 @@ export default function ReportBody({
       )}
 
       {/* SECTION 3: 重点问题标注 KEY FINDINGS - 雷达图（電腦版與下一塊並排） */}
-      {pair(<RadarSection scores={scores} lang={rl} />, <>
+      {quad(<RadarSection scores={scores} lang={rl} />, <>
 
       {/*
         語言專項評估的入口原本在這裡，2026-10-11 依使用者要求從 T1 報告拿掉（「这个板块不要在 T1 报告中体现」）。
@@ -408,7 +416,7 @@ export default function ReportBody({
           {aiReport.criticalMetrics && <IntegrationGauges criticalMetrics={aiReport.criticalMetrics} />}
         </>
       )}
-      </>)}
+      </>, <>
 
       {/* 2. Interactive Synaptic Connection Topology Diagram & Pathway Analysis */}
       {/*
@@ -421,7 +429,7 @@ export default function ReportBody({
         （使用者 2026-10-08「照你想法」）。換成「九大能力关联图」（使用者 2026-10-08）：九個能力照判定上色、十二條固定的關聯。
         舊版報告照舊。
       */}
-      {pair(<>{real ? (
+      {real ? (
         <AbilityLinksMap scores={scores} lang={rl} />
       ) : (
         <div className="space-y-4">

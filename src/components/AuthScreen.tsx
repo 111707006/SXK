@@ -10,7 +10,7 @@ import { trFor, useLang } from '../i18n/lang';
 import { serverErrorText } from '../i18n/serverErrors';
 import { useEmailLogin } from '../utils/authConfig';
 import { normalizeEmail } from '../utils/emailAddress';
-import { replaceableArt, useHomeMedia } from '../home/homeMediaClient';
+import { asksHomeMedia, replaceableArt, useHomeMedia } from '../home/homeMediaClient';
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, ArrowRight, CheckCircle2, ShieldCheck, Smartphone, KeyRound, Mail } from 'lucide-react';
 
@@ -211,6 +211,12 @@ export default function AuthScreen({ onAuthSuccess, dbConfigured, wide = false, 
       {!ledo && <div className="absolute top-0 right-0 w-32 h-32 bg-brand-sage/10 rounded-full blur-2xl -mr-16 -mt-16" />}
       {!ledo && <div className="absolute bottom-0 left-0 w-24 h-24 bg-brand-beige/40 rounded-full blur-xl -ml-12 -mb-12" />}
 
+      {/* 手機版（單欄那張卡）最上面也放登入頁的圖（使用者 2026-12-21）：同一個槽位 login，沒設用內建的圖；框先佔好位置，圖到了不會跳。成人篩查不放。 */}
+      {ledo && !desk && asksHomeMedia() && (
+        <div id="auth-mobile-art" className="relative -mx-6 -mt-6 mb-4 aspect-[16/9] overflow-hidden bg-ledo-accent-soft">
+          {loginArt && <img src={loginArt} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />}
+        </div>
+      )}
       <div className={`relative z-10 ${ledo ? 'space-y-4' : 'space-y-6'}`}>
         {ledo && (
           <div className="mt-2 space-y-2">

@@ -107,11 +107,12 @@ describe('APP_MODE=adhd 的路由', () => {
     expect(await js.text()).toContain("var MODULE = CHILD ? 'psych_child' : 'psych'");
   });
 
-  it('/psych-child/ 回兒童青少年版，品牌字與「本机离线版」換掉，</body> 前多一行它自己的 bridge', async () => {
+  it('/psych-child/ 回兒少版，品牌字與「本机离线版」換掉，</body> 前多一行它自己的 bridge', async () => {
     const res = await client.get('/psych-child/');
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain('<title>情绪行为综合筛查量表（儿童青少年版）</title>');
+    expect(html).toContain('<title>情绪行为综合筛查量表（儿少版）</title>');
+    expect(html).not.toContain('儿童青少年版');
     expect(html).not.toContain('森核康');
     expect(html).not.toContain('离线版');
     expect(html).not.toContain('本页面不会自动保存或上传资料');

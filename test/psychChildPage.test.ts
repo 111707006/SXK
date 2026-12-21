@@ -2,7 +2,15 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ADULT_PAGES, CHILD_MODULE_OF, PSYCH_CHILD_TEXT_PATCHES, documentTitleForHost, patchPage } from '../src/adhd/page';
+import {
+  ADULT_PAGES,
+  CHILD_MODULE_OF,
+  PSYCH_CHILD_GRADE_PATCHES,
+  PSYCH_CHILD_TEXT_PATCHES,
+  PSYCH_TEXT_PATCHES,
+  documentTitleForHost,
+  patchPage,
+} from '../src/adhd/page';
 import { buildPageFiles } from '../src/adhd/pageFiles';
 import { checkModulePayload } from '../src/adhd/payload';
 import { PSYCH_AREAS, checkPsychChildPayload, checkPsychPayload, psychChildResult } from '../src/adhd/psychPayload';
@@ -42,6 +50,120 @@ describe('兒童青少年版頁面', () => {
     const [first] = PSYCH_CHILD_TEXT_PATCHES[0];
     expect(() => patchPage(page, original.replace(first, ''), 'abcdef012345')).toThrow(/要換的字/);
   });
+
+  it('這一版叫「儿少版」（客戶 2026-12-21 第二輪）：外殼的名字、網頁標題、頁首、頁尾、報告與同意書標題用的 VER', () => {
+    expect(page.title).toBe('情绪行为综合筛查（儿少版）');
+    const { html } = buildPageFiles(ROOT, page);
+    expect(html).not.toContain('儿童青少年版');
+    expect(html).toContain('<title>情绪行为综合筛查量表（儿少版）</title>');
+    expect(html).toContain('<div class="who"><b>情绪行为综合筛查量表</b><span>儿少版</span></div>');
+    expect(html).toContain('<footer>情绪行为综合筛查量表（儿少版）。');
+    expect(html).toContain("const VER=adult?'成人版':'儿少版';");
+    expect(html).toContain("<h1>'+TITLE+'（'+VER+'）</h1>");
+    // 專科的名字不是版本名，照原檔。
+    expect(html).toContain('儿童青少年心理科、发育行为儿科医生或心理专业人员');
+  });
+
+  it('個案編號不給受評者看（客戶 2026-12-21 第二輪）：與成人版同一條 CSS，節點與編號本身都還在', () => {
+    const { html } = buildPageFiles(ROOT, page);
+    expect(html).toContain('html:not(.sxk-staff) .codebox,html:not(.sxk-staff) .rcode{display:none!important}');
+    expect(html.indexOf('html:not(.sxk-staff) .codebox')).toBeLessThan(html.indexOf('</style>'));
+    expect(html).toContain('<div class="codebox"><span>个案编号</span><b id="code"></b></div>');
+    expect(html).toContain("$('code').textContent=c.code;");
+    expect(html).toContain("<div class=\"rcode\"><span>个案编号</span><b>'+esc(c.code)+'</b></div>");
+    expect(html).toContain('&&c.code.trim().length>0}');
+  });
+
+  it('分數條沒填滿的那一段是白的（客戶 2026-12-21 第二輪）', () => {
+    const { html } = buildPageFiles(ROOT, page);
+    expect(html).toContain('.sbar{height:11px;background:#fff;border-radius:6px;overflow:hidden}');
+    expect(html).toContain('.srow.on{background:#f4eadd}');
+  });
+
+  it('成人版要換的那幾句，兒少版一句不少', () => {
+    for (const patch of PSYCH_TEXT_PATCHES) expect(PSYCH_CHILD_TEXT_PATCHES).toContainEqual(patch);
+  });
+});
+
+/**
+ * 客戶 2026-12-21 第二輪：「儿少结果同步成人版：部分关注…等」。每一列右邊的標籤從作答用語（部分／大部分）改成成人版的
+ * 關注程度；分法、用詞、顏色都拿成人原檔逐句比對（成人版換了，這裡會紅）。只改顯示：計分與整體結論不動。
+ */
+describe('兒少版：各方面的分級照成人版', () => {
+  const adult = readFileSync(join(ROOT, ADULT_PAGES.psych.file), 'utf8');
+  const { html } = buildPageFiles(ROOT, page);
+  const adultHtml = buildPageFiles(ROOT, ADULT_PAGES.psych).html;
+  const line = (text: string, start: string) => {
+    const at = text.indexOf(start);
+    expect(at, start).toBeGreaterThan(-1);
+    return text.slice(at, text.indexOf(';', at) + 1);
+  };
+
+  it('原檔寫的是作答用語（五級），成人原檔寫的是關注程度（四級）', () => {
+    expect(original).toContain("const lv=i=>'<span class=\"lv h'+i+'\">'+LEVELS[i]+'</span>';");
+    expect(adult).toContain("const lv=i=>'<span class=\"lv h'+i+'\">'+ATTENTION[i]+'</span>';");
+    for (const [from] of PSYCH_CHILD_GRADE_PATCHES) expect(original.split(from).length, from).toBe(2);
+  });
+
+  it('用詞、門檻、分數條的顏色、標籤的顏色：站上兩版逐句相同', () => {
+    for (const start of ['const ATTENTION=', 'const attention=d=>', 'const LEVEL_FILL=', 'const lv=i=>']) {
+      expect(line(html, start), start).toBe(line(adultHtml, start));
+    }
+    expect(line(html, 'const ATTENTION=')).toBe("const ATTENTION=['常规关注','适度关注','进一步关注','重点关注'];");
+    expect(line(html, 'const attention=d=>')).toBe(
+      'const attention=d=>Math.max(d.score>=16?3:d.score>=11?2:d.score>=6?1:0,d.high?1:0);',
+    );
+    const lvCss = (text: string) => text.slice(text.indexOf('.lv.h0{'), text.indexOf('\n', text.indexOf('.lv.h0{'))).trim();
+    expect(lvCss(html)).toBe(lvCss(adultHtml));
+    expect(html).not.toContain('.lv.h4');
+  });
+
+  it('每一列與「需要重点关注的方面」的標籤都用關注程度；頁面裡不再有 d.level 的標籤', () => {
+    expect(html).toContain("background:'+LEVEL_FILL[attention(d)]+'");
+    expect(html).toContain("</b>'+lv(attention(d))+'</div>'");
+    expect(html).toContain("'</b>'+lv(attention(d))+'</header>");
+    expect(html).not.toContain('lv(d.level)');
+    expect(html).not.toContain('LEVEL_FILL[d.level]');
+  });
+
+  it('欄寬照成人版（四個字的標籤）：桌面、手機、列印三處', () => {
+    for (const css of [
+      'grid-template-columns:166px minmax(36px,1fr) 48px 82px;',
+      '.srow{grid-template-columns:minmax(0,1fr) 48px 82px}',
+      '.srow{grid-template-columns:140px minmax(36px,1fr) 42px 70px;',
+    ]) {
+      expect(html, css).toContain(css);
+      expect(adultHtml, css).toContain(css);
+    }
+  });
+
+  it('只改顯示：計分、哪幾列有底色、整體結論、作答的五個選項都照原檔', () => {
+    for (const kept of [
+      'const score=known>=4?Math.round(sum*5/known):null,high=scored.some(n=>n>=3);',
+      'const focus=keys.filter(k=>{const d=domainData(c.screen[k]);return d.score>=6||d.high});',
+      'const tier=!focus.length?0:focus.length>=3||focus.some(k=>domainData(c.screen[k]).score>=11)?2:1;',
+      "return ['目前各方面暂未达到重点关注程度'",
+      "'<div class=\"srow'+(s.focus.includes(k)?' on':'')+'\">",
+      "const UNSURE=5,LEVELS=['无','少部分','部分','大部分','一直'];",
+    ]) {
+      expect(original, kept).toContain(kept);
+      expect(html, kept).toContain(kept);
+    }
+  });
+
+  it('有底色的列＝標籤不是「常规关注」的列（focus 的條件就是 attention>0），窮舉分數與「有一題大部分以上」', () => {
+    const attention = (d: { score: number | null; high: boolean }) =>
+      Math.max(d.score! >= 16 ? 3 : d.score! >= 11 ? 2 : d.score! >= 6 ? 1 : 0, d.high ? 1 : 0);
+    for (const score of [null, ...Array.from({ length: 21 }, (_, i) => i)]) {
+      for (const high of [false, true]) {
+        const focus = score! >= 6 || high;
+        expect(attention({ score, high }) > 0, `${score} ${high}`).toBe(focus);
+      }
+    }
+  });
+});
+
+describe('兒少版頁面：bridge 的探針、頁面自己的規則', () => {
 
   it('bridge 依賴的全域都在原檔裡', () => {
     for (const p of page.probes) expect(original.includes(p.text), p.name).toBe(true);
@@ -168,10 +290,20 @@ describe('bridge：兒童青少年版', () => {
     return { consent: (win.consentHtml as () => string)(), posted };
   }
 
-  it('兒童版：同意書用頁面自己的，存檔帶 psych_child', () => {
+  it('兒少版：同意書與成人版同一份（客戶 2026-12-21 第二輪），只有標題寫「儿少版」；存檔帶 psych_child', () => {
     const r = run('/psych-child/');
-    expect(r.consent).toBe('頁面自己的同意書');
+    const adult = run('/psych/');
+    expect(r.consent).not.toContain('頁面自己的同意書');
+    expect(r.consent).toContain('<h3>心理自评知情同意书（儿少版）</h3>');
+    expect(r.consent).not.toContain('成人版');
+    expect(r.consent).toBe(adult.consent.replace('心理自评知情同意书（成人版）', '心理自评知情同意书（儿少版）'));
+    expect(r.consent).toContain('data-action="consentYes"');
+    expect(r.consent).toContain('data-action="consentClose"');
     expect(JSON.parse(r.posted[0]).module).toBe('psych_child');
+  });
+
+  it('兒少版基本資料那一格的勾選句照原檔：「监护人与本人已阅读并同意」', () => {
+    expect(buildPageFiles(ROOT, page).html).toContain("(adult?'我已阅读并同意':'监护人与本人已阅读并同意')");
   });
 
   it('成人版照舊：同意書換成客戶的成人版，存檔帶 psych', () => {

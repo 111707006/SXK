@@ -101,6 +101,9 @@ const PSYCH_CHILD_PROBES: readonly { name: string; text: string }[] = [
   { name: '兒童青少年版題本', text: '"kind":"child"' },
   { name: '報告區塊', text: 'id="s-report"' },
   { name: '頁尾「资料不会自动保存或上传」', text: '资料不会自动保存或上传；档案含个人与健康相关资料，请妥善保管。' },
+  // 知情同意書 2026-12-21 起與成人版同一份（bridge 換掉 consentHtml）。
+  { name: 'consentHtml（知情同意書）', text: 'function consentHtml(){' },
+  { name: '打開同意書的對話框', text: "$('dlg').innerHTML=consentHtml()" },
   { name: '同意書的兩顆鈕', text: "if(a==='consentYes')" },
   { name: '「读取已保存的档案」', text: "<div class=\"minor\">'+btn('load','读取已保存的档案','textlink')+'</div>" },
   { name: '報告最後的「保存档案」', text: "btn('save','保存档案')" },
@@ -108,18 +111,77 @@ const PSYCH_CHILD_PROBES: readonly { name: string; text: string }[] = [
 ];
 
 /**
- * 兒童青少年版站上要換的字：原檔寫了機構名「森核康」與「本机离线版」，同意書說「不会自动保存或上传」，
+ * 情緒行為篩查兩版（成人、兒少）站上都要換的字（客戶 2026-12-21 第二輪）。兩份原檔是同一套程式，這幾句一字不差、各恰好一次。
+ *
+ * 1. **個案編號不給受評者看**：頁首那一格（`.codebox`）與報告右上角（`.rcode`）藏起來。編號照樣產生、照樣存
+ *    （頁面的 `profileReady` 要 `c.code`、`drawTop` 要寫 `#code`，節點不能拿掉），所以只加一條 CSS；寫在頁面自己的
+ *    `<style>` 裡，一開頁就是藏的（不等 bridge 載完才藏）、列印也藏（`!important` 蓋過原檔列印那條 `.rcode{display:block}`）。
+ *    後台只讀（`?admin-view=`）照舊看得到：`psychBridge.js` 在 `<html>` 加 `sxk-staff`。
+ * 2. **分數條沒填滿的那一段是白的**（原檔淡灰 #e6eae2）；「需要关注」那一列的底色照舊。
+ * 3. 兒少那一版叫「儿少版」（原檔「儿童青少年版」）：`VER`（報告標題、同意書標題用它）、成人頁年齡不符時「请改用……」那一句。
+ */
+const PSYCH_SHARED_TEXT_PATCHES: readonly (readonly [from: string, to: string])[] = [
+  [
+    '.codebox{flex:none;text-align:right;',
+    'html:not(.sxk-staff) .codebox,html:not(.sxk-staff) .rcode{display:none!important}.codebox{flex:none;text-align:right;',
+  ],
+  ['.sbar{height:11px;background:#e6eae2;', '.sbar{height:11px;background:#fff;'],
+  ["const VER=adult?'成人版':'儿童青少年版';", "const VER=adult?'成人版':'儿少版';"],
+  ['请改用儿童青少年版', '请改用儿少版'],
+];
+
+/** 成人版站上要換的字：只有兩版共用的那幾句。 */
+export const PSYCH_TEXT_PATCHES: readonly (readonly [from: string, to: string])[] = PSYCH_SHARED_TEXT_PATCHES;
+
+/**
+ * 兒少版的各方面分級照成人版（客戶 2026-12-21 第二輪：「儿少结果同步成人版：部分关注…等」）。原檔每一列右邊的標籤寫的是
+ * 作答用語（无／少部分／部分／大部分／一直，`d.level`）；成人版寫關注程度（常规关注／适度关注／进一步关注／重点关注：
+ * 0–5、6–10、11–15、16–20 分，任一題達「大部分」以上至少適度關注）。這裡把成人原檔的 `ATTENTION`／`attention`／四色
+ * `LEVEL_FILL`／`.lv` 的顏色原樣搬過來（測試拿成人原檔逐句比對），標籤與分數條改用它；欄寬照成人版（四個字比三個字寬）。
+ *
+ * **只改顯示**：計分（`domainData`）、哪幾列有底色與「需要重点关注的方面」列哪幾個（`state()` 的 `focus`：≥6 分或有一題
+ * 「大部分」以上——恰好就是 `attention(d)>0`）、整體結論（`tier`、`summary`）、存檔的內容都沒動，
+ * 後台列表與導出照舊（`psychPayload.ts` 的 `psychChildResult`）。
+ */
+export const PSYCH_CHILD_GRADE_PATCHES: readonly (readonly [from: string, to: string])[] = [
+  [
+    "const LEVEL_FILL=['#a9c3a0','#e3cf9f','#c9a572','#a57c52','#6f4a30'];",
+    "const ATTENTION=['常规关注','适度关注','进一步关注','重点关注'];" +
+      'const attention=d=>Math.max(d.score>=16?3:d.score>=11?2:d.score>=6?1:0,d.high?1:0);' +
+      "const LEVEL_FILL=['#a9c3a0','#d9bd8a','#a57c52','#6f4a30'];",
+  ],
+  ["const lv=i=>'<span class=\"lv h'+i+'\">'+LEVELS[i]+'</span>';", "const lv=i=>'<span class=\"lv h'+i+'\">'+ATTENTION[i]+'</span>';"],
+  [
+    "background:'+LEVEL_FILL[d.level]+'\"></i></div><b>'+d.score+'<small>/20</small></b>'+lv(d.level)+'</div>'",
+    "background:'+LEVEL_FILL[attention(d)]+'\"></i></div><b>'+d.score+'<small>/20</small></b>'+lv(attention(d))+'</div>'",
+  ],
+  ["'</b>'+lv(d.level)+'</header>", "'</b>'+lv(attention(d))+'</header>"],
+  [
+    '.lv.h2{background:#dcc095;color:#3d2607}.lv.h3{background:#98704b;color:#fff}.lv.h4{background:#65412a;color:#fff}',
+    '.lv.h2{background:#8a6140;color:#fff}.lv.h3{background:#5c3a24;color:#fff}',
+  ],
+  ['grid-template-columns:166px minmax(36px,1fr) 48px 58px;', 'grid-template-columns:166px minmax(36px,1fr) 48px 82px;'],
+  ['.srow{grid-template-columns:minmax(0,1fr) 48px 58px}', '.srow{grid-template-columns:minmax(0,1fr) 48px 82px}'],
+  ['.srow{grid-template-columns:140px minmax(36px,1fr) 42px 50px;', '.srow{grid-template-columns:140px minmax(36px,1fr) 42px 70px;'],
+];
+
+/**
+ * 兒少版站上要換的字：原檔寫了機構名「森核康」與「本机离线版」，同意書說「不会自动保存或上传」，
  * 在我們站上都不對（同兒少 ADHD，品牌字不出現在 arscreen）。量表題目、計分、報告內容一個字不動；
  * 頁尾後半那一句由 bridge 換（兩版共用 `psychBridge.js` 的 OLD_FOOTER）。
+ * 客戶 2026-12-21 第二輪：這一版一律叫「儿少版」（網頁標題、頁首、頁尾；報告與同意書的標題見上面的 `VER`）。
+ * 同意書 2026-12-21 起由 bridge 整份換成與成人版同一份；下面「资料与隐私」那一條留著，bridge 沒載到時頁面自己那一份也不說錯話。
  */
 export const PSYCH_CHILD_TEXT_PATCHES: readonly (readonly [from: string, to: string])[] = [
-  ['<title>森核康 · 情绪行为综合筛查量表（儿童青少年版）</title>', '<title>情绪行为综合筛查量表（儿童青少年版）</title>'],
+  ...PSYCH_SHARED_TEXT_PATCHES,
+  ...PSYCH_CHILD_GRADE_PATCHES,
+  ['<title>森核康 · 情绪行为综合筛查量表（儿童青少年版）</title>', '<title>情绪行为综合筛查量表（儿少版）</title>'],
   [
     '<span class="seal">森</span><div class="who"><b>情绪行为综合筛查量表</b><span>森核康 · 儿童青少年版</span>',
-    '<div class="who"><b>情绪行为综合筛查量表</b><span>儿童青少年版</span>',
+    '<div class="who"><b>情绪行为综合筛查量表</b><span>儿少版</span>',
   ],
   ['<header class="rhead"><div><span>森核康</span><h1>', '<header class="rhead"><div><h1>'],
-  ['<footer>森核康 · 情绪行为综合筛查量表（儿童青少年版）（本机离线版）。', '<footer>情绪行为综合筛查量表（儿童青少年版）。'],
+  ['<footer>森核康 · 情绪行为综合筛查量表（儿童青少年版）（本机离线版）。', '<footer>情绪行为综合筛查量表（儿少版）。'],
   [
     "['资料与隐私','本页面不会自动保存或上传资料。只有按下「保存档案」时才会在本机生成文件，内容包含姓名、出生日期和健康相关信息，请妥善保管，只交给您同意的专业人员。法律法规另有规定，或涉及生命安全的紧急情况除外。']",
     "['资料与隐私','完成作答后，结果会保存到您登录的账号，内容包含姓名、出生日期和健康相关信息，登录后可以再次查看；平台仅限经授权的工作人员在必要范围内查看。法律法规另有规定，或涉及生命安全的紧急情况除外。']",
@@ -180,6 +242,7 @@ export const ADULT_PAGES: Record<AdultModule, AdultPage> = {
       { name: '報告最後的「保存档案」', text: "btn('save','保存档案','primary')" },
       { name: '「开始新的填写」的確認（bridge 換掉「先保存档案」那一句）', text: "confirm('开始新的填写会清空本页内容。需要保留请先「保存档案」。继续？')" },
     ],
+    textPatches: PSYCH_TEXT_PATCHES,
   },
   // 兒少 ADHD（使用者 2026-12-13）：沒有自己的子網域，從 `adhd.` 的「儿少／成人」選擇頁進（`AdhdShell.tsx`）。
   child: {
@@ -200,7 +263,8 @@ export const ADULT_PAGES: Record<AdultModule, AdultPage> = {
   psych_child: {
     module: 'psych_child',
     label: '儿少情绪行为筛查',
-    title: '情绪行为综合筛查（儿童青少年版）',
+    // 客戶 2026-12-21 第二輪：「儿童青少年版」一律叫「儿少版」。
+    title: '情绪行为综合筛查（儿少版）',
     file: 'PSY/情绪行为综合筛查量表_儿童青少年版_20261217.html',
     version: 'SXK-PSY-12-v2-child-20261217',
     bridgeFile: 'src/adhd/psychBridge.js',

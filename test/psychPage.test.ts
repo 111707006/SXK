@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ADULT_PAGES, bridgeTag, moduleForHost, patchPage } from '../src/adhd/page';
+import { ADULT_PAGES, PSYCH_TEXT_PATCHES, bridgeTag, moduleForHost, patchPage } from '../src/adhd/page';
 import { buildPageFiles } from '../src/adhd/pageFiles';
 import { recolorPage } from '../src/adhd/recolor';
 import { PSYCH_AREAS, checkPsychPayload, psychResult } from '../src/adhd/psychPayload';
@@ -16,11 +16,43 @@ const fixture = JSON.parse(readFileSync(join(__dirname, 'fixtures/psychPayload.j
  * 成人心理（情緒行為綜合篩查量表·成人版，2026-12-02）：客戶原檔換色＋一行 bridge；列表的結論照頁面的規則算。
  */
 describe('成人心理頁面：客戶原檔換色＋一行 bridge', () => {
-  it('站上那一份＝換過色的原檔在 </body> 前多一段它自己的 bridgeTag', () => {
+  it('站上那一份＝換過字（PSYCH_TEXT_PATCHES）、換過色的原檔在 </body> 前多一段它自己的 bridgeTag，其他位元組不動', () => {
     const { html, bridgeVersion } = buildPageFiles(ROOT, page);
-    const recolored = recolorPage(original);
+    let text = original;
+    for (const [from, to] of PSYCH_TEXT_PATCHES) {
+      expect(text.split(from), from).toHaveLength(2);
+      text = text.replace(from, to);
+    }
+    const recolored = recolorPage(text);
     const at = recolored.indexOf('</body>');
     expect(html).toBe(recolored.slice(0, at) + bridgeTag(bridgeVersion, '/psych/bridge.js') + recolored.slice(at));
+  });
+
+  it('個案編號不給受評者看（客戶 2026-12-21 第二輪）：頁首那一格與報告右上角藏起來，列印也藏；節點與編號本身都還在', () => {
+    const { html } = buildPageFiles(ROOT, page);
+    expect(html).toContain('html:not(.sxk-staff) .codebox,html:not(.sxk-staff) .rcode{display:none!important}');
+    // 藏的那一條在頁面自己的 <style> 裡（一開頁就藏，不等 bridge），而且蓋得過列印那條 .rcode{display:block}。
+    expect(html.indexOf('html:not(.sxk-staff) .codebox')).toBeLessThan(html.indexOf('</style>'));
+    expect(html).toContain('.rcode{text-align:right;display:block}');
+    // 頁面照樣產生、寫進 #code、存進檔案：只藏不拿掉。
+    expect(html).toContain('<b id="code"></b>');
+    expect(html).toContain("$('code').textContent=c.code;");
+    expect(html).toContain('c.code=newCode()');
+    expect(html).toContain("<div class=\"rcode\"><b>'+esc(c.code)+'</b></div>");
+  });
+
+  it('分數條沒填滿的那一段是白的（客戶 2026-12-21 第二輪）；「需要关注」那一列的底色照舊', () => {
+    expect(original).toContain('.sbar{height:11px;background:#e6eae2;border-radius:6px;overflow:hidden}');
+    const { html } = buildPageFiles(ROOT, page);
+    expect(html).toContain('.sbar{height:11px;background:#fff;border-radius:6px;overflow:hidden}');
+    expect(html).toContain('.srow.on{background:#f4eadd}');
+  });
+
+  it('提到兒少那一版都寫「儿少版」（客戶 2026-12-21 第二輪）', () => {
+    const { html } = buildPageFiles(ROOT, page);
+    expect(html).not.toContain('儿童青少年版');
+    expect(html).toContain('18 岁及以上，请改用儿少版');
+    expect(html).toContain('<title>情绪行为综合筛查量表（成人版）</title>');
   });
 
   it('bridge 依賴的全域都在客戶原檔裡；少一個就丟錯', () => {
@@ -109,11 +141,12 @@ describe('bridge：頁尾、知情同意書、拿掉讀檔與保存檔案', () =
     const footer = { textContent: footerText };
     const styles: string[] = [];
     const asked: string[] = [];
+    const root: { style: object; className: string } = { style: {}, className: '' };
     const win: Record<string, unknown> = {
       location: { search, pathname: '/psych/', replace() {} },
       localStorage: { getItem: () => 'token' },
       document: {
-        documentElement: { style: {} },
+        documentElement: root,
         querySelectorAll: (sel: string) => (sel === 'footer' ? [footer] : []),
         createElement: () => ({ style: {}, setAttribute() {} }),
         head: { appendChild: (el: { textContent?: string }) => styles.push(el.textContent ?? '') },
@@ -130,12 +163,18 @@ describe('bridge：頁尾、知情同意書、拿掉讀檔與保存檔案', () =
     win.window = win;
     runInNewContext(bridge, win);
     (win.confirm as (m: string) => boolean)(oldConfirm);
-    return { footer: footer.textContent, consent: (win.consentHtml as () => string)(), css: styles.join('\n'), asked };
+    return { footer: footer.textContent, consent: (win.consentHtml as () => string)(), css: styles.join('\n'), asked, rootClass: root.className };
   }
 
   it('原句真的在客戶原檔裡（測試沒有對著空字串跑）', () => {
     expect(footerText).toContain('资料不会自动保存或上传');
     expect(original).toContain(`confirm('${oldConfirm}')`);
+  });
+
+  it('個案編號：只有後台只讀在 <html> 加 sxk-staff（看得到編號），作答與受評者只讀都不加', () => {
+    expect(run('').rootClass).not.toContain('sxk-staff');
+    expect(run('?view=1').rootClass).not.toContain('sxk-staff');
+    expect(run('?admin-view=1').rootClass.split(' ')).toContain('sxk-staff');
   });
 
   for (const [mode, search] of [['作答', ''], ['受評者只讀', '?view=1'], ['後台只讀', '?admin-view=1']]) {

@@ -779,7 +779,7 @@ CREATE TABLE IF NOT EXISTS `home_media` (
   `poster_url` VARCHAR(255) NULL,
   -- 点下去去哪里：站内路径或 https 网址（src/homeMedia/shape.ts 的 isSafeMediaLink）；NULL＝不连。
   `link` VARCHAR(500) NULL,
-  -- 只有 slot='ad' 用：NULL＝预设广告；填了＝那一家合作公司自己的广告（迁移 2026-12-21-home-media-login-ads.sql）。
+  -- 只有 slot='ad' 用：NULL＝预设广告；填了＝那一家合作公司自己的广告（迁移 2026-12-21-home-media-login-ad.sql）。
   `company_id` INT UNSIGNED NULL,
   `sort_order` INT NOT NULL DEFAULT 0,
   `active` TINYINT(1) NOT NULL DEFAULT 1,

@@ -3,8 +3,13 @@
 -- 日期：2026-12-21
 -- ============================================================
 --
--- 只把 ENUM 加长（原本四个值的顺序与意思不变）、加一个可空的栏位；不删、不改既有资料。
--- **完全可以重复执行**：MODIFY 成同一个定义没有副作用；加栏位先查 information_schema，已经有了就跳过。
+-- 只把 ENUM 加长（原有的值、顺序与意思不变）、加一个可空的栏位；不删、不改既有资料。
+-- **完全可以重复执行**：slot 已经有 login、ad 就不动；加栏位先查 information_schema，已经有了就跳过。
+--
+-- 【为什么不直接写 MODIFY ... ENUM(整串)】
+-- 同一天另一份迁移（2026-12-21-home-media-card-plan.sql）也在加长这个 ENUM。MODIFY 写死整串的话，后跑的那一份
+-- 会把先跑的那一份加的值删掉（那个 slot 的列会写不进去）。所以这里**读栏位现在的定义**，缺哪个值就接在最后面，
+-- 别人加的值原样留着，两份谁先谁后都可以。三个库的值顺序因此可能不一样，不影响：程式只认值的名字。
 --
 --   node deploy/migrate.mjs            ← 只检查
 --   node deploy/migrate.mjs --confirm  ← 真的执行
@@ -23,8 +28,18 @@
 -- 填了＝那一家合作公司自己的广告（有启用中的就只看自己的）。其他 slot 一律 NULL。
 -- 不设外键：这张表不含任何家长资料，公司不在了那几列只是再也对不上任何人。
 
--- 与 deploy/schema.sql 的 CREATE TABLE `home_media` 一致（test/homeMediaShape.test.ts 比对）。
-ALTER TABLE `home_media` MODIFY `slot` ENUM('splash','banner','card_t1','card_training','login','ad') NOT NULL;
+-- 加完之后 slot 含 deploy/schema.sql 的 CREATE TABLE `home_media` 列的这几个值（test/homeMediaShape.test.ts 比对）。
+SET @slot_now := (
+  SELECT COLUMN_TYPE FROM information_schema.COLUMNS
+   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'home_media' AND COLUMN_NAME = 'slot'
+);
+SET @slot_new := @slot_now;
+SET @slot_new := IF(LOCATE('''login''', @slot_new) = 0, CONCAT(LEFT(@slot_new, CHAR_LENGTH(@slot_new) - 1), ',''login'')'), @slot_new);
+SET @slot_new := IF(LOCATE('''ad''', @slot_new) = 0, CONCAT(LEFT(@slot_new, CHAR_LENGTH(@slot_new) - 1), ',''ad'')'), @slot_new);
+SET @sql := IF(@slot_new <> @slot_now, CONCAT('ALTER TABLE `home_media` MODIFY `slot` ', @slot_new, ' NOT NULL'), 'SELECT 1');
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
 
 SET @has_col := (
   SELECT COUNT(*) FROM information_schema.COLUMNS
@@ -38,6 +53,7 @@ DEALLOCATE PREPARE stmt;
 -- 验证（deploy/migrate.mjs 跑这几句，_ok 必须回 1）
 SELECT COUNT(*) AS home_media_login_ad_slots_ok FROM information_schema.COLUMNS
  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'home_media' AND COLUMN_NAME = 'slot'
-   AND COLUMN_TYPE = 'enum(''splash'',''banner'',''card_t1'',''card_training'',''login'',''ad'')';
+   AND COLUMN_TYPE LIKE 'enum(%' AND COLUMN_TYPE LIKE '%''login''%' AND COLUMN_TYPE LIKE '%''ad''%'
+   AND COLUMN_TYPE LIKE '%''splash''%' AND COLUMN_TYPE LIKE '%''banner''%' AND COLUMN_TYPE LIKE '%''card_t1''%' AND COLUMN_TYPE LIKE '%''card_training''%';
 SELECT COUNT(*) AS home_media_company_id_ok FROM information_schema.COLUMNS
  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'home_media' AND COLUMN_NAME = 'company_id' AND IS_NULLABLE = 'YES';

@@ -117,7 +117,10 @@ describe('schema 與遷移', () => {
     expect(lines[at - 1].trim().startsWith('-- ')).toBe(true);
     expect(lines[at - 2].trim()).toBe('`link` VARCHAR(500) NULL,');
     const withoutCompany = [...lines.slice(0, at - 1), ...lines.slice(at + 1)].join('\n');
-    expect(block(migration).replace(SLOT_V1, `${SLOT_V3},`)).toBe(withoutCompany);
+    // slot 那一行：schema.sql 列的值要含 12/21 加完的那幾個（別的遷移再加值時只動 schema.sql 那一行）。
+    const slotLine = lines.find(l => l.trim().startsWith('`slot` ENUM('))!.trim();
+    for (const v of ['splash', 'banner', 'card_t1', 'card_training', 'login', 'ad']) expect(slotLine).toContain(`'${v}'`);
+    expect(block(migration).replace(SLOT_V1, slotLine)).toBe(withoutCompany);
     expect(migration).not.toMatch(/ALTER TABLE|DROP /);
   });
 
@@ -125,13 +128,31 @@ describe('schema 與遷移', () => {
     expect(statements(read('deploy/migrations/2026-11-07-home-media-cards.sql'))).toEqual([`ALTER TABLE \`home_media\` MODIFY ${SLOT_V2};`]);
   });
 
-  it('12/21 的遷移只加不刪：MODIFY slot 成 schema.sql 的那一個、company_id 加在 link 後面（已經有就跳過）', () => {
-    const migration = read('deploy/migrations/2026-12-21-home-media-login-ads.sql');
-    expect(statements(migration)).toEqual([`ALTER TABLE \`home_media\` MODIFY ${SLOT_V3};`]);
+  it('12/21 的遷移只加不刪：slot 從欄位現在的定義接上 login、ad（不寫死整串）、company_id 加在 link 後面（已經有就跳過）', () => {
+    const migration = read('deploy/migrations/2026-12-21-home-media-login-ad.sql');
+    // 沒有一句寫死的 ALTER：同一天另一份遷移也在加長這個 ENUM，寫死整串會把對方加的值刪掉。
+    expect(statements(migration)).toEqual([]);
+    expect(migration).not.toMatch(/MODIFY `slot` ENUM\(/);
+    expect(migration).toContain("CONCAT('ALTER TABLE `home_media` MODIFY `slot` ', @slot_new, ' NOT NULL')");
+    for (const value of ['login', 'ad']) {
+      expect(migration).toContain(`IF(LOCATE('''${value}''', @slot_new) = 0, CONCAT(LEFT(@slot_new, CHAR_LENGTH(@slot_new) - 1), ',''${value}'')'), @slot_new)`);
+    }
     expect(migration).toContain(`'ALTER TABLE \`home_media\` ADD COLUMN ${COMPANY_COLUMN} AFTER \`link\`'`);
     expect(migration).toContain("COLUMN_NAME = 'company_id'");
     expect(migration).not.toMatch(/DROP |DELETE |UPDATE /);
     // 驗證句的別名照 migrate.mjs 的約定（`_ok` 必須回 1）
     expect(migration.match(/AS \w+_ok\b/g)).toHaveLength(2);
+    // migrate.mjs 用分號切句子：註解以外的地方，分號只能在行尾
+    const code = migration.split('\n').filter(l => !l.trim().startsWith('--'));
+    expect(code.filter(l => /;(?!\s*$)/.test(l))).toEqual([]);
+  });
+
+  it('接上去的結果：從 11/07 的定義出發是 schema.sql 那幾個值；別的遷移先加了值也留著', () => {
+    // 照遷移那兩句 IF 的做法在這裡重算一次（字串運算，跟 MySQL 的 LOCATE／LEFT／CONCAT 同義）。
+    const extend = (type: string) => ['login', 'ad'].reduce((t, v) => (t.includes(`'${v}'`) ? t : `${t.slice(0, -1)},'${v}')`), type);
+    const lower = (def: string) => def.replace(/^`slot` ENUM/, 'enum').replace(/ NOT NULL$/, '');
+    expect(extend(lower(SLOT_V2))).toBe(lower(SLOT_V3));
+    expect(extend("enum('splash','banner','card_t1','card_training','card_plan')")).toBe("enum('splash','banner','card_t1','card_training','card_plan','login','ad')");
+    expect(extend(lower(SLOT_V3))).toBe(lower(SLOT_V3));
   });
 });

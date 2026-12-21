@@ -290,13 +290,24 @@ describe('bridge：兒童青少年版', () => {
     return { consent: (win.consentHtml as () => string)(), posted };
   }
 
-  it('兒少版：同意書與成人版同一份（客戶 2026-12-21 第二輪），只有標題寫「儿少版」；存檔帶 psych_child', () => {
+  it('兒少版：同意書與成人版同一份（客戶 2026-12-21 第二輪），差在標題、誰來填、監護人知情同意那一句；存檔帶 psych_child', () => {
     const r = run('/psych-child/');
     const adult = run('/psych/');
     expect(r.consent).not.toContain('頁面自己的同意書');
     expect(r.consent).toContain('<h3>心理自评知情同意书（儿少版）</h3>');
     expect(r.consent).not.toContain('成人版');
-    expect(r.consent).toBe(adult.consent.replace('心理自评知情同意书（成人版）', '心理自评知情同意书（儿少版）'));
+    const ADULT_WHO = '原则上由本人独立阅读、自主填写；仅在本人客观上无法自主作答时，才可由家属协助填写。共 35 题，预计耗时 5–10 分钟，请依照您真实情况作答。';
+    const CHILD_WHO = '由本人或家属填写：小学阶段的题目是从家长角度写的，建议由家属填写；初中、高中阶段的题目是以孩子口吻写的，家属协助时请按孩子本人的回答填写。共 35 题，预计耗时 5–10 分钟，请依照真实情况作答。';
+    const GUARDIAN = '未满 18 岁者须经监护人知情同意，同时尊重孩子本人的意愿。';
+    expect(adult.consent).toContain(ADULT_WHO);
+    expect(adult.consent).not.toContain(GUARDIAN);
+    expect(r.consent).not.toContain('独立阅读');
+    expect(r.consent).toBe(
+      adult.consent
+        .replace('心理自评知情同意书（成人版）', '心理自评知情同意书（儿少版）')
+        .replace(ADULT_WHO, CHILD_WHO)
+        .replace('参与完全自愿。您可以', `参与完全自愿。${GUARDIAN}您可以`),
+    );
     expect(r.consent).toContain('data-action="consentYes"');
     expect(r.consent).toContain('data-action="consentClose"');
     expect(JSON.parse(r.posted[0]).module).toBe('psych_child');

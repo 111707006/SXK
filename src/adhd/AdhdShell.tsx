@@ -90,12 +90,15 @@ export const AGE_GROUP_KEY = 'sxk_adhd_age_group';
 export const AGE_HOME_TITLE = 'ADHD注意力与执行功能筛查';
 
 /**
- * 選擇頁的標題與「成人」那張卡的說明，每個有兒少版的子網域一組（`psy.` 2026-12-17 加：情緒行為篩查的兒童青少年版）。
- * 「儿少」那張卡寫兒少那一版的名字。
+ * 選擇頁的標題與兩張卡的說明，每個有兒少版的子網域一組（`psy.` 2026-12-17 加：情緒行為篩查的兒少版）。
+ * 「儿少」那張卡不另外給（`child`）就寫兒少那一版的名字。
+ *
+ * 客戶 2026-12-21（第二輪）：`adhd.` 的成人卡寫全名（＝成人 ADHD 模組的 title）；`psy.` 兩張卡都只寫「情绪行为综合筛查」——
+ * 卡上已經有「儿少／成人」，不再括號寫哪一版。
  */
-const AGE_HOME_COPY: Partial<Record<AdultModule, { title: string; adult: string }>> = {
-  adhd: { title: AGE_HOME_TITLE, adult: '成人注意力与执行功能筛查' },
-  psych: { title: '情绪行为综合筛查', adult: '情绪行为综合筛查（成人版）' },
+const AGE_HOME_COPY: Partial<Record<AdultModule, { title: string; adult: string; child?: string }>> = {
+  adhd: { title: AGE_HOME_TITLE, adult: ADULT_PAGES.adhd.title },
+  psych: { title: '情绪行为综合筛查', adult: '情绪行为综合筛查', child: '情绪行为综合筛查' },
 };
 
 type AgeGroup = 'adult' | 'child';
@@ -182,7 +185,7 @@ function AgeHome({ host, onPick }: { host: AdultModule; onPick: (group: AgeGroup
       <h1 className="text-lg font-black text-brand-forest text-center">{copy.title}</h1>
       <p className="text-xs text-brand-charcoal/70">请选择要做的筛查</p>
       <div className="w-full max-w-md grid gap-3">
-        <AgeCard group="child" name="儿少" desc={ADULT_PAGES[childModule].title} onPick={onPick} />
+        <AgeCard group="child" name="儿少" desc={copy.child ?? ADULT_PAGES[childModule].title} onPick={onPick} />
         <AgeCard group="adult" name="成人" desc={copy.adult} onPick={onPick} />
       </div>
       <BeianFooter />

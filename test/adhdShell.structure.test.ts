@@ -42,8 +42,25 @@ describe('兒少 ADHD 模組的名字（客戶 2026-12-21）', () => {
     expect(ADULT_PAGES.child.title).toBe('儿少ADHD注意力与执行功能筛查');
     expect(shell).not.toContain('儿童注意力与学习评估');
     expect(shell).toContain('{ADULT_PAGES.child.title}');
-    expect(shell).toContain('{ADULT_PAGES[childModule].title}');
+    expect(shell).toContain('{copy.child ?? ADULT_PAGES[childModule].title}');
     expect(shell).toContain('const title = hostModule ? ADULT_PAGES[shown[0]].title : PLATFORM_TITLE;');
+  });
+});
+
+describe('選擇頁兩張卡的副標（客戶 2026-12-21 第二輪）', () => {
+  const copy = shell.slice(shell.indexOf('const AGE_HOME_COPY'), shell.indexOf("type AgeGroup = 'adult' | 'child';"));
+
+  it('adhd.：成人卡寫「成人ADHD注意力与执行功能筛查」（取成人 ADHD 模組的 title，不另外寫死）', async () => {
+    const { ADULT_PAGES } = await import('../src/adhd/page');
+    expect(ADULT_PAGES.adhd.title).toBe('成人ADHD注意力与执行功能筛查');
+    expect(copy).toContain('adhd: { title: AGE_HOME_TITLE, adult: ADULT_PAGES.adhd.title },');
+    expect(shell).not.toContain("'成人注意力与执行功能筛查'");
+  });
+
+  it('psy.：兩張卡都只寫「情绪行为综合筛查」，不括號寫哪一版', () => {
+    expect(copy).toContain("psych: { title: '情绪行为综合筛查', adult: '情绪行为综合筛查', child: '情绪行为综合筛查' },");
+    expect(shell).not.toContain('（成人版）');
+    expect(shell).not.toContain('儿童青少年版');
   });
 });
 

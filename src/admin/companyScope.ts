@@ -122,6 +122,11 @@ export interface AdminCenterShape {
   adhd?: boolean;
   /** 服務關係開關（`SERVICE_RELATIONS`，#118／#119）開著：條件加上 `byService`（`withServiceBasis`）。沒給＝關。 */
   serviceRelations?: boolean;
+  /**
+   * 篩查系統（專案 B）開了素材與廣告（`B_HOME_MEDIA`，ADR-0024）：全域管理員多「首页素材」分頁。
+   * 伺服器給的（`/api/admin/me`）；沒給＝關。專案 A 不看這一欄（A 的那個分頁一直在）。
+   */
+  siteMedia?: boolean;
 }
 
 /** 是不是專案 A（見 `AdminCenterShape.projectA`）。 */

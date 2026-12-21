@@ -59,7 +59,7 @@ import { looksLike, MAX_POSTER_BYTES, mediaUrlOf, readSeconds, saveActivityMedia
 import { loadLegalDocs, saveLegalDoc } from '../db/legalDocs';
 import { readLegalMarkdown } from '../legal/markdown';
 import { isLegalDocKey } from '../legal/shape';
-import { HOME_CARD_SLOTS, isHomeMediaSlot, isSafeMediaLink, MAX_HOME_IMAGE_BYTES, MAX_HOME_VIDEO_BYTES, type HomeMediaKind } from '../homeMedia/shape';
+import { HOME_MEDIA_SLOTS_A, IMAGE_ONLY_SLOTS, isHomeMediaSlot, isSafeMediaLink, MAX_HOME_IMAGE_BYTES, MAX_HOME_VIDEO_BYTES, type HomeMediaKind, type HomeMediaSlot } from '../homeMedia/shape';
 import path from 'path';
 import { removeHomeMediaFiles } from '../homeMedia/files';
 import crypto from 'crypto';
@@ -183,6 +183,11 @@ export interface AdminRouterHooks {
    * 只有專案 A、開關 `HOME_MEDIA` 開著才傳；沒有就是關閉 —— 那幾支不註冊（404）。
    */
   homeMediaDir?: string;
+  /**
+   * 這個產品開哪幾個槽位（`src/homeMedia/shape.ts`）：A 是原本四個＋登入頁的圖，篩查系統（`B_HOME_MEDIA`）是
+   * T1 卡、登入頁的圖、廣告（ADR-0024）。沒給＝A 的那一組。不在裡面的槽位傳不進來、列表也不回。
+   */
+  homeMediaSlots?: ReadonlyArray<HomeMediaSlot>;
   /**
    * 企業微信客服二維碼（使用者 2026-11-10，`src/wecomQr/store.ts`）要寫進的目錄（同一個 `MEDIA_DIR`，檔案在 `wecom/`）。
    * 只有專案 A 傳（`/media` 只在 A 掛）；沒有就那幾支不註冊（404），後台「合作公司」分頁就不畫那一塊。
@@ -2233,18 +2238,23 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       ? { types: { 'video/mp4': 'mp4' }, max: MAX_HOME_VIDEO_BYTES, looksRight: h => looksLike('video', h), what: '短片', wrongType: '短片只收 mp4 档。', wrongContent: '这个档案不是 mp4 影片。' }
       : { types: { 'image/jpeg': 'jpg', 'image/png': 'png' }, max: MAX_HOME_IMAGE_BYTES, looksRight: (h, ext) => (ext === 'png' ? isPng(h) : isJpg(h)), what: '图片', wrongType: '图片只收 jpg 或 png。', wrongContent: '这个档案不是 jpg／png 图。' };
     const homeUrl = (file: string) => `/media/home/${file}?v=${Date.now()}`;
+    const homeSlots = hooks.homeMediaSlots ?? HOME_MEDIA_SLOTS_A;
+    // 檔名的開頭：廣告不叫 `ad-…`（瀏覽器的廣告攔截外掛照網址擋，圖會載不出來）。
+    const fileStem = (slot: HomeMediaSlot) => (slot === 'ad' ? 'promo' : slot);
 
     router.get('/home-media', async (req: AuthedRequest, res) => {
       if (!requireGlobal(req, res)) return;
       try {
-        res.json({ items: await store.listHomeMedia() });
+        // `slots`：後台照它畫區塊（A 與篩查系統開的槽位不一樣）。
+        res.json({ items: (await store.listHomeMedia()).filter(i => homeSlots.includes(i.slot)), slots: homeSlots });
       } catch (err: any) {
         console.error('[Admin] listHomeMedia failed:', err.message);
         res.status(500).json({ error: '读取首页素材失败。' });
       }
     });
 
-    // `POST /home-media?slot=banner|splash|card_t1|card_training&kind=image|video`，本體是檔案。
+    // `POST /home-media?slot=banner|splash|card_t1|card_training|login|ad&kind=image|video`，本體是檔案。
+    // 廣告（`ad`，ADR-0024）可以帶 `company=<合作公司 id>`：那一家自己的廣告；不帶＝預設廣告。
     router.post('/home-media', async (req: AuthedRequest, res) => {
       if (!requireGlobal(req, res)) { req.resume(); return; }
       const slot = req.query.slot;
@@ -2254,20 +2264,51 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
         res.status(400).json({ error: '要指定位置（开屏／轮播／首页卡片）与种类（图片／短片）。' });
         return;
       }
-      // 首頁卡片（11/03 第 7 頁）只收圖片。
-      if (HOME_CARD_SLOTS.includes(slot) && kind !== 'image') {
+      if (!homeSlots.includes(slot)) {
         req.resume();
-        res.status(400).json({ error: '首页卡片只收图片（jpg／png）。' });
+        res.status(400).json({ error: '这个系统没有这个位置。' });
         return;
       }
+      // 首頁卡片（11/03 第 7 頁）、登入頁的圖與廣告（12/21）只收圖片。
+      if (IMAGE_ONLY_SLOTS.includes(slot) && kind !== 'image') {
+        req.resume();
+        res.status(400).json({ error: slot === 'login' || slot === 'ad' ? '这个位置只收图片（jpg／png）。' : '首页卡片只收图片（jpg／png）。' });
+        return;
+      }
+      // 給哪一家合作公司（只有廣告）：由全域管理員指定「這張廣告給誰看」，不是視野 —— 這張表沒有家長資料。
+      const rawCompany = req.query.company;
+      if (rawCompany !== undefined && slot !== 'ad') {
+        req.resume();
+        res.status(400).json({ error: '只有广告可以指定合作公司。' });
+        return;
+      }
+      let adCompanyId: number | null = null;
+      if (rawCompany !== undefined) {
+        const wanted = typeof rawCompany === 'string' && /^\d{1,9}$/.test(rawCompany) ? Number(rawCompany) : NaN;
+        let known = false;
+        try {
+          known = Number.isInteger(wanted) && (await store.listCompanies()).some(c => c.id === wanted);
+        } catch (err: any) {
+          req.resume();
+          console.error('[Admin] upload home media: listCompanies failed:', err.message);
+          res.status(500).json({ error: '上传素材失败，请再试一次。' });
+          return;
+        }
+        if (!known) {
+          req.resume();
+          res.status(400).json({ error: '找不到这一家合作公司。' });
+          return;
+        }
+        adCompanyId = wanted;
+      }
       try {
-        const stem = `${slot}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+        const stem = `${fileStem(slot)}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
         const saved = await saveUpload(req, req.headers['content-type'], homeFolder, stem, homeSpec(kind));
         if (!saved.ok) {
           res.status(saved.status).json({ error: saved.error });
           return;
         }
-        const item = await store.createHomeMedia({ slot, kind, url: homeUrl(`${stem}.${saved.ext}`), link: null });
+        const item = await store.createHomeMedia({ slot, kind, url: homeUrl(`${stem}.${saved.ext}`), link: null, ...(adCompanyId !== null ? { companyId: adCompanyId } : {}) });
         res.json({ item });
       } catch (err: any) {
         console.error('[Admin] upload home media failed:', err.message);

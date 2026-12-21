@@ -92,7 +92,9 @@ const GLOBAL_TABLES: Record<string, string> = {
     '兌換碼本身（#110）。同上；用過的碼只帶家長編號與時間，不 JOIN users（家長的手機號另由對帳匯出那一支、只給全域管理員）。',
   home_media:
     '首頁素材（客戶 10/22，#87）：全站一套的開屏與輪播，不屬於任何一家合作公司，' +
-    '也不含任何一位家長的資料；路由層限定全域管理員。',
+    '也不含任何一位家長的資料；路由層限定全域管理員。' +
+    '2026-12-21（ADR-0024）起廣告那幾列帶 company_id，但那是「這張廣告給哪一家的家長看」，不是視野：' +
+    '表裡仍然沒有家長資料，讀寫仍然只有全域管理員（公司成員 403，test/homeMediaB.http.test.ts），所以不進 SCOPED_TABLES。',
 };
 
 /**
@@ -325,6 +327,24 @@ describe('後台路由不得繞過單一入口', () => {
       const body = routes.slice(start, routes.indexOf('\n  });', start));
       expect(body).toContain('withScope(req, res)');
       expect(body).not.toContain('requireGlobal');
+    }
+  });
+});
+
+/**
+ * 首頁素材（含 2026-12-21 起每家合作公司的廣告，ADR-0024）：`home_media` 帶 `company_id` 卻列在全域清單，
+ * 成立的前提是**每一支**後台端點都先過 `requireGlobal` —— 少一支，公司成員就讀得到別家的廣告、或替別家上廣告。
+ */
+describe('首頁素材的每一支後台端點都限全域管理員', () => {
+  const routes = stripComments(read(ROUTES_PATH));
+
+  it('home-media 的五支都先過 requireGlobal，而且不經 withScope', () => {
+    const starts = [...routes.matchAll(/router\.(get|post|put|patch|delete)\('\/home-media[^']*'/g)];
+    expect(starts.map(m => m[0])).toHaveLength(5);
+    for (const m of starts) {
+      const body = routes.slice(m.index!, routes.indexOf('\n    });', m.index!));
+      expect(body.slice(0, 220), m[0]).toContain('if (!requireGlobal(req, res))');
+      expect(body, m[0]).not.toContain('withScope(');
     }
   });
 });

@@ -298,3 +298,42 @@ describe('首頁設定帶開關', () => {
     expect((await (await client.get('/api/home/config')).json()).homeMedia).toBe(true);
   });
 });
+
+describe('登入頁的圖與廣告（12/21，ADR-0024）在專案 A', () => {
+  it('後台列表帶 slots：原本四個＋登入頁的圖，沒有廣告', async () => {
+    const body = await (await client.get('/api/admin/home-media', h(await login('god@sxk.com', 'pw-god-123')))).json();
+    expect(body.slots).toEqual(['splash', 'banner', 'card_t1', 'card_training', 'login']);
+  });
+
+  it('沒有登入頁的圖時，公開端點回的東西跟以前一個位元組都不差（沒有 login 這個鍵、素材沒有 companyId）', async () => {
+    expect(await (await client.get('/api/home/media')).text()).toBe('{"splash":null,"banners":[],"cards":{"t1":null,"training":null}}');
+    const token = await login('god@sxk.com', 'pw-god-123');
+    await upload('slot=banner&kind=image', JPG, 'image/jpeg', token);
+    const pub = await (await client.get('/api/home/media')).json();
+    expect(Object.keys(pub)).toEqual(['splash', 'banners', 'cards']);
+    expect(Object.keys(pub.banners[0]).sort()).toEqual(['active', 'createdAt', 'id', 'kind', 'link', 'posterUrl', 'slot', 'sortOrder', 'url']);
+  });
+
+  it('login 收圖片、公開端點多一個 login；短片 400；停用後那個鍵又不見', async () => {
+    const token = await login('god@sxk.com', 'pw-god-123');
+    expect((await upload('slot=login&kind=video', MP4, 'video/mp4', token)).status).toBe(400);
+    const { item } = await (await upload('slot=login&kind=image', JPG, 'image/jpeg', token)).json();
+    expect(item.url).toMatch(/^\/media\/home\/login-\d+-[0-9a-f]{8}\.jpg\?v=\d+$/);
+    expect((await (await client.get('/api/home/media')).json()).login.id).toBe(item.id);
+    await patch(item.id, { active: false }, token);
+    expect('login' in (await (await client.get('/api/home/media')).json())).toBe(false);
+  });
+
+  it('廣告只在篩查系統：A 傳不進來（400，不寫檔）、公開的廣告端點不存在（404）', async () => {
+    const token = await login('god@sxk.com', 'pw-god-123');
+    expect((await upload('slot=ad&kind=image', JPG, 'image/jpeg', token)).status).toBe(400);
+    expect(homeFiles()).toEqual([]);
+    expect((await client.get('/api/home/promos')).status).toBe(404);
+  });
+
+  it('不是廣告的槽位不能指定合作公司', async () => {
+    const token = await login('god@sxk.com', 'pw-god-123');
+    expect((await upload('slot=banner&kind=image&company=1', JPG, 'image/jpeg', token)).status).toBe(400);
+    expect(homeFiles()).toEqual([]);
+  });
+});

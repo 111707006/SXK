@@ -7,10 +7,24 @@
  * `card_t1`／`card_training`（客戶 11/03 第 7 頁）：首頁 T1 卡與「線上家庭個性化訓練」卡的圖，只收圖片、
  * 取啟用中排序最前的一張；沒設＝首頁照舊用內建的圖。
  */
-export type HomeMediaSlot = 'splash' | 'banner' | 'card_t1' | 'card_training';
-export const HOME_MEDIA_SLOTS: ReadonlyArray<HomeMediaSlot> = ['splash', 'banner', 'card_t1', 'card_training'];
+export type HomeMediaSlot = 'splash' | 'banner' | 'card_t1' | 'card_training' | 'login' | 'ad';
+/**
+ * `login`／`ad`（客戶 12/21，ADR-0024）：登入頁的圖（取啟用中排序最前的一張，沒設＝內建的圖）、廣告橫幅
+ * （只有篩查系統；每家合作公司可以有自己的，`companyId`）。兩個都只收圖片。
+ */
+export const HOME_MEDIA_SLOTS: ReadonlyArray<HomeMediaSlot> = ['splash', 'banner', 'card_t1', 'card_training', 'login', 'ad'];
 /** 首頁卡的槽位：只收圖片。 */
 export const HOME_CARD_SLOTS: ReadonlyArray<HomeMediaSlot> = ['card_t1', 'card_training'];
+/** 只收圖片的槽位：首頁卡、登入頁的圖、廣告。 */
+export const IMAGE_ONLY_SLOTS: ReadonlyArray<HomeMediaSlot> = ['card_t1', 'card_training', 'login', 'ad'];
+/**
+ * 每個產品開哪幾個槽位（伺服器擋上傳、後台照它畫區塊）：
+ * - 專案 A（`HOME_MEDIA`）：原本四個＋登入頁的圖。廣告先不開（A 的合作單位是另一套，ADR-0024）。
+ * - 篩查系統（專案 B，`B_HOME_MEDIA`）：評估面板 T1 卡的圖、登入頁的圖、廣告。B 沒有開屏、輪播與訓練卡。
+ */
+// A 的寫成「全部扣掉廣告」：之後再加槽位（加進 `HOME_MEDIA_SLOTS`）A 自動就有，不會漏在這一行。
+export const HOME_MEDIA_SLOTS_A: ReadonlyArray<HomeMediaSlot> = HOME_MEDIA_SLOTS.filter(s => s !== 'ad');
+export const HOME_MEDIA_SLOTS_B: ReadonlyArray<HomeMediaSlot> = ['card_t1', 'login', 'ad'];
 export function isHomeMediaSlot(v: unknown): v is HomeMediaSlot {
   return typeof v === 'string' && (HOME_MEDIA_SLOTS as ReadonlyArray<string>).includes(v);
 }
@@ -29,6 +43,11 @@ export interface HomeMediaItem {
   sortOrder: number;
   active: boolean;
   createdAt: string | null;
+  /**
+   * 只有廣告（`ad`）帶這一欄：null＝預設廣告，數字＝那一家合作公司自己的。其他槽位沒有這個鍵
+   * （專案 A 的公開端點回的東西一個位元組都不變）。只給後台看，家長端拿到的廣告不帶（`PublicAd`）。
+   */
+  companyId?: number | null;
 }
 
 /** 首頁兩張卡的圖（各取啟用中排序最前的一張）。 */
@@ -42,6 +61,15 @@ export interface PublicHomeMedia {
   splash: HomeMediaItem | null;
   banners: HomeMediaItem[];
   cards: HomeCardMedia;
+  /** 登入頁的圖（12/21）：有啟用中的才帶這個鍵；沒有＝登入頁用內建的圖。 */
+  login?: HomeMediaItem | null;
+}
+
+/** 家長端拿到的一張廣告：只有圖與連結，不帶是哪一家公司的。 */
+export interface PublicAd {
+  id: number;
+  url: string;
+  link: string | null;
 }
 
 export const EMPTY_HOME_MEDIA: PublicHomeMedia = { splash: null, banners: [], cards: { t1: null, training: null } };
@@ -92,8 +120,8 @@ export function homeMediaFromRow(row: Record<string, unknown>): HomeMediaItem | 
   const kind = row.kind;
   const id = Number(row.id);
   if (!isHomeMediaSlot(slot) || (kind !== 'image' && kind !== 'video')) return null;
-  // 卡片槽位只畫圖片（資料庫裡若有短片也不拿去當卡片圖）
-  if (HOME_CARD_SLOTS.includes(slot) && kind !== 'image') return null;
+  // 卡片、登入頁、廣告只畫圖片（資料庫裡若有短片也不拿去畫）
+  if (IMAGE_ONLY_SLOTS.includes(slot) && kind !== 'image') return null;
   if (!Number.isInteger(id) || typeof row.url !== 'string' || row.url === '') return null;
   const link = typeof row.link === 'string' && isSafeMediaLink(row.link) ? row.link : null;
   const created = row.created_at instanceof Date ? row.created_at.toISOString() : typeof row.created_at === 'string' ? row.created_at : null;
@@ -107,12 +135,21 @@ export function homeMediaFromRow(row: Record<string, unknown>): HomeMediaItem | 
     sortOrder: finite(Number(row.sort_order)) ? Number(row.sort_order) : 0,
     active: Number(row.active) === 1 || row.active === true,
     createdAt: created,
+    ...(slot === 'ad' ? { companyId: companyIdOf(row.company_id) } : {}),
   };
+}
+
+/** `company_id` 欄：正整數才算一家公司，其餘（NULL、認不得的）當預設廣告。 */
+function companyIdOf(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : null;
 }
 
 /** 全部素材 → 家長端看得到的那一份：啟用中、依排序（同排序依編號）。 */
 export function publicHomeMedia(items: ReadonlyArray<HomeMediaItem>): PublicHomeMedia {
   const active = items.filter(i => i.active).sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+  const login = active.find(i => i.slot === 'login') ?? null;
   return {
     splash: active.find(i => i.slot === 'splash') ?? null,
     banners: active.filter(i => i.slot === 'banner'),
@@ -120,7 +157,38 @@ export function publicHomeMedia(items: ReadonlyArray<HomeMediaItem>): PublicHome
       t1: active.find(i => i.slot === 'card_t1') ?? null,
       training: active.find(i => i.slot === 'card_training') ?? null,
     },
+    // 廣告不在這一份裡（要看家長是哪一家公司的，另一支端點）。
+    ...(login ? { login } : {}),
   };
+}
+
+/**
+ * 這位家長看哪幾張廣告（ADR-0024）：`companyId` 是家長歸屬的**啟用中**合作公司（沒有歸屬、公司停用＝null）。
+ * 那家公司有自己啟用中的廣告就只看自己的；沒有，或家長沒有歸屬，看預設的（`companyId` 是 null 的那幾張）。
+ * 別家公司的廣告永遠不會出現。依排序（同排序依編號）。
+ */
+export function adsForCompany(items: ReadonlyArray<HomeMediaItem>, companyId: number | null): PublicAd[] {
+  const active = items
+    .filter(i => i.slot === 'ad' && i.kind === 'image' && i.active)
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+  const own = companyId === null ? [] : active.filter(i => i.companyId === companyId);
+  const chosen = own.length > 0 ? own : active.filter(i => (i.companyId ?? null) === null);
+  return chosen.map(i => ({ id: i.id, url: i.url, link: i.link }));
+}
+
+/** 讀廣告端點回來的東西（前端用）：形狀不對的、連結不安全的一律丟掉。 */
+export function readPublicAds(body: unknown): PublicAd[] {
+  if (typeof body !== 'object' || body === null) return [];
+  const items = (body as Record<string, unknown>).items;
+  if (!Array.isArray(items)) return [];
+  const out: PublicAd[] = [];
+  for (const v of items) {
+    if (typeof v !== 'object' || v === null) continue;
+    const r = v as Record<string, unknown>;
+    if (typeof r.url !== 'string' || !r.url.startsWith('/media/home/') || !Number.isInteger(r.id)) continue;
+    out.push({ id: r.id as number, url: r.url, link: isSafeMediaLink(r.link) ? r.link : null });
+  }
+  return out;
 }
 
 /** 讀公開端點回來的東西（前端用）：形狀不對的一律當成沒有素材。 */
@@ -133,9 +201,11 @@ export function readPublicHomeMedia(body: unknown): PublicHomeMedia {
     ((v as HomeMediaItem).kind === 'image' || (v as HomeMediaItem).kind === 'video');
   const img = (v: unknown): HomeMediaItem | null => (ok(v) && v.kind === 'image' ? v : null);
   const cards = (typeof b.cards === 'object' && b.cards !== null ? b.cards : {}) as Record<string, unknown>;
+  const login = img(b.login);
   return {
     splash: ok(b.splash) ? b.splash : null,
     banners: Array.isArray(b.banners) ? b.banners.filter(ok) : [],
     cards: { t1: img(cards.t1), training: img(cards.training) },
+    ...(login ? { login } : {}),
   };
 }

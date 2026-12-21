@@ -667,8 +667,7 @@ export const adminApi = {
 
   // ── 首頁素材（客戶 10/22，#87；伺服器開關 HOME_MEDIA 關著時這幾支是 404）──
   // `slots`＝這個系統開了哪幾個位置（12/21，ADR-0024；舊的伺服器不帶）。
-  // `ownCompanyId`：公司成員登入時帶（只看、只傳自己那一家的廣告）。
-  homeMedia: () => request<{ items: HomeMediaItem[]; slots?: HomeMediaSlot[]; ownCompanyId?: number }>('/home-media'),
+  homeMedia: () => request<{ items: HomeMediaItem[]; slots?: HomeMediaSlot[] }>('/home-media'),
 
   // 條款（11/03 第 14 頁，`LEGAL_DOCS`）
   legalDocs: () => request<LegalDocs>('/legal'),

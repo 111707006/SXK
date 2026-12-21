@@ -204,8 +204,6 @@ export function visibleTabs(
     // 2026-12-21（ADR-0024）：篩查系統開了 `B_HOME_MEDIA`（伺服器在 shape 帶 `siteMedia`）時也有素材那一頁，改叫「图片与广告」。
     .filter(t => isProjectA(shape) || !SINGLE_COMPANY_ONLY_TABS.includes(t.id) || (t.id === 'homeMedia' && shape.siteMedia === true))
     .map(t => (t.id === 'homeMedia' && !isProjectA(shape) ? { ...t, label: '图片与广告' } : t))
-    // 公司成員（使用者 2026-12-21）：篩查系統開了素材時多一頁「广告」，只管自己那一家的。
-    .concat(identity.role === 'company_member' && !isProjectA(shape) && shape.siteMedia === true ? [{ id: 'homeMedia' as const, label: '广告' }] : [])
     .filter(t => shape.multiCompany || !MULTI_COMPANY_ONLY_TABS.includes(t.id))
     // 合併之後帳號在「合作单位」那一頁裡管。
     .filter(t => !(merged && t.id === 'adminUsers'))

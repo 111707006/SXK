@@ -159,43 +159,21 @@ afterAll(async () => {
 });
 
 describe('誰碰得到', () => {
-  // 使用者 2026-12-21：合作公司可以自己上傳廣告 —— 公司成員只碰得到自己那一家的廣告，其他位置、別家的都碰不到。
-  it('未登入 401；合作公司的帳號只看得到、傳得進、改得了、刪得掉自己那一家的廣告', async () => {
+  it('未登入 401、合作公司的帳號 403：傳不進、看不到、改不了、刪不掉，一個檔都不寫', async () => {
     expect((await upload('slot=ad&kind=image', JPG, 'image/jpeg')).status).toBe(401);
-    const token = await god();
-    const others = await ad(token, 8);
-    const fallback = await ad(token);
-    const loginArt = (await (await upload('slot=login&kind=image', JPG, 'image/jpeg', token)).json()).item.id as number;
-    const member = await login('a@jia.com', 'pw-jia-123');
-
-    // 傳：一定記在自己那一家
-    const mine = await ad(member);
-    expect(world.rows.find(r => r.id === mine)!.company_id).toBe(7);
-    const list = await (await client.get('/api/admin/home-media', h(member))).json();
-    expect(list.slots).toEqual(['ad']);
-    expect(list.ownCompanyId).toBe(7);
-    expect(list.items.map((i: { id: number }) => i.id)).toEqual([mine]);
-
-    // 改、刪自己的
-    expect((await patch(mine, { link: 'https://example.com/jia' }, member)).status).toBe(200);
-    expect(world.rows.find(r => r.id === mine)!.link).toBe('https://example.com/jia');
-
-    // 碰不到的：別的位置、指定公司（連自己的 id 也不收）、別家的、預設的、登入頁的圖
+    const id = await ad(await god(), 8);
     const before = homeFiles();
-    const rows = JSON.stringify(world.rows);
+    const member = await login('a@jia.com', 'pw-jia-123');
+    expect((await client.get('/api/admin/home-media', h(member))).status).toBe(403);
+    expect((await upload('slot=ad&kind=image', JPG, 'image/jpeg', member)).status).toBe(403);
+    // 自家的也不行：廣告由全域管理員替每一家上
+    expect((await upload('slot=ad&kind=image&company=7', JPG, 'image/jpeg', member)).status).toBe(403);
     expect((await upload('slot=login&kind=image', JPG, 'image/jpeg', member)).status).toBe(403);
-    expect((await upload('slot=card_t1&kind=image', JPG, 'image/jpeg', member)).status).toBe(403);
-    expect((await upload('slot=ad&kind=image&company=8', JPG, 'image/jpeg', member)).status).toBe(400);
-    expect((await upload('slot=ad&kind=image&company=7', JPG, 'image/jpeg', member)).status).toBe(400);
-    for (const id of [others, fallback, loginArt]) {
-      expect((await patch(id, { link: 'https://example.com' }, member)).status).toBe(404);
-      expect((await client.request(`/api/admin/home-media/${id}`, { method: 'DELETE', headers: h(member) })).status).toBe(404);
-    }
+    expect((await patch(id, { link: 'https://example.com' }, member)).status).toBe(403);
+    expect((await client.request(`/api/admin/home-media/${id}`, { method: 'DELETE', headers: h(member) })).status).toBe(403);
     expect(homeFiles()).toEqual(before);
-    expect(JSON.stringify(world.rows)).toBe(rows);
-
-    expect((await client.request(`/api/admin/home-media/${mine}`, { method: 'DELETE', headers: h(member) })).status).toBe(200);
-    expect(world.rows.map(r => r.id).sort()).toEqual([others, fallback, loginArt].sort());
+    expect(world.rows).toHaveLength(1);
+    expect(world.rows[0].link).toBeNull();
   });
 
   it('後台登入後的形狀帶 siteMedia（畫面據此多「首页素材」分頁）', async () => {

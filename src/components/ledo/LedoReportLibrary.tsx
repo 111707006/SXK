@@ -6,6 +6,7 @@ import { WORDING_1022 } from '../../wording1022';
 import { useDesktopLayout } from '../../desktop/useDesktopLayout';
 import { trFor, useLang } from '../../i18n/lang';
 import { statusWordingIn } from '../../i18n/common';
+import { replaceableArt, useHomeMedia } from '../../home/homeMediaClient';
 
 /**
  * Ledo 版報告庫（設計稿第 5 頁）：「这次的报告」插畫大卡（打開即時報告），下面一行一份歸檔報告。
@@ -29,6 +30,9 @@ export default function LedoReportLibrary({ childName, t1Count, history, onOpenL
   const desk = useDesktopLayout();
   const lang = useLang();
   const tr = trFor(lang);
+  // 「这次的报告」大卡的圖可以在後台換（客戶 2026-12-21，槽位 card_report）；沒設用內建的插畫。
+  const media = useHomeMedia();
+  const reportArt = replaceableArt(media, m => m.cards.report, LEDO_ART.report);
 
   const liveCard = t1Count > 0 && (
         <button
@@ -37,7 +41,7 @@ export default function LedoReportLibrary({ childName, t1Count, history, onOpenL
           onClick={onOpenLive}
           className={desk ? 'relative block aspect-[4/3] w-full overflow-hidden rounded-[32px] bg-ledo-ok text-left cursor-pointer transition hover:brightness-[0.98]' : 'relative block aspect-[4/3] w-full overflow-hidden rounded-[28px] bg-ledo-ok text-left cursor-pointer active:scale-[0.99] transition'}
         >
-          <img src={LEDO_ART.report} alt="" className="absolute inset-0 h-full w-full object-cover" />
+          {reportArt && <img src={reportArt} alt="" className="absolute inset-0 h-full w-full object-cover" />}
           <span className="absolute inset-x-3 bottom-3 flex items-end justify-between gap-2">
             <Chip tone="white">{tr('这次的报告', 'Latest report')}{latest ? ` · ${md(latest.createdAt)}` : ''} · {tr(`${t1Count}/9 个方面`, `${t1Count}/9 areas`)}</Chip>
             <PlayButton />

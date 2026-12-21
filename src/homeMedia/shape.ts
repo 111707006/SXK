@@ -9,25 +9,27 @@
  *
  * `card_plan`（客戶 2026-12-21）：線上家庭訓練頁入口那張計劃大卡（「查看{孩子名}的活动计划」）的圖，規則同上兩張；
  * 不在首頁上，但與它們同一張表、同一個公開端點（`cards.plan`）。與 `card_training` 分開上傳：兩處各換各的。
+ *
+ * `card_report`（客戶 2026-12-21）：「评估报告」頁「这次的报告」那張插畫大卡的圖（A、B 都有），規則同上；公開端點 `cards.report`。
  */
-export type HomeMediaSlot = 'splash' | 'banner' | 'card_t1' | 'card_training' | 'card_plan' | 'login' | 'ad';
+export type HomeMediaSlot = 'splash' | 'banner' | 'card_t1' | 'card_training' | 'card_plan' | 'card_report' | 'login' | 'ad';
 /**
  * `login`／`ad`（客戶 12/21，ADR-0024）：登入頁的圖（取啟用中排序最前的一張，沒設＝內建的圖）、廣告橫幅
  * （只有篩查系統；每家合作公司可以有自己的，`companyId`）。兩個都只收圖片。
  */
-export const HOME_MEDIA_SLOTS: ReadonlyArray<HomeMediaSlot> = ['splash', 'banner', 'card_t1', 'card_training', 'card_plan', 'login', 'ad'];
-/** 卡片圖的槽位（首頁兩張卡＋訓練頁的計劃大卡）：只收圖片。 */
-export const HOME_CARD_SLOTS: ReadonlyArray<HomeMediaSlot> = ['card_t1', 'card_training', 'card_plan'];
+export const HOME_MEDIA_SLOTS: ReadonlyArray<HomeMediaSlot> = ['splash', 'banner', 'card_t1', 'card_training', 'card_plan', 'login', 'ad', 'card_report'];
+/** 卡片圖的槽位（首頁兩張卡＋訓練頁的計劃大卡＋報告頁的大卡）：只收圖片。 */
+export const HOME_CARD_SLOTS: ReadonlyArray<HomeMediaSlot> = ['card_t1', 'card_training', 'card_plan', 'card_report'];
 /** 只收圖片的槽位：首頁卡、登入頁的圖、廣告。 */
-export const IMAGE_ONLY_SLOTS: ReadonlyArray<HomeMediaSlot> = ['card_t1', 'card_training', 'card_plan', 'login', 'ad'];
+export const IMAGE_ONLY_SLOTS: ReadonlyArray<HomeMediaSlot> = ['card_t1', 'card_training', 'card_plan', 'card_report', 'login', 'ad'];
 /**
  * 每個產品開哪幾個槽位（伺服器擋上傳、後台照它畫區塊）：
  * - 專案 A（`HOME_MEDIA`）：原本四個＋登入頁的圖。廣告先不開（A 的合作單位是另一套，ADR-0024）。
- * - 篩查系統（專案 B，`B_HOME_MEDIA`）：評估面板 T1 卡的圖、登入頁的圖、廣告。B 沒有開屏、輪播與訓練卡。
+ * - 篩查系統（專案 B，`B_HOME_MEDIA`）：評估面板 T1 卡的圖、報告頁大卡的圖、登入頁的圖、廣告。B 沒有開屏、輪播與訓練卡。
  */
 // A 的寫成「全部扣掉廣告」：之後再加槽位（加進 `HOME_MEDIA_SLOTS`）A 自動就有，不會漏在這一行。
 export const HOME_MEDIA_SLOTS_A: ReadonlyArray<HomeMediaSlot> = HOME_MEDIA_SLOTS.filter(s => s !== 'ad');
-export const HOME_MEDIA_SLOTS_B: ReadonlyArray<HomeMediaSlot> = ['card_t1', 'login', 'ad'];
+export const HOME_MEDIA_SLOTS_B: ReadonlyArray<HomeMediaSlot> = ['card_t1', 'card_report', 'login', 'ad'];
 export function isHomeMediaSlot(v: unknown): v is HomeMediaSlot {
   return typeof v === 'string' && (HOME_MEDIA_SLOTS as ReadonlyArray<string>).includes(v);
 }
@@ -59,6 +61,8 @@ export interface HomeCardMedia {
   training: HomeMediaItem | null;
   /** 線上家庭訓練頁入口的計劃大卡（`card_plan`）。 */
   plan: HomeMediaItem | null;
+  /** 「评估报告」頁「这次的报告」大卡（`card_report`）。 */
+  report: HomeMediaItem | null;
 }
 
 /** 公開端點回的：啟用中的開屏（排序最前的一張）、輪播（依排序）、首頁兩張卡的圖。 */
@@ -77,7 +81,7 @@ export interface PublicAd {
   link: string | null;
 }
 
-export const EMPTY_HOME_MEDIA: PublicHomeMedia = { splash: null, banners: [], cards: { t1: null, training: null, plan: null } };
+export const EMPTY_HOME_MEDIA: PublicHomeMedia = { splash: null, banners: [], cards: { t1: null, training: null, plan: null, report: null } };
 
 /** 上限（暫採，規格 Further Notes）：圖片 2 MB、短片 30 MB。 */
 export const MAX_HOME_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -162,6 +166,7 @@ export function publicHomeMedia(items: ReadonlyArray<HomeMediaItem>): PublicHome
       t1: active.find(i => i.slot === 'card_t1') ?? null,
       training: active.find(i => i.slot === 'card_training') ?? null,
       plan: active.find(i => i.slot === 'card_plan') ?? null,
+      report: active.find(i => i.slot === 'card_report') ?? null,
     },
     // 廣告不在這一份裡（要看家長是哪一家公司的，另一支端點）。
     ...(login ? { login } : {}),
@@ -211,7 +216,7 @@ export function readPublicHomeMedia(body: unknown): PublicHomeMedia {
   return {
     splash: ok(b.splash) ? b.splash : null,
     banners: Array.isArray(b.banners) ? b.banners.filter(ok) : [],
-    cards: { t1: img(cards.t1), training: img(cards.training), plan: img(cards.plan) },
+    cards: { t1: img(cards.t1), training: img(cards.training), plan: img(cards.plan), report: img(cards.report) },
     ...(login ? { login } : {}),
   };
 }

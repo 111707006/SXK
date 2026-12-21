@@ -183,9 +183,9 @@ describe('誰碰得到', () => {
 });
 
 describe('篩查系統開哪幾個槽位', () => {
-  it('列表帶 slots：T1 卡、登入頁的圖、廣告', async () => {
+  it('列表帶 slots：T1 卡、報告頁大卡、登入頁的圖、廣告', async () => {
     const body = await (await client.get('/api/admin/home-media', h(await god()))).json();
-    expect(body.slots).toEqual(['card_t1', 'login', 'ad']);
+    expect(body.slots).toEqual(['card_t1', 'card_report', 'login', 'ad']);
     expect(body.items).toEqual([]);
   });
 
@@ -196,14 +196,14 @@ describe('篩查系統開哪幾個槽位', () => {
     expect(world.rows).toEqual([]);
   });
 
-  it.each(['card_t1', 'login', 'ad'])('%s 收 jpg 與 png', async slot => {
+  it.each(['card_t1', 'card_report', 'login', 'ad'])('%s 收 jpg 與 png', async slot => {
     const token = await god();
     expect((await upload(`slot=${slot}&kind=image`, JPG, 'image/jpeg', token)).status).toBe(200);
     expect((await upload(`slot=${slot}&kind=image`, PNG, 'image/png', token)).status).toBe(200);
     expect(homeFiles()).toHaveLength(2);
   });
 
-  it.each(['card_t1', 'login', 'ad'])('%s 不收短片（400），說是圖片卻不是圖片的檔 415，都不寫檔', async slot => {
+  it.each(['card_t1', 'card_report', 'login', 'ad'])('%s 不收短片（400），說是圖片卻不是圖片的檔 415，都不寫檔', async slot => {
     const token = await god();
     expect((await upload(`slot=${slot}&kind=video`, MP4, 'video/mp4', token)).status).toBe(400);
     expect((await upload(`slot=${slot}&kind=image`, MP4, 'image/jpeg', token)).status).toBe(415);
@@ -346,7 +346,7 @@ describe('T1 卡與登入頁的圖（公開端點）', () => {
   it('都沒設：與 A 沒設時同一個形狀，沒有 login 這個鍵', async () => {
     const resp = await client.get('/api/home/media');
     expect(resp.status).toBe(200);
-    expect(await resp.json()).toStrictEqual({ splash: null, banners: [], cards: { t1: null, training: null, plan: null } });
+    expect(await resp.json()).toStrictEqual({ splash: null, banners: [], cards: { t1: null, training: null, plan: null, report: null } });
   });
 
   it('設了：cards.t1 與 login 各取啟用中排序最前的一張；廣告不在這一份裡', async () => {

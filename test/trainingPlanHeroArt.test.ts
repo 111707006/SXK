@@ -24,7 +24,7 @@ const item = (slot: 'card_plan' | 'card_training', url: string) => ({ id: 9, slo
 const mediaWith = (plan: string | null, homeCard: string | null = null): PublicHomeMedia => ({
   splash: null,
   banners: [],
-  cards: { t1: null, training: homeCard === null ? null : item('card_training', homeCard), plan: plan === null ? null : item('card_plan', plan) },
+  cards: { t1: null, training: homeCard === null ? null : item('card_training', homeCard), plan: plan === null ? null : item('card_plan', plan), report: null },
 });
 
 const activity = {

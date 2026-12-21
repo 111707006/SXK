@@ -43,7 +43,7 @@ const SLOT_HINT: Record<HomeMediaSlot, string> = {
   card_t1: '首页 T1 卡上的图，只收图片；只用启用中排在最前的那一张，全部停用时用内建的图。',
   card_training: '首页「线上家庭个性化训练」那张宽卡左边的图，只收图片；只用启用中排在最前的那一张，全部停用时用内建的图。',
   card_plan: '「线上家庭训练」页最上面那张大卡（「查看…的活动计划」）的图，和首页那张训练卡分开、各换各的。只收图片；只用启用中排在最前的那一张，全部停用时用内建的图。建议上传 16:9 的横图（例如 1600×900），主体放在正中间：这张卡固定是 16:9，别的比例会裁掉上下或左右。',
-  login: '电脑版登录页左半边的图，只收图片；只用启用中排在最前的那一张，全部停用时用内建的图。手机版登录页没有图。',
+  login: '登录页的图：电脑版在左半边（直幅），手机版在最上面（横幅，裁中间），主体请放中间。只收图片；只用启用中排在最前的那一张，全部停用时用内建的图。',
   ad: '家长登录后的评估面板与报告页上的横幅，只收图片；点下去开连结。同一家有好几张启用中的会轮流出现。',
 };
 
@@ -171,10 +171,10 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
       const result = await adminApi.homeMedia();
       // 舊的伺服器不帶 `slots`：照 A 原本那幾個畫。
       const slots = Array.isArray(result.slots) ? HOME_MEDIA_SLOTS.filter(s => result.slots!.includes(s)) : HOME_MEDIA_SLOTS_A.filter(s => s !== 'login');
-      return { items: result.items, slots, off: false };
+      return { items: result.items, slots, off: false, own: typeof result.ownCompanyId === 'number' };
     } catch (err) {
       // 伺服器開關 HOME_MEDIA（篩查系統是 B_HOME_MEDIA）關著：那幾支不註冊（404）。
-      if (err instanceof AdminApiError && err.status === 404) return { items: [] as HomeMediaItem[], slots: [] as HomeMediaSlot[], off: true };
+      if (err instanceof AdminApiError && err.status === 404) return { items: [] as HomeMediaItem[], slots: [] as HomeMediaSlot[], off: true, own: false };
       throw err;
     }
   }, []);
@@ -185,6 +185,8 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
   // 下一張廣告給誰看：'' ＝預設（沒有自己廣告的公司與沒有歸屬的家長）。
   const [adCompany, setAdCompany] = useState('');
   const list = items ?? data?.items ?? [];
+  // 公司成員（使用者 2026-12-21：合作公司可以自己上傳廣告）：只有自己那一家的廣告，不選「给谁看」。
+  const own = data?.own === true;
   const audienceOf = (item: HomeMediaItem): string =>
     item.companyId == null ? '预设（没有自己广告的公司都看这一组）' : companies.find(c => c.id === item.companyId)?.name ?? `合作公司 #${item.companyId}（已不在名单上）`;
 
@@ -257,7 +259,7 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
             description={(screening && SCREENING_HINT[slot]) || SLOT_HINT[slot]}
             action={
               <div className="flex flex-wrap items-center justify-end gap-2">
-              {slot === 'ad' && (
+              {slot === 'ad' && !own && (
                 <label className="flex items-center gap-1.5 text-[11px] font-bold text-brand-charcoal/70">
                   下一张给谁看
                   <select
@@ -291,7 +293,12 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
               </div>
             }
           >
-            {slot === 'ad' && (
+            {slot === 'ad' && own && (
+              <p className="mb-2.5 text-[11px] leading-relaxed text-brand-charcoal/70">
+                这里的广告只给贵机构的家长看（登录后的评估面板与报告页）。有启用中的就只出现贵机构的，全部停用或删除后改出现平台预设的。建议尺寸 1200×300（4:1），横幅左上角会自动加「广告」两个字；点下去的连结请填 https:// 开头的网址。
+              </p>
+            )}
+            {slot === 'ad' && !own && (
               <p className="mb-2.5 text-[11px] leading-relaxed text-brand-charcoal/70">
                 某家合作公司有自己启用中的广告时，它的家长只看它自己的；没有的看「预设」那一组；两边都没有就不出现。建议尺寸 1200×300（4:1），横幅左上角会自动加「广告」两个字。给谁看传了就不能改，要换请删掉重传。
               </p>
@@ -305,7 +312,7 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
                     key={item.id}
                     item={item}
                     slot={slot}
-                    audience={slot === 'ad' ? audienceOf(item) : undefined}
+                    audience={slot === 'ad' && !own ? audienceOf(item) : undefined}
                     first={i === 0}
                     last={i === inSlot.length - 1}
                     onChanged={replace}

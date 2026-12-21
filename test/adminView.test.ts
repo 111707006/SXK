@@ -752,8 +752,10 @@ describe('篩查系統的「图片与广告」分頁', () => {
     expect(ids.filter(id => id !== 'homeMedia')).toEqual(visibleTabs(globalUnselected, MULTI).map(t => t.id));
   });
 
-  it('公司成員看不到', () => {
-    expect(tab(member, B_ON)).toBeUndefined();
+  it('公司成員：開了才有一頁「广告」（只管自己那一家的，使用者 2026-12-21）；沒開、A 都沒有', () => {
+    expect(tab(member, B_ON)?.label).toBe('广告');
+    expect(tab(member, MULTI)).toBeUndefined();
+    expect(tab(member, { ...SINGLE, siteMedia: true })).toBeUndefined();
   });
 
   it('A 的分頁名稱不變', () => {

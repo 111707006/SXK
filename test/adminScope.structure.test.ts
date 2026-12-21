@@ -333,18 +333,33 @@ describe('後台路由不得繞過單一入口', () => {
 
 /**
  * 首頁素材（含 2026-12-21 起每家合作公司的廣告，ADR-0024）：`home_media` 帶 `company_id` 卻列在全域清單，
- * 成立的前提是**每一支**後台端點都先過 `requireGlobal` —— 少一支，公司成員就讀得到別家的廣告、或替別家上廣告。
+ * 成立的前提是**每一支**後台端點都先過一道門：封面那一支只給全域管理員（`requireGlobal`），其他四支過 `mediaAccess`
+ * （全域管理員，或篩查系統的公司成員——使用者 2026-12-21：合作公司可以自己上傳廣告），而且公司成員碰得到的東西
+ * 只由 `mayTouch`（自己那一家的廣告）與上傳時寫死自己的公司決定。少一道，公司成員就讀得到別家的廣告、或替別家上廣告。
  */
-describe('首頁素材的每一支後台端點都限全域管理員', () => {
+describe('首頁素材的每一支後台端點都先過門', () => {
   const routes = stripComments(read(ROUTES_PATH));
 
-  it('home-media 的五支都先過 requireGlobal，而且不經 withScope', () => {
+  it('home-media 的五支：封面限全域管理員，其他四支過 mediaAccess；都不經 withScope', () => {
     const starts = [...routes.matchAll(/router\.(get|post|put|patch|delete)\('\/home-media[^']*'/g)];
     expect(starts.map(m => m[0])).toHaveLength(5);
     for (const m of starts) {
       const body = routes.slice(m.index!, routes.indexOf('\n    });', m.index!));
-      expect(body.slice(0, 220), m[0]).toContain('if (!requireGlobal(req, res))');
+      const head = body.slice(0, 260);
+      if (m[0].includes('/poster')) expect(head, m[0]).toContain('if (!requireGlobal(req, res))');
+      else {
+        expect(head, m[0]).toContain('const access = mediaAccess(req, res);');
+        expect(head, m[0]).toMatch(/if \(!access\) (return;|\{ req\.resume\(\); return; \})/);
+      }
       expect(body, m[0]).not.toContain('withScope(');
     }
+  });
+
+  it('公司成員的範圍：列表、改、刪都過 mayTouch；上傳只能是廣告、公司寫死自己的', () => {
+    expect(routes).toContain("access.global || (item.slot === 'ad' && item.companyId === access.companyId)");
+    expect(routes).toContain("req.admin!.role === 'company_member' && homeSlots.includes('ad') ? req.admin!.companyId : null");
+    expect(routes.split('mayTouch(access, ').length - 1).toBe(3);
+    expect(routes).toContain("if (!access.global && (slot !== 'ad' || req.query.company !== undefined))");
+    expect(routes).toContain('if (!access.global) adCompanyId = access.companyId;');
   });
 });

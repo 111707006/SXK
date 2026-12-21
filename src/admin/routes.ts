@@ -59,7 +59,7 @@ import { looksLike, MAX_POSTER_BYTES, mediaUrlOf, readSeconds, saveActivityMedia
 import { loadLegalDocs, saveLegalDoc } from '../db/legalDocs';
 import { readLegalMarkdown } from '../legal/markdown';
 import { isLegalDocKey } from '../legal/shape';
-import { HOME_MEDIA_SLOTS_A, IMAGE_ONLY_SLOTS, isHomeMediaSlot, isSafeMediaLink, MAX_HOME_IMAGE_BYTES, MAX_HOME_VIDEO_BYTES, type HomeMediaKind, type HomeMediaSlot } from '../homeMedia/shape';
+import { HOME_MEDIA_SLOTS_A, IMAGE_ONLY_SLOTS, isHomeMediaSlot, isSafeMediaLink, MAX_HOME_IMAGE_BYTES, MAX_HOME_VIDEO_BYTES, type HomeMediaItem, type HomeMediaKind, type HomeMediaSlot } from '../homeMedia/shape';
 import path from 'path';
 import { removeHomeMediaFiles } from '../homeMedia/files';
 import crypto from 'crypto';
@@ -2241,10 +2241,32 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
     const homeSlots = hooks.homeMediaSlots ?? HOME_MEDIA_SLOTS_A;
     // 檔名的開頭：廣告不叫 `ad-…`（瀏覽器的廣告攔截外掛照網址擋，圖會載不出來）。
     const fileStem = (slot: HomeMediaSlot) => (slot === 'ad' ? 'promo' : slot);
+    /**
+     * 誰能動素材（使用者 2026-12-21：合作公司可以自己上傳廣告）：全域管理員全部；公司成員只在開了廣告的系統（篩查系統）
+     * 碰得到**自己那一家的廣告**（`ownAdsOf` 回公司 id）。其他人、其他位置一律 403。這張表沒有家長資料，
+     * 這裡的公司條件是「這張廣告是誰的」，不是視野。
+     */
+    const ownAdsOf = (req: AuthedRequest): number | null =>
+      req.admin!.role === 'company_member' && homeSlots.includes('ad') ? req.admin!.companyId : null;
+    const mediaAccess = (req: AuthedRequest, res: express.Response): { global: true } | { global: false; companyId: number } | null => {
+      if (req.admin!.role === 'global_admin') return { global: true };
+      const own = ownAdsOf(req);
+      if (own !== null) return { global: false, companyId: own };
+      res.status(403).json({ error: '只有全域管理员能执行此操作。', code: 'FORBIDDEN' });
+      return null;
+    };
+    /** 公司成員只碰得到自己那一家的廣告；別的素材當作不存在。 */
+    const mayTouch = (access: { global: true } | { global: false; companyId: number }, item: HomeMediaItem): boolean =>
+      access.global || (item.slot === 'ad' && item.companyId === access.companyId);
 
     router.get('/home-media', async (req: AuthedRequest, res) => {
-      if (!requireGlobal(req, res)) return;
+      const access = mediaAccess(req, res);
+      if (!access) return;
       try {
+        if (!access.global) {
+          res.json({ items: (await store.listHomeMedia()).filter(i => mayTouch(access, i)), slots: ['ad'], ownCompanyId: access.companyId });
+          return;
+        }
         // `slots`：後台照它畫區塊（A 與篩查系統開的槽位不一樣）。
         res.json({ items: (await store.listHomeMedia()).filter(i => homeSlots.includes(i.slot)), slots: homeSlots });
       } catch (err: any) {
@@ -2256,7 +2278,8 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
     // `POST /home-media?slot=banner|splash|card_t1|card_training|card_plan|login|ad&kind=image|video`，本體是檔案。
     // 廣告（`ad`，ADR-0024）可以帶 `company=<合作公司 id>`：那一家自己的廣告；不帶＝預設廣告。
     router.post('/home-media', async (req: AuthedRequest, res) => {
-      if (!requireGlobal(req, res)) { req.resume(); return; }
+      const access = mediaAccess(req, res);
+      if (!access) { req.resume(); return; }
       const slot = req.query.slot;
       const kind = req.query.kind;
       if (!isHomeMediaSlot(slot) || (kind !== 'image' && kind !== 'video')) {
@@ -2273,6 +2296,12 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       if (IMAGE_ONLY_SLOTS.includes(slot) && kind !== 'image') {
         req.resume();
         res.status(400).json({ error: slot === 'login' || slot === 'ad' ? '这个位置只收图片（jpg／png）。' : '卡片的图只收图片（jpg／png）。' });
+        return;
+      }
+      // 公司成員：只能傳廣告，而且一定是自己那一家的（`company` 參數不採信，帶了就 400）。
+      if (!access.global && (slot !== 'ad' || req.query.company !== undefined)) {
+        req.resume();
+        res.status(slot !== 'ad' ? 403 : 400).json(slot !== 'ad' ? { error: '只有全域管理员能执行此操作。', code: 'FORBIDDEN' } : { error: '不能指定合作公司。' });
         return;
       }
       // 給哪一家合作公司（只有廣告）：由全域管理員指定「這張廣告給誰看」，不是視野 —— 這張表沒有家長資料。
@@ -2301,6 +2330,7 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
         }
         adCompanyId = wanted;
       }
+      if (!access.global) adCompanyId = access.companyId;
       try {
         const stem = `${fileStem(slot)}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
         const saved = await saveUpload(req, req.headers['content-type'], homeFolder, stem, homeSpec(kind));
@@ -2343,11 +2373,12 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
     });
 
     router.delete('/home-media/:id', async (req: AuthedRequest, res) => {
-      if (!requireGlobal(req, res)) return;
+      const access = mediaAccess(req, res);
+      if (!access) return;
       const id = /^\d{1,9}$/.test(String(req.params.id)) ? Number(req.params.id) : NaN;
       try {
         const item = Number.isInteger(id) ? await store.findHomeMedia(id) : null;
-        if (!item || !(await store.deleteHomeMedia(id))) { res.status(404).json({ error: '找不到这一张素材。' }); return; }
+        if (!item || !mayTouch(access, item) || !(await store.deleteHomeMedia(id))) { res.status(404).json({ error: '找不到这一张素材。' }); return; }
         const failed = await removeHomeMediaFiles(homeFolder, [item.url, item.posterUrl]);
         if (failed.length > 0) console.warn(`[Admin] home media ${id} deleted but files left behind: ${failed.join('; ')}`);
         res.json({ ok: true });
@@ -2359,7 +2390,8 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
 
     // 連結、排序、啟用（帶了才改）。連結只收站內路徑或 https（`isSafeMediaLink`），`null` 清掉。
     router.patch('/home-media/:id', async (req: AuthedRequest, res) => {
-      if (!requireGlobal(req, res)) return;
+      const access = mediaAccess(req, res);
+      if (!access) return;
       const id = /^\d{1,9}$/.test(String(req.params.id)) ? Number(req.params.id) : NaN;
       const body = (req.body ?? {}) as Record<string, unknown>;
       const patch: { link?: string | null; sortOrder?: number; active?: boolean } = {};
@@ -2377,7 +2409,8 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
         patch.active = body.active;
       }
       try {
-        const item = Number.isInteger(id) ? await store.updateHomeMedia(id, patch) : null;
+        const existing = Number.isInteger(id) ? await store.findHomeMedia(id) : null;
+        const item = existing && mayTouch(access, existing) ? await store.updateHomeMedia(id, patch) : null;
         if (!item) { res.status(404).json({ error: '找不到这一张素材。' }); return; }
         res.json({ item });
       } catch (err: any) {

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ADHD_PAGE_FILE, ADHD_TEXT_PATCHES, PAGE_PROBES, bridgeTag, patchAdhdPage } from '../src/adhd/page';
+import { ADHD_PAGE_FILE, ADHD_TEXT_PATCHES, ADULT_PAGES, PAGE_PROBES, bridgeTag, patchAdhdPage } from '../src/adhd/page';
 import { buildAssessFiles } from '../src/adhd/pageFiles';
 import { brandShift, recolorPage } from '../src/adhd/recolor';
 
@@ -38,6 +38,20 @@ describe('成人 ADHD 頁面：客戶原檔＋一行 bridge', () => {
 
   it('bridge 版本只收十六進位', () => {
     expect(() => bridgeTag('"><script>')).toThrow();
+  });
+
+  it('頁首與網頁標題寫全名「成人ADHD注意力与执行功能筛查」（客戶 2026-12-21 第二輪），與外殼同一句；副標照舊', () => {
+    expect(original).toContain('<title>成人 ADHD 筛查版</title>');
+    expect(original).toContain('<h1>成人 ADHD 筛查版</h1>');
+    const { html } = buildAssessFiles(ROOT);
+    const name = ADULT_PAGES.adhd.title;
+    expect(name).toBe('成人ADHD注意力与执行功能筛查');
+    expect(html).toContain(`<title>${name}</title>`);
+    expect(html).toContain(`<h1>${name}</h1>\n      <div class="sub">依序填写四页，查看筛查结果</div>`);
+    expect(html).not.toContain('成人 ADHD 筛查版');
+    // 沒動的：存檔裡的 generator、匯出檔名（資料，不是畫面上的名字）。
+    expect(html).toContain("generator:'成人ADHD筛查版_自动保存'");
+    expect(() => patchAdhdPage(original.replace('<h1>成人 ADHD 筛查版</h1>', '<h1>x</h1>'), 'abcdef012345')).toThrow(/不是恰好一個/);
   });
 
   it('六題逐項卡的「需要关注」不帶底色（客戶 2026-12-21）：原檔的 .warn 通用規則會給它淡黃底，站上那一份蓋回透明', () => {

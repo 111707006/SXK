@@ -189,11 +189,14 @@ export const PSYCH_CHILD_TEXT_PATCHES: readonly (readonly [from: string, to: str
 ];
 
 /**
- * 成人 ADHD 站上要換的字（客戶 2026-12-21）：六題逐項卡上橘色的「需要关注」後面有一條淡黃底、紅色的「明显困扰」沒有。
+ * 成人 ADHD 站上要換的字。客戶 2026-12-21：六題逐項卡上橘色的「需要关注」後面有一條淡黃底、紅色的「明显困扰」沒有。
  * 原因在原檔自己的 CSS：那一行的 class 是 `sr-answer-status warn`，撞到說明框用的通用規則
  * `.warn{background:#FDF6EC;border-left-color:var(--gold)}`（`hit`／`clear` 沒有同名的通用規則）。這裡把底色蓋回透明。
  */
 export const ADHD_TEXT_PATCHES: readonly (readonly [from: string, to: string])[] = [
+  // 客戶 2026-12-21 第二輪：頁首與網頁標題改成全名（＝外殼用的 `ADULT_PAGES.adhd.title`，測試比對）；副標「依序填写四页…」照舊。
+  ['<title>成人 ADHD 筛查版</title>', '<title>成人ADHD注意力与执行功能筛查</title>'],
+  ['<h1>成人 ADHD 筛查版</h1>', '<h1>成人ADHD注意力与执行功能筛查</h1>'],
   ['.sr-answer-status.warn{color:#c26a00;font-weight:700}', '.sr-answer-status.warn{color:#c26a00;font-weight:700;background:transparent}'],
 ];
 

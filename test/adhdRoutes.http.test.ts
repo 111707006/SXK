@@ -85,7 +85,8 @@ describe('APP_MODE=adhd 的路由', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toMatch(/text\/html/);
     const html = await res.text();
-    expect(html).toContain('成人 ADHD 筛查版');
+    expect(html).toContain('<h1>成人ADHD注意力与执行功能筛查</h1>');
+    expect(html).not.toContain('成人 ADHD 筛查版');
     expect(html).toMatch(/<script src="\/assess\/bridge\.js\?v=[0-9a-f]{12}"><\/script>\n<\/body>/);
   });
 

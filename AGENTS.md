@@ -457,7 +457,12 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 > 新表 `adhd_assessments`（`deploy/migrations/2026-11-24-adhd-assessments.sql`），沒有 `company_id`，後台經 `users` 帶公司條件。
 > 本機測試站：`deploy/demo/Dockerfile.adhd`（驗證碼 246810、`?c=demo-unit`）。
 > `CSP_MODE` 開著時客戶頁面有自己的一份 CSP（內嵌 script 以雜湊放行，`test/cspPages.test.ts`）；客戶換版後雜湊在啟動時重算。⚠️ 跑 vitest 要加 `--dir test`：不然會把 `.claude/worktrees/` 裡別的 session 的測試一起收進來。
-> 護栏：`test/adhdPage.test.ts`、`test/adhdRoutes.http.test.ts`、`test/adhdAssessments.http.test.ts`、`test/adminScope.structure.test.ts`。
+> 客戶頁面在站上要換的字都是 `src/adhd/page.ts` 的文字補丁（`ADHD_TEXT_PATCHES`、`PSYCH_TEXT_PATCHES`、`PSYCH_CHILD_TEXT_PATCHES`：每一句在原檔恰好一次，否則建置丟錯），原檔不動。
+> 客戶 2026-12-21 第二輪：成人 ADHD 頁首與網頁標題寫全名「成人ADHD注意力与执行功能筛查」；情緒行為篩查（`psy.`，模組 `psych`／`psych_child`，同一支 `psychBridge.js`）
+> 兒少那一版一律叫「儿少版」；**個案編號不給受評者看**（頁面自己的 CSS 認 `<html>` 上沒有 `sxk-staff`，只有後台只讀 `?admin-view=` 由 bridge 加上；編號照樣產生與存檔）；
+> 分數條底色白；兒少報告每一列的標籤照成人版的關注程度（`PSYCH_CHILD_GRADE_PATCHES`，用詞、門檻、顏色拿成人原檔逐句比對，**只改顯示**——整體結論與 `psychChildResult` 不動）；
+> 兒少的知情同意書與成人版同一份（bridge 的 `CONSENT_SECTIONS`，標題寫「儿少版」）。
+> 護栏：`test/adhdPage.test.ts`、`test/psychPage.test.ts`、`test/psychChildPage.test.ts`、`test/adhdRoutes.http.test.ts`、`test/adhdAssessments.http.test.ts`、`test/adminScope.structure.test.ts`。
 
 > 新版 T1 报告（`T1_REPORT_REAL`，使用者 2026-10-08：「每份报告都长一样」；**只在专案 A，B 一个字都不变**）。
 > 旧版的几块是编的：四个仪表（模型照 45–98 填、模板用 88−红灯×8）、「居同龄前 X%」（T1 是客户自建、对照年龄题组的清单，**没有常模**）、

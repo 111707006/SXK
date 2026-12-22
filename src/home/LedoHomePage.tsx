@@ -11,6 +11,7 @@ import { PRODUCT } from '../productConfig';
 import { WORDING_1022 } from '../wording1022';
 import HomeCarousel from './HomeCarousel';
 import { homeCardImage, useHomeMedia } from './homeMediaClient';
+import { useBannerVideoReady } from './bannerVideo';
 import { useDesktopLayout } from '../desktop/useDesktopLayout';
 
 /**
@@ -89,19 +90,21 @@ function useWeekPracticeDays(enabled: boolean): number | null {
 }
 
 export default function LedoHomePage({ onOpen, onOpenReport, childName, scores = [], wide = false }: LedoHomeProps) {
+  // 首頁素材（`HOME_MEDIA`，#87）：後台有啟用中的輪播就畫輪播，沒有（或還沒讀到、讀失敗）照舊是固定示範片。
+  const media = useHomeMedia();
+  const banners = media?.banners ?? [];
+
   const videoRef = useRef<HTMLVideoElement>(null);
+  // 固定示範片先只畫封面：確定沒有輪播、頁面也載完了才下載（不然每次開首頁都白載一支馬上被輪播換掉的片）。
+  const demoVideo = useBannerVideoReady(media !== null && banners.length === 0);
   useEffect(() => {
     const v = videoRef.current;
-    if (!v) return;
+    if (!v || !demoVideo) return;
     // 同 HomePage：iOS 看的是 DOM 屬性，再設一次、再叫一次播放；播不了就停在封面。
     v.muted = true;
     v.defaultMuted = true;
     v.play()?.catch(() => {});
-  }, []);
-
-  // 首頁素材（`HOME_MEDIA`，#87）：後台有啟用中的輪播就畫輪播，沒有（或還沒讀到、讀失敗）照舊是固定示範片。
-  const media = useHomeMedia();
-  const banners = media?.banners ?? [];
+  }, [demoVideo]);
 
   const t1 = scores.filter(s => s.tierId === 'T1');
   const count = (st: DimensionScore['status']) => t1.filter(s => s.status === st).length;
@@ -139,7 +142,7 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
           ref={videoRef}
           id="home-banner-video"
           className="absolute inset-0 h-full w-full object-cover"
-          src={BANNER.video}
+          src={demoVideo ? BANNER.video : undefined}
           poster={BANNER.poster}
           muted
           autoPlay

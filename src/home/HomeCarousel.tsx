@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { HomeMediaItem } from '../homeMedia/shape';
+import { useBannerVideoReady } from './bannerVideo';
 import { openMediaLink } from './homeMediaClient';
 
 /**
@@ -7,6 +8,7 @@ import { openMediaLink } from './homeMediaClient';
  * - 手指左右滑：原生橫向捲動＋scroll-snap（不自己算手勢）
  * - 自己換：5 秒一張（暫採），手指碰過之後停 5 秒再繼續；捲出畫面就不換
  * - 點點指示目前第幾張；短片靜音 `playsInline`，只有正在看的那一張播，換走就停
+ * - 短片先只畫封面：頁面與圖都載完、而且輪到它了才開始下載（`bannerVideo.ts`）；載過的不收回
  * - 點一張去它的連結（沒設連結就不動）
  */
 export const CAROUSEL_INTERVAL_MS = 5000;
@@ -18,6 +20,9 @@ export default function HomeCarousel({ items, fill = false }: { items: HomeMedia
   const [at, setAt] = useState(0);
   const [visible, setVisible] = useState(true);
   const touchedAt = useRef(0);
+  const videoReady = useBannerVideoReady();
+  /** 輪到過的那幾張（素材編號）：只有這些短片有 `src`。 */
+  const [reached, setReached] = useState<ReadonlySet<number>>(() => new Set());
 
   // 目前第幾張：看捲到哪裡。
   const onScroll = () => {
@@ -48,18 +53,24 @@ export default function HomeCarousel({ items, fill = false }: { items: HomeMedia
     return () => clearInterval(timer);
   }, [items.length, visible]);
 
-  // 只播正在看的那一支短片（iOS 看的是 DOM 屬性，再設一次 muted）。
+  const currentId = items[at]?.id;
+  useEffect(() => {
+    if (!videoReady || !visible || currentId === undefined) return;
+    setReached(prev => (prev.has(currentId) ? prev : new Set(prev).add(currentId)));
+  }, [videoReady, visible, currentId]);
+
+  // 只播正在看的那一支短片（iOS 看的是 DOM 屬性，再設一次 muted）；還沒給 `src` 的停在封面。
   useEffect(() => {
     videos.current.forEach((v, i) => {
       if (!v) return;
-      if (i === at && visible) {
+      if (i === at && visible && reached.has(items[i]?.id)) {
         v.muted = true;
         v.play()?.catch(() => {});
       } else {
         v.pause();
       }
     });
-  }, [at, visible]);
+  }, [at, visible, reached, items]);
 
   const go = (i: number) => {
     const el = track.current;
@@ -92,7 +103,7 @@ export default function HomeCarousel({ items, fill = false }: { items: HomeMedia
                   videos.current[i] = el;
                 }}
                 className="absolute inset-0 h-full w-full object-cover"
-                src={item.url}
+                src={reached.has(item.id) ? item.url : undefined}
                 poster={item.posterUrl ?? undefined}
                 muted
                 loop

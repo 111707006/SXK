@@ -81,7 +81,7 @@ function RateRow({
     <li className="flex flex-wrap items-end gap-2 rounded-lg border border-brand-stone/20 bg-white px-3 py-2">
       <div className="min-w-[10rem] flex-1">
         <p className="text-xs font-bold text-brand-forest">{label}</p>
-        {hint && <p className="text-[11px] text-brand-stone">{hint}</p>}
+        {hint && <p className="text-[11px] text-brand-charcoal/70">{hint}</p>}
       </div>
       {platform && (
         <Field label="平台拿几 %">
@@ -114,7 +114,7 @@ function RatesSection({ settings, onSaved }: { settings: AdminSplitSettings; onS
 
   return (
     <div className="space-y-4">
-      <p className="text-[11px] text-brand-stone">
+      <p className="text-[11px] text-brand-charcoal/70">
         分的是扣掉微信手续费（目前按 {percentLabel(settings.feeBp)} 估）之后的金额。留空＝沿用上一层：推荐人 → 合作单位 → 预设。改了只对之后的新订单生效。
       </p>
       <section>
@@ -193,7 +193,7 @@ function RatesSection({ settings, onSaved }: { settings: AdminSplitSettings; onS
           </ul>
         )}
         {settings.companies.length > 0 && (
-          <p className="mt-1 text-[11px] text-brand-stone">隶属单位的推荐人，平台比例沿用那个单位（{settings.companies.map(c => `${c.name} ${percentLabel(companyPlatform(c.id))}`).join('、')}）。</p>
+          <p className="mt-1 text-[11px] text-brand-charcoal/70">隶属单位的推荐人，平台比例沿用那个单位（{settings.companies.map(c => `${c.name} ${percentLabel(companyPlatform(c.id))}`).join('、')}）。</p>
         )}
       </section>
     </div>
@@ -237,7 +237,7 @@ function LedgerSection({ onError, screening }: { onError: (v: AdminErrorView) =>
         </p>
         {data.byParty.length > 0 && (
           <table className="w-full text-left text-[11px]">
-            <thead><tr className="text-brand-stone"><th>对方</th>{screening && <th>筛查渠道</th>}<th>笔数</th><th>合作单位</th><th>推荐人／治疗师</th>{screening && <th>筛查渠道金额</th>}<th>平台</th></tr></thead>
+            <thead><tr className="text-brand-charcoal/70"><th>对方</th>{screening && <th>筛查渠道</th>}<th>笔数</th><th>合作单位</th><th>推荐人／治疗师</th>{screening && <th>筛查渠道金额</th>}<th>平台</th></tr></thead>
             <tbody>
               {data.byParty.map(p => (
                 <tr key={`${p.party}|${p.screeningName ?? ''}`} className="border-t border-brand-stone/10">
@@ -253,7 +253,7 @@ function LedgerSection({ onError, screening }: { onError: (v: AdminErrorView) =>
         )}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[44rem] text-left text-[11px]">
-            <thead><tr className="text-brand-stone"><th>付款时间</th><th>项目</th><th>状态</th><th>对方</th>{screening && <th>筛查渠道</th>}<th>比例</th><th>实付</th><th>可分</th><th>平台</th><th>单位</th><th>推荐人</th>{screening && <th>筛查渠道金额</th>}</tr></thead>
+            <thead><tr className="text-brand-charcoal/70"><th>付款时间</th><th>项目</th><th>状态</th><th>对方</th>{screening && <th>筛查渠道</th>}<th>比例</th><th>实付</th><th>可分</th><th>平台</th><th>单位</th><th>推荐人</th>{screening && <th>筛查渠道金额</th>}</tr></thead>
             <tbody>
               {data.rows.map(r => (
                 <tr key={r.id} className="border-t border-brand-stone/10">

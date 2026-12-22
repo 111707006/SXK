@@ -73,6 +73,8 @@
 │   │   ├── ScanReportPage.tsx       # 扫码报告页（`REPORT_SCAN_SPA`，#65）：读 `GET /api/r/:token` 的那一笔快照、画同一个 ReportBody，不放插槽
 │   │   └── EditProfileModal.tsx     # 编辑档案弹窗
 │   ├── admin/             # 管理中心（后台）；activityMedia.ts 上传示范片与封面（伺服器）、videoTagging.ts／videoFrame.ts 与 panels/VideoTaggingPanel.tsx「示范片与标签」分页
+│   │                      # adminNav.ts（纯函式）＋AdminSidebar.tsx：左侧边栏（<1024px 是顶列＋抽屉，原生 dialog）。每个分页属于哪一组写在 `NAV_GROUP_OF`（新增分页没写就编译不过），
+│   │                      #   谁看得到仍只由 adminView.ts 的 `visibleTabs` 决定；≤5 项不分组；目前分页写在网址 `/admin?tab=…`（看不到的退回第一页），折叠状态存 localStorage `sxk_admin_nav_groups`
 │   │                      # parentSummary.ts＋summaryXlsx.ts＋panels/ParentSummaryView.tsx：家长汇总与导出（#69、#73；所有后台帐号、走 withScope、看与导出都记进 admin_exports）
 │   │                      # trainingStatus.ts（判定、门槛、排序，纯函式）＋trainingXlsx.ts＋panels/TrainingPanel.tsx、ParentTrainingBlock.tsx、TrainingBits.tsx：「训练情况」总览、家长详情那一区、家长列表的状态标签（2026-12-22，只在 A、`TRAINING_PLAN` 开着；只读）
 │   │                      # panels/AdminUserBlocks.tsx：后台帐号的列表、开帐号表单（信箱＋初始密码）、停用／启用，「后台帐号」分页与合并后的「合作单位」共用

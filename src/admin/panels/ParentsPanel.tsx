@@ -284,7 +284,7 @@ export default function ParentsPanel({
                   {showSource && <th className="py-2 pr-3 font-bold">{serviceRelations ? '筛查系统转入' : '来源'}</th>}
                   {serviceRelations && <th className="py-2 pr-3 font-bold">推荐人</th>}
                   {serviceRelations && <th className="py-2 pr-3 font-bold">筛查渠道</th>}
-                  <th className="py-2 font-bold" />
+                  <th className={`py-2 font-bold ${STICKY_ACTION}`}><span className="sr-only">查看</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -446,6 +446,9 @@ function InviteBar({
   );
 }
 
+/** 欄位多、螢幕窄時表格要橫著捲：「查看」那一欄釘在右邊，不用先捲到底才按得到。 */
+const STICKY_ACTION = 'sticky right-0 whitespace-nowrap bg-white pl-2';
+
 function ParentRow({
   parent,
   onOpen,
@@ -478,7 +481,7 @@ function ParentRow({
         <span className="font-bold text-brand-forest">{parent.childName || '未填姓名'}</span>
         <span className="ml-1.5 text-brand-charcoal/40">{genderLabel(parent.childGender)}</span>
       </td>
-      <td className="py-2.5 pr-3 text-brand-charcoal/70">
+      <td className="py-2.5 pr-3 whitespace-nowrap text-brand-charcoal/70">
         {parent.childAgeMonth === null ? '—' : `${parent.childAgeMonth} 个月`}
       </td>
       <td className="py-2.5 pr-3 whitespace-nowrap">
@@ -502,7 +505,7 @@ function ParentRow({
         )}
       </td>
       <td className="py-2.5 pr-3 text-brand-charcoal/60">{formatDateTime(parent.screenedAt)}</td>
-      <td className="py-2.5 pr-3">
+      <td className="py-2.5 pr-3 whitespace-nowrap">
         {parent.hasBooking ? (
           <span className="font-bold text-brand-moss">已预约</span>
         ) : (
@@ -541,7 +544,7 @@ function ParentRow({
         </td>
       )}
       {serviceRelations && <td className="py-2.5 pr-3 whitespace-nowrap text-brand-charcoal/70">{parent.screeningChannel ?? '—'}</td>}
-      <td className="py-2.5 text-right">
+      <td className={`py-2.5 text-right ${STICKY_ACTION}`}>
         <Button variant="ghost" onClick={onOpen}>
           查看
         </Button>

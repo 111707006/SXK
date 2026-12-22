@@ -105,7 +105,7 @@ export default function CompanySettingsPanel({
         <p className="py-8 text-center text-xs leading-relaxed text-brand-charcoal/55">
           「{unassignedName}」不是一{unitWord === '单位' ? '个' : '家'}合作{unitWord}，因此没有机构设定可以调整。
           <br />
-          请从右上角切换到一{unitWord === '单位' ? '个' : '家'}合作{unitWord}。
+          请在选单最上面的「当前视野」切换到一{unitWord === '单位' ? '个' : '家'}合作{unitWord}。
         </p>
       ) : (
         <div className="max-w-xl space-y-4">

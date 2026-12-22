@@ -649,7 +649,12 @@ if (alerter.enabled) {
     next();
   });
 }
+// Referrer-Policy（2026-12-22）：微信 H5 付款頁看 Referer 認申請過的網域，空的就報「商家参数格式有误」，付不了。
+// helmet 預設是 no-referrer，所以收款的那個產品（只有 A）改成跨站只送網域、不送路徑（報告連結的 token 不會外流）。
+// B、成人篩查不收款，照舊什麼都不送。代價：外站防盜鏈的圖（QQ 相冊的合作單位 LOGO）要在 `<img>` 上自己寫
+// `referrerPolicy="no-referrer"`（護欄 test/referrerPolicy.http.test.ts）。
 app.use(helmet({
+  referrerPolicy: { policy: APP_MODE === 'full' ? 'strict-origin-when-cross-origin' : 'no-referrer' },
   contentSecurityPolicy: CSP_MODE === 'off'
     ? false
     : { useDefaults: false, directives: cspDirectives(), reportOnly: CSP_MODE === 'report' },

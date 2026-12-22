@@ -127,6 +127,7 @@ export function BrandMark({ box }: { box?: string } = {}) {
       <img
         src={logoUrl ?? undefined}
         alt=""
+        referrerPolicy="no-referrer"
         /*
           `object-contain`：格子是正方形的，非正方形的圖要完整顯示而不被裁掉。
           `p-1`：留一點內距，圖才不會頂到圓角。

@@ -71,7 +71,7 @@ function ActivityCard({ activity, dimension, lead, practiced, onClick }: {
     >
       {photo && (
         <>
-          <img src={photo} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
+          <img referrerPolicy="no-referrer" src={photo} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-r from-brand-forest/95 via-brand-forest/70 to-brand-forest/10" />
         </>
       )}

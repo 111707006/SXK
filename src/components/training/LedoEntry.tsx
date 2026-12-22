@@ -29,7 +29,7 @@ function WeekRow({ activity, badge, onClick }: { activity: Activity; badge?: { t
   return (
     <button type="button" onClick={onClick} className="flex w-full items-center gap-3 rounded-2xl bg-white p-2.5 text-left cursor-pointer active:scale-[0.99] transition">
       <span className="relative block aspect-[4/3] w-24 shrink-0 overflow-hidden rounded-xl bg-ledo-field">
-        {activity.posterUrl && <img src={activity.posterUrl} alt="" loading="lazy" className="h-full w-full object-cover" />}
+        {activity.posterUrl && <img referrerPolicy="no-referrer" src={activity.posterUrl} alt="" loading="lazy" className="h-full w-full object-cover" />}
         {badge && (
           <span className={`absolute left-1 top-1 rounded-full px-1.5 py-0.5 text-xs font-black ${badge.tone === 'more' ? 'bg-ledo-more text-ledo-more-ink' : 'bg-white text-ledo-ok-ink'}`}>
             {badge.text}
@@ -392,7 +392,7 @@ function LedoEntryV1() {
                 className={`flex min-w-0 flex-col gap-2 rounded-[22px] p-2.5 text-left cursor-pointer ${(i + j) % 2 === 0 ? 'bg-ledo-ok' : 'bg-ledo-mild'}`}
               >
                 <span className="block aspect-[4/3] overflow-hidden rounded-2xl bg-white">
-                  {a.posterUrl && <img src={a.posterUrl} alt="" loading="lazy" className="h-full w-full object-cover" />}
+                  {a.posterUrl && <img referrerPolicy="no-referrer" src={a.posterUrl} alt="" loading="lazy" className="h-full w-full object-cover" />}
                 </span>
                 <span className="flex items-center justify-between gap-1.5">
                   <b className="truncate text-[13px] font-bold text-ledo-ink">{a.title}</b>

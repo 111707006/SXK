@@ -123,7 +123,7 @@ export function Tag({ tone, children }: { tone: TagTone; children: ReactNode }) 
 export function Cover({ src, className, children }: { src: string | null; className: string; children?: ReactNode }) {
   return (
     <div className={`relative overflow-hidden ${src ? 'bg-brand-forest' : 'bg-gradient-to-br from-brand-sage to-brand-cream'} ${className}`}>
-      {src && <img src={src} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />}
+      {src && <img referrerPolicy="no-referrer" src={src} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />}
       {children}
     </div>
   );
@@ -133,7 +133,7 @@ export function Cover({ src, className, children }: { src: string | null; classN
  * 步驟圖（ADR-0008：圖選填）。有圖放圖；沒有就是寫著序號的色塊，不放破圖、不留空白。
  */
 export function StepImage({ src, className, n }: { src: string | null; className: string; n: number }) {
-  if (src) return <img src={src} alt="" loading="lazy" className={`object-cover ${className}`} />;
+  if (src) return <img referrerPolicy="no-referrer" src={src} alt="" loading="lazy" className={`object-cover ${className}`} />;
   return (
     <div aria-hidden="true" className={`bg-gradient-to-br from-brand-sage to-brand-cream text-brand-forest grid place-items-center ${className}`}>
       <span className="text-[22px] font-black tabular-nums leading-none">{n}</span>

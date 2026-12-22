@@ -160,6 +160,7 @@ export default function CompanySettingsPanel({
                 <img
                   src={logo.trim()}
                   alt=""
+                  referrerPolicy="no-referrer"
                   className="h-full w-full object-contain"
                   onError={e => {
                     (e.currentTarget as HTMLImageElement).style.display = 'none';

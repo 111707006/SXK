@@ -309,7 +309,7 @@ function DetailBody({ activity: a, place, from, active, series }: {
             {clip ? (
               <HeroClip clip={clip} poster={a.posterUrl} active={active} videoRef={videoRef} />
             ) : a.posterUrl ? (
-              <img src={a.posterUrl} alt="" className="absolute inset-0 w-full h-full object-cover" />
+              <img referrerPolicy="no-referrer" src={a.posterUrl} alt="" className="absolute inset-0 w-full h-full object-cover" />
             ) : (
               <Play size={64} aria-hidden="true" className="absolute right-6 top-6 text-brand-moss/25" />
             )}

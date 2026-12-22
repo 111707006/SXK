@@ -57,7 +57,7 @@ export default function CompanyBadge({ enabled, identity }: { enabled: boolean; 
   if (!badge || !badge.logoUrl || broken) return null;
   return (
     <span id="company-badge" className="inline-flex shrink-0 items-center">
-      <img src={badge.logoUrl} alt={badge.name} className="h-6 w-6 shrink-0 rounded-full bg-white object-contain" onError={() => setBroken(true)} />
+      <img src={badge.logoUrl} alt={badge.name} referrerPolicy="no-referrer" className="h-6 w-6 shrink-0 rounded-full bg-white object-contain" onError={() => setBroken(true)} />
     </span>
   );
 }

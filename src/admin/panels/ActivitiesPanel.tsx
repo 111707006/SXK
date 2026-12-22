@@ -792,7 +792,7 @@ function Editor({
             </div>
             <div className="mt-2 flex flex-wrap items-start gap-3">
               {step.imageUrl.trim() && (
-                <img src={step.imageUrl.trim()} alt={`第 ${index + 1} 步的图`} className="h-16 w-24 shrink-0 rounded-lg border border-brand-stone object-cover" />
+                <img referrerPolicy="no-referrer" src={step.imageUrl.trim()} alt={`第 ${index + 1} 步的图`} className="h-16 w-24 shrink-0 rounded-lg border border-brand-stone object-cover" />
               )}
               <StepImageTools
                 activityId={original.id}

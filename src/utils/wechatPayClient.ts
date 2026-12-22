@@ -96,7 +96,7 @@ export async function startPayment(
   }
   if (data.wechatReady && typeof data.h5Url === 'string') {
     onBeforeLeave?.(data.outTradeNo);
-    // 只允許在既有參數後追加 redirect_url，且值必須 urlencode。用一般導頁 —— H5 支付會檢查 Referer。
+    // 只允許在既有參數後追加 redirect_url，且值必須 urlencode。用一般導頁 —— H5 支付會檢查 Referer（伺服器的 Referrer-Policy 要讓網域送得出去，見 server.ts 的 helmet）。
     const redirect = `${location.origin}${location.pathname}`;
     location.href = `${data.h5Url}&redirect_url=${encodeURIComponent(redirect)}`;
     return { kind: 'redirecting' };

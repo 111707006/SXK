@@ -74,6 +74,7 @@
 │   │   └── EditProfileModal.tsx     # 编辑档案弹窗
 │   ├── admin/             # 管理中心（后台）；activityMedia.ts 上传示范片与封面（伺服器）、videoTagging.ts／videoFrame.ts 与 panels/VideoTaggingPanel.tsx「示范片与标签」分页
 │   │                      # parentSummary.ts＋summaryXlsx.ts＋panels/ParentSummaryView.tsx：家长汇总与导出（#69、#73；所有后台帐号、走 withScope、看与导出都记进 admin_exports）
+│   │                      # trainingStatus.ts（判定、门槛、排序，纯函式）＋trainingXlsx.ts＋panels/TrainingPanel.tsx、ParentTrainingBlock.tsx、TrainingBits.tsx：「训练情况」总览、家长详情那一区、家长列表的状态标签（2026-12-22，只在 A、`TRAINING_PLAN` 开着；只读）
 │   │                      # panels/AdminUserBlocks.tsx：后台帐号的列表、开帐号表单（信箱＋初始密码）、停用／启用，「后台帐号」分页与合并后的「合作单位」共用
 │   │                      # panels/UnitAccounts.tsx＋unitAccounts.ts（分组纯函式）：`VITE_ADMIN_UNITS_MERGED` 开着时合作单位每列展开看帐号、机构加单位管理者、最下面全域管理员与未挂单位的帐号
 │   │                      # units.ts：A 的合作单位（#117，ADR-0020，`A_COMPANIES` 开着才有）——类型（机构／个人治疗师）、推荐人代号、个人连结 `?c=<单位>&t=<代号>`；个人治疗师单位的帐号是 company_member＋一列 referrers（同时有兑换码与代填）
@@ -385,6 +386,9 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 | `/api/handoff/redeem` | POST | 专案 A：家长的浏览器带交接码来 → 向 B 兑换 → 以（未归属，手机号）找或建帐号 → A 还没有 T1 才带入 → 回与 `/api/auth/sms/verify` 同形状的登入结果＋`handoff: {imported, sourceName}`。B 说无效 410、B 连不上 502、没开 503 | `code` |
 | `/api/admin/parent-summary` | GET | 后台家长汇总（#69，规格 `docs/specs/client-changes-2026-10-17.md` §3.1，A、B 都有）：一个孩子一行（最近一次 T1，没做过的不列），回 `{dimensions, rows: [{childName, phone, ageLabel（筛查当时）, channel（筛查渠道，CONTEXT.md）, screenedAt, cells（九维 `{score, maxScore, status}`）, flaggedCount}]}`；整理在 `src/admin/parentSummary.ts`（只给伺服器）。**一次一页**（`SUMMARY_PAGE_SIZE` 100 行，另回 `total`／`page`／`pageSize`；伺服器照样整批排好再切，页码超过夹回最后一页）；资料层第一句不读 `report_history`，只有成绩里找不到月龄的家长才按 id 补读。**所有后台帐号**，范围走 `withScope`、不加 `requireGlobal` | `sort`, `booked`, `page`（query，前两个同家长列表）；`Authorization: Bearer <后台 token>` |
 | `/api/admin/parent-summary/export` | POST | 同上导出成 `.xlsx`（`src/admin/summaryXlsx.ts`，exceljs，九维格保留底色，档名 `家长汇总-YYYYMMDD.xlsx`）。每次导出在 `admin_exports` 记一笔（谁、范围、笔数、筛选）；**记不下来就 500、不给档**。⚠️ `deploy/migrations/2026-10-18-admin-exports.sql`（A、B 两个库）**先于程式码部署** | `sort`, `booked`（body）；`Authorization: Bearer <后台 token>` |
+| `/api/admin/training-status` | GET | 后台「训练情况」总览（使用者 2026-12-22，规格 `docs/specs/admin-training-status.md`；**只在专案 A、`TRAINING_PLAN` 开着时注册**，`/api/admin/me` 的 `shape` 同时带 `trainingStatus`）：开通过或打过卡的家长，回 `{today, freeAccess, counts, rows, total, page, pageSize}`；状态、门槛与排序在 `src/admin/trainingStatus.ts`。三种后台帐号都能看，范围走 `withScope`；**只读**（不开期、不配活动、不发附送）；五句聚合，不是一位一句。看过记 `admin_exports`（`training_status_view`，推荐人除外） | `filter`, `sort`, `q`, `page`（query，都选填）；`Authorization: Bearer <后台 token>` |
+| `/api/admin/training-status/export` | POST | 同上照当下筛选导出 `.xlsx`（`src/admin/trainingXlsx.ts`），记 `admin_exports`（`training_status`），记不下就 500；推荐人 403 | `filter`, `sort`, `q`（body）；同上 |
+| `/api/admin/parents/:id/training` | GET | 同上，一位家长的训练情况（家长详情那一区）：使用权、第几周、本周计划练过没、最近 12 周打卡格、心情、打卡纪录、提醒。看不到的家长 404 | `Authorization: Bearer <后台 token>` |
 | `/api/admin/parents/:id/service` | PUT | 专案 A、`SERVICE_RELATIONS` 开着才注册（#119）：标注／改派一位家长的服务关系，`{to: {companyId, referrerId\|null} \| null}`（null＝拿掉，只有全域管理员）。看不到这位家长 404；权限照 `canReassign`（单位管理者只在本单位内、推荐人 403）；单位停用或推荐人不属于该单位 400；被别人改过 409 `STALE`；每次写一列改派纪录 | `to`；`Authorization: Bearer <后台 token>` |
 | `/api/admin/parents/:id/service-changes` | GET | 同上（#119）：一位家长的改派纪录（新的在前），看得到这位家长才读得到 | `Authorization: Bearer <后台 token>` |
 | `/api/admin/service-targets` | GET | 同上（#119）：改派能选的启用中的单位与推荐人（全域管理员全部、单位管理者只有本单位；推荐人 403） | `Authorization: Bearer <后台 token>` |

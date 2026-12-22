@@ -68,6 +68,15 @@ import { buildSummaryTable, channelOf, readSummaryOptions, readSummaryPage, summ
 import { developmentIndex } from '../developmentIndex/developmentIndex';
 import type { DevelopmentIndexOf } from './parentSummary';
 import { summaryFileName, summaryWorkbook } from './summaryXlsx';
+import {
+  buildTrainingDetail,
+  buildTrainingOverview,
+  readTrainingOptions,
+  trainingBadgeOf,
+  trainingPageOf,
+  trainingRowOf,
+} from './trainingStatus';
+import { trainingFileName, trainingWorkbook } from './trainingXlsx';
 import { registerAdhdAdminRoutes } from '../adhd/adminRoutes';
 
 const BCRYPT_ROUNDS = 10;
@@ -227,6 +236,12 @@ export interface AdminRouterHooks {
    * 沒傳就是同齡估算（#68 的預設）。
    */
   developmentIndexOf?: DevelopmentIndexOf;
+  /**
+   * 「训练情况」（使用者 2026-12-22，docs/specs/admin-training-status.md）：只有專案 A、`TRAINING_PLAN` 開著才傳；
+   * 沒有就那三支不註冊、`/me` 的 shape 不帶 `trainingStatus`、家長列表不多那一欄。
+   * `freeAccess`（`PAYWALL_FREE`）：免費期間登入的家長都能練，沒有使用權不算已到期。
+   */
+  trainingStatus?: { freeAccess: boolean };
   /** 成人 ADHD（`APP_MODE=adhd`）：受評者評估的列表、單筆、導出（`src/adhd/adminRoutes.ts`）。其他模式不傳＝不註冊。 */
   adhd?: boolean;
 }
@@ -361,7 +376,7 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
     const companies = identity.role === 'global_admin' ? await store.listCompanies() : [];
     // `shape`（#89）：A 的合作公司由伺服器開關 `A_COMPANIES` 決定，後台畫面要在執行期知道（建置期的
     // `PRODUCT.adminCenter` 只知道是 A 還是 B）。
-    res.json({ identity: identityView(identity), companies, shape });
+    res.json({ identity: identityView(identity), companies, shape: hooks.trainingStatus ? { ...shape, trainingStatus: true } : shape });
   });
 
   /**
@@ -439,7 +454,8 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
         req.query.booked === 'booked' ? 'booked' : req.query.booked === 'not_booked' ? 'not_booked' : 'all';
       // 服務關係（#119）：開著才看「還沒標注」的篩選、才多一欄篩查渠道（與匯總表同一個 channelOf，改派不變）。
       const unassignedOnly = shape.serviceRelations && req.query.assigned === 'unassigned';
-      const parents = await store.listParents(condition, { sort, booked, ...(unassignedOnly ? { unassignedOnly: true } : {}) });
+      const listed = await store.listParents(condition, { sort, booked, ...(unassignedOnly ? { unassignedOnly: true } : {}) });
+      const parents = hooks.trainingStatus ? await withTrainingBadges(condition, listed, hooks.trainingStatus.freeAccess) : listed;
       res.json({
         parents: shape.serviceRelations
           ? parents.map(p => ({
@@ -521,6 +537,110 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
     } catch (err: any) {
       console.error('[Admin] parent summary export failed:', err.message);
       res.status(500).json({ error: '导出失败，请稍后再试。' });
+    }
+  });
+
+  // ── 训练情况（使用者 2026-12-22）──
+  // 只讀。範圍一律 `withScope`，三種帳號都看得到（推薦人在白名單上），導出除外。
+  const trainingOnly = hooks.trainingStatus ? router : express.Router();
+  const freeAccess = hooks.trainingStatus?.freeAccess === true;
+  const shanghaiToday = () => calendarDateOf(new Date());
+
+  /**
+   * 家長列表每一列多帶訓練狀態：同一次聚合拼上去，不是一位家長查一次。
+   * 訓練那幾張表讀不到時列表照給、不帶這一欄（畫面寫「读不到」）——不能因為多一個標籤，整份家長列表打不開。
+   */
+  async function withTrainingBadges<T extends { id: number }>(condition: CompanyCondition, parents: T[], free: boolean) {
+    try {
+      const today = shanghaiToday();
+      const badges = new Map(
+        (await store.listTrainingSources(condition, today)).map(s => [s.userId, trainingBadgeOf(trainingRowOf(s, today, free))] as const)
+      );
+      return parents.map(p => ({ ...p, training: badges.get(p.id) ?? null }));
+    } catch (err: any) {
+      console.error('[Admin] training badges failed:', err.message);
+      return parents;
+    }
+  }
+
+  trainingOnly.get('/training-status', async (req: AuthedRequest, res) => {
+    const condition = withScope(req, res);
+    if (!condition) return;
+    try {
+      const today = shanghaiToday();
+      const options = readTrainingOptions(req.query);
+      const page = trainingPageOf(
+        buildTrainingOverview(await store.listTrainingSources(condition, today), today, options, freeAccess),
+        readSummaryPage(req.query)
+      );
+      // 這一頁也是整批電話，看過記一筆（同家長彙總）；記不下來不擋畫面。推薦人不記：`admin_exports.scope_kind`
+      // 沒有推薦人這一種，他看得到的只有自己服務的家長。搜尋的字不記（可能是電話），只記有沒有搜。
+      if (condition.kind !== 'referrer') {
+        await store
+          .recordExport({
+            adminUserId: req.admin!.adminUserId,
+            condition,
+            kind: 'training_status_view',
+            rowCount: page.rows.length,
+            filters: JSON.stringify({ filter: options.filter, sort: options.sort, searched: options.q !== '', page: page.page }),
+            requestIp: req.ip ?? null,
+          })
+          .catch((err: any) => console.error('[Admin] training status view log failed:', err.message));
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(page);
+    } catch (err: any) {
+      console.error('[Admin] training status failed:', err.message);
+      res.status(500).json({ error: '读取训练情况失败。' });
+    }
+  });
+
+  /** 照現在的篩選導出（不分頁）。**記不下來就不給檔**，同家長彙總。推薦人不在白名單上（403）。 */
+  trainingOnly.post('/training-status/export', async (req: AuthedRequest, res) => {
+    const condition = withScope(req, res);
+    if (!condition) return;
+    try {
+      const today = shanghaiToday();
+      const options = readTrainingOptions(req.body);
+      const overview = buildTrainingOverview(await store.listTrainingSources(condition, today), today, options, freeAccess);
+      const file = await trainingWorkbook(overview, shape.serviceRelations === true);
+      await store.recordExport({
+        adminUserId: req.admin!.adminUserId,
+        condition,
+        kind: 'training_status',
+        rowCount: overview.rows.length,
+        filters: JSON.stringify({ filter: options.filter, sort: options.sort, searched: options.q !== '' }),
+        requestIp: req.ip ?? null,
+      });
+      const name = trainingFileName(today);
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="training-status-${today.replace(/-/g, '')}.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}`
+      );
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(file);
+    } catch (err: any) {
+      console.error('[Admin] training status export failed:', err.message);
+      res.status(500).json({ error: '导出失败，请稍后再试。' });
+    }
+  });
+
+  trainingOnly.get('/parents/:id/training', async (req: AuthedRequest, res) => {
+    const condition = withScope(req, res);
+    if (!condition) return;
+    const id = Number(req.params.id);
+    try {
+      const today = shanghaiToday();
+      const source = Number.isInteger(id) ? await store.getTrainingDetailSource(condition, id, today) : null;
+      if (!source) {
+        res.status(404).json({ error: '找不到该家长。' });
+        return;
+      }
+      res.json({ training: buildTrainingDetail(source, today, freeAccess) });
+    } catch (err: any) {
+      console.error('[Admin] parent training failed:', err.message);
+      res.status(500).json({ error: '读取训练情况失败。' });
     }
   });
 

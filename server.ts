@@ -5775,6 +5775,8 @@ app.use(
         : undefined,
       // 家長詳情與列印帶出最新的 T2 報告（#67）。只有專案 A（B 沒有 T2）。
       t2Reports: APP_MODE === 'full',
+      // 训练情况（使用者 2026-12-22）：只在專案 A、`TRAINING_PLAN` 開著。
+      trainingStatus: TRAINING_PLAN ? { freeAccess: PAYWALL_FREE } : undefined,
       // 發育指數的算法（`DEV_INDEX_BASIS`）。
       developmentIndexOf: developmentIndexFor(DEV_INDEX_BASIS),
       // 成人 ADHD 的受評者評估（src/adhd/adminRoutes.ts）。

@@ -127,6 +127,11 @@ export interface AdminCenterShape {
    * 伺服器給的（`/api/admin/me`）；沒給＝關。專案 A 不看這一欄（A 的那個分頁一直在）。
    */
   siteMedia?: boolean;
+  /**
+   * 「训练情况」（使用者 2026-12-22）：只有專案 A、`TRAINING_PLAN` 開著。伺服器給的（`/api/admin/me`，看路由註冊了沒，
+   * `createAdminRouter` 的 `trainingStatus`）；沒給＝關：分頁、家長列表那一欄、詳情那一區都不出現。
+   */
+  trainingStatus?: boolean;
 }
 
 /** 是不是專案 A（見 `AdminCenterShape.projectA`）。 */

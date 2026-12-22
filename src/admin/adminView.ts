@@ -99,6 +99,7 @@ export function scopeKey(identity: AdminIdentityView, shape: AdminCenterShape): 
 
 export type AdminTabId =
   | 'parents'
+  | 'training'
   | 'specialists'
   | 'company'
   | 'companies'
@@ -122,6 +123,8 @@ export interface AdminTab {
 /** 看得到家長資料的分頁。**每一個都要先有公司條件**，見 `tabNeedsCompany`。 */
 const SCOPED_TABS: AdminTab[] = [
   { id: 'parents', label: '家长列表' },
+  // 训练情况（使用者 2026-12-22，docs/specs/admin-training-status.md）：只在 A、`TRAINING_PLAN` 開著（`shape.trainingStatus`）。
+  { id: 'training', label: '训练情况' },
   { id: 'specialists', label: '专家名单' },
   { id: 'company', label: '本机构设定' },
 ];
@@ -152,6 +155,7 @@ const GLOBAL_TABS: AdminTab[] = [
  */
 const REFERRER_TABS: AdminTab[] = [
   { id: 'parents', label: '我的家长' },
+  { id: 'training', label: '训练情况' },
   { id: 'myCodes', label: '我的兑换码与优惠券' },
   { id: 'proxy', label: '代填' },
 ];
@@ -196,7 +200,8 @@ export function visibleTabs(
       .filter(t => ADHD_TABS.includes(t.id))
       .map(t => (t.id === 'parents' ? { ...t, label: '受评者列表' } : t));
   }
-  if (identity.role === 'referrer') return REFERRER_TABS;
+  const hasTraining = isProjectA(shape) && shape.trainingStatus === true;
+  if (identity.role === 'referrer') return REFERRER_TABS.filter(t => t.id !== 'training' || hasTraining);
   const all = identity.role === 'global_admin' ? [...SCOPED_TABS, ...GLOBAL_TABS] : SCOPED_TABS;
   const merged = unitsMergedView(options.unitsMerged === true, shape);
   // 2026-10-23（#89）：A 也可以有合作公司 —— 「A 才有的分頁」看是不是 A，「多公司才有的分頁」看有沒有合作公司。
@@ -205,6 +210,7 @@ export function visibleTabs(
     .filter(t => isProjectA(shape) || !SINGLE_COMPANY_ONLY_TABS.includes(t.id) || (t.id === 'homeMedia' && shape.siteMedia === true))
     .map(t => (t.id === 'homeMedia' && !isProjectA(shape) ? { ...t, label: '图片与广告' } : t))
     .filter(t => shape.multiCompany || !MULTI_COMPANY_ONLY_TABS.includes(t.id))
+    .filter(t => t.id !== 'training' || hasTraining)
     // 合併之後帳號在「合作单位」那一頁裡管。
     .filter(t => !(merged && t.id === 'adminUsers'))
     // ADR-0020（#117）：A 的「合作公司」改叫「合作单位」；B 一個字都不變。
@@ -214,7 +220,7 @@ export function visibleTabs(
     // 只拿掉畫面上的分頁，伺服器端點照舊；全域管理員照舊看得到；B 不變。
     .filter(t => !(identity.role === 'company_member' && isProjectA(shape) && MEMBER_HIDDEN_TABS_A.includes(t.id)));
   // 個人治療師單位的那個帳號（#117）：單位管理者，同時是推薦人 —— 多推薦人自己的兩頁（家長列表已經是全單位）。
-  if (identity.role === 'company_member' && identity.referrer === true) return [...tabs, ...REFERRER_TABS.filter(t => t.id !== 'parents')];
+  if (identity.role === 'company_member' && identity.referrer === true) return [...tabs, ...REFERRER_TABS.filter(t => t.id === 'myCodes' || t.id === 'proxy')];
   // 服務關係開關開著（#124）：單位管理者也能代填、用本單位的碼。
   if (identity.role === 'company_member' && shape.serviceRelations) {
     return [...tabs, { id: 'unitCodes', label: '本单位兑换码与优惠券' }, ...REFERRER_TABS.filter(t => t.id === 'proxy')];

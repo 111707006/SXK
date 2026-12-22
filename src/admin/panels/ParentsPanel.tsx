@@ -16,7 +16,7 @@
  * 兩者分岔，此時詳情頂端會說出來，底下的「九维筛查结果」表就是現況那一份。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Calendar, FileText, Layers, MessageSquare, Phone, Printer, Trash2, User, X } from 'lucide-react';
+import { Activity, AlertTriangle, Calendar, FileText, Layers, MessageSquare, Phone, Printer, Trash2, User, X } from 'lucide-react';
 import {
   adminApi,
   type AdminInviteConfig,
@@ -51,6 +51,8 @@ import { T2ReportSnapshot } from '../../components/T2Report';
 import { useReportLayout } from '../../utils/reportLayout';
 import ParentSummaryView from './ParentSummaryView';
 import ServiceRelationBlock from './ServiceRelationBlock';
+import ParentTrainingBlock from './ParentTrainingBlock';
+import { TrainingCell } from './TrainingBits';
 import {
   Button,
   EmptyState,
@@ -85,6 +87,7 @@ export default function ParentsPanel({
   readOnly = false,
   serviceRelations = false,
   canRemoveRelation = false,
+  showTraining = false,
 }: {
   onError: (view: AdminErrorView) => void;
   canInvite?: boolean;
@@ -95,6 +98,8 @@ export default function ParentsPanel({
   serviceRelations?: boolean;
   /** 全域管理員：改派可以拿掉服務關係（回森心康直属）。 */
   canRemoveRelation?: boolean;
+  /** 「训练情况」開著（`/me` 的 shape）：列表多「家庭训练」一欄、詳情多一區。 */
+  showTraining?: boolean;
 }) {
   const [sort, setSort] = useState<Sort>('newest');
   const [booked, setBooked] = useState<Booked>('all');
@@ -273,6 +278,7 @@ export default function ParentsPanel({
                   <th className="py-2 pr-3 font-bold">被标记的维度</th>
                   <th className="py-2 pr-3 font-bold">最近筛查</th>
                   <th className="py-2 pr-3 font-bold">预约</th>
+                  {showTraining && <th className="py-2 pr-3 font-bold">家庭训练</th>}
                   {inviting && <th className="py-2 pr-3 font-bold">深度评估邀请</th>}
                   {/* 服務關係開著時旁邊有「筛查渠道」：「来源」只剩一件事 —— 是不是從篩查系統轉進來的。 */}
                   {showSource && <th className="py-2 pr-3 font-bold">{serviceRelations ? '筛查系统转入' : '来源'}</th>}
@@ -289,6 +295,7 @@ export default function ParentsPanel({
                     onOpen={() => setOpenId(p.id)}
                     showSource={showSource}
                     serviceRelations={serviceRelations}
+                    showTraining={showTraining}
                     invite={
                       inviting
                         ? { status: statuses.get(p.id)!, selected: selected.has(p.id), onToggle: () => toggle(p.id) }
@@ -311,6 +318,7 @@ export default function ParentsPanel({
         <ParentDetailModal
           id={openId}
           readOnly={readOnly}
+          showTraining={showTraining}
           service={
             serviceRelations
               ? {
@@ -443,12 +451,14 @@ function ParentRow({
   onOpen,
   showSource,
   serviceRelations,
+  showTraining,
   invite,
 }: {
   parent: AdminParentListItem;
   onOpen: () => void;
   showSource: boolean;
   serviceRelations: boolean;
+  showTraining: boolean;
   invite?: { status: InviteStatus; selected: boolean; onToggle: () => void };
 }) {
   return (
@@ -499,6 +509,11 @@ function ParentRow({
           <span className="text-brand-charcoal/40">—</span>
         )}
       </td>
+      {showTraining && (
+        <td className="py-2.5 pr-3">
+          <TrainingCell training={parent.training} />
+        </td>
+      )}
       {invite && (
         <td className="py-2.5 pr-3 whitespace-nowrap">
           <span className={invite.status === 'eligible' ? 'font-bold text-brand-moss' : 'text-brand-charcoal/50'}>
@@ -553,9 +568,11 @@ function SourceCell({ source, plain = false }: { source: AdminParentListItem['ha
   );
 }
 
-function ParentDetailModal({
+/** 家長詳情的抽屜。「训练情况」分頁點一列開的也是這一個。 */
+export function ParentDetailModal({
   id,
   readOnly = false,
+  showTraining = false,
   service,
   onClose,
   onError,
@@ -563,6 +580,7 @@ function ParentDetailModal({
 }: {
   id: number;
   readOnly?: boolean;
+  showTraining?: boolean;
   /** 服務關係開關開著才有（#119）：列表那一列的服務關係與能不能改。 */
   service?: { value: NonNullable<AdminParentListItem['service']> | null; canEdit: boolean; canRemove: boolean; onChanged: () => void };
   onClose: () => void;
@@ -600,7 +618,7 @@ function ParentDetailModal({
           className="w-full max-w-3xl rounded-3xl border border-brand-stone bg-white"
           onClick={e => e.stopPropagation()}
         >
-          <header className="flex items-start justify-between gap-3 border-b border-brand-stone px-5 py-4">
+          <header className={`flex items-start justify-between gap-3 border-b border-brand-stone px-5 py-4 ${showTraining ? 'flex-wrap' : ''}`}>
             <div>
               <h3 className="text-sm font-bold text-brand-forest">
                 {data?.parent.childName || (loading ? '载入中…' : '家长资料')}
@@ -661,7 +679,7 @@ function ParentDetailModal({
             ) : failure ? (
               <ErrorNote message={failure} onRetry={reload} />
             ) : data ? (
-              <ParentDetailBody parent={data.parent} />
+              <ParentDetailBody parent={data.parent} training={showTraining ? <ParentTrainingBlock parentId={id} onError={onError} /> : undefined} />
             ) : null}
           </div>
         </div>
@@ -813,7 +831,7 @@ function DeleteParentModal({
   );
 }
 
-function ParentDetailBody({ parent }: { parent: AdminParentDetail }) {
+function ParentDetailBody({ parent, training }: { parent: AdminParentDetail; training?: React.ReactNode }) {
   const { noWeeklyPlan } = useReportLayout();
   const latestReport = latestReportOf(parent.reportHistory);
   // 只算篩查報告：整串 `reportHistory` 還包含深度評估與沒生成過報告的篩查紀錄，
@@ -850,6 +868,12 @@ function ParentDetailBody({ parent }: { parent: AdminParentDetail }) {
           )}
         </dl>
       </Section>
+
+      {training && (
+        <Section icon={<Activity size={12} />} title="训练情况">
+          {training}
+        </Section>
+      )}
 
       <Section icon={<FileText size={12} />} title="九维筛查结果（现况）">
         {/*

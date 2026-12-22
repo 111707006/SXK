@@ -26,9 +26,18 @@ import { activityFromRow } from '../db/activities';
 import { findingsFromRow, type FindingsRecord } from '../db/t2Findings';
 import type { ActivityPatch } from '../utils/activityAdmin';
 import type { Activity } from '../t2/types';
-import { nextPassRange } from '../t2/trainingPass';
+import { isPassMonths, nextPassRange, PASS_SOURCES, type PassSource, type TrainingPass } from '../t2/trainingPass';
 import { homeMediaFromRow, type HomeMediaItem, type HomeMediaKind, type HomeMediaSlot } from '../homeMedia/shape';
 import type { SummarySource } from './parentSummary';
+import type { PlanPick, TrainingDetailSource, TrainingSource } from './trainingStatus';
+import { checkinFromRow } from '../db/t2Checkins';
+import { prefsFromRow } from '../db/t2PracticePrefs';
+import { trainingPeriodFromRow } from '../db/t2TrainingPeriods';
+import { weeklyPlanFromRow } from '../db/t2WeeklyPlans';
+import { CHECKIN_MOODS, type CheckinMood } from '../t2/practice';
+import { SITE_DIMENSION_NAME } from '../t2/dimensionMap';
+import { calendarDateOf, weekStartOf } from '../t2/weeks';
+import { planPosition } from '../t2/trainingPlan';
 import { ADHD_PAGE_SIZE, type AdhdAdminListItem, type AdhdAdminPage } from '../adhd/adminRows';
 import type { AdultModule } from '../adhd/page';
 import { proxyAccess, proxyTarget, type ChangeActor, type ChangeReason, type ProxyParty, type ServiceRelation } from '../serviceRelations/rules';
@@ -295,15 +304,7 @@ function rowToListItem(row: any): ParentListItem {
     handoffSource: handoffSourceOf(row),
     ...(row.service_basis
       ? {
-          service:
-            row.cur_company_id === null || row.cur_company_id === undefined
-              ? null
-              : {
-                  companyId: Number(row.cur_company_id),
-                  companyName: row.service_company_name ?? null,
-                  referrerId: row.cur_referrer_id === null ? null : Number(row.cur_referrer_id),
-                  referrerName: row.service_referrer_name ?? null,
-                },
+          service: serviceViewOf(row),
           screeningCompanyName: row.screening_company_name ?? null,
         }
       : {}),
@@ -757,13 +758,245 @@ export async function listSummarySources(condition: CompanyCondition): Promise<S
   }));
 }
 
+// ── 训练情况（docs/specs/admin-training-status.md；判定在 `trainingStatus.ts`）──
+// 全部只讀：不開一期、不配每週活動、不發附送的使用權。每一句都帶範圍條件；總覽是幾句聚合，不是一位家長一句。
+
+/** 一列 `training_passes` → 一段使用權；認不得的月數或來源回 null（同 `src/db/trainingPasses.ts`）。 */
+function passFromRow(r: any): TrainingPass | null {
+  const months = Number(r.months);
+  if (!isPassMonths(months) || !(PASS_SOURCES as readonly string[]).includes(r.source)) return null;
+  return { startsOn: String(r.starts_on), endsOn: String(r.ends_on), months, source: r.source as PassSource };
+}
+
+/** 孩子檔案的建檔時間（`child.t2Since`，`server.ts` 的 `t2SinceOf`）：之前的計劃是前一個孩子的。沒有是 null。 */
+function childSinceMs(child: any): number | null {
+  const ms = typeof child?.t2Since === 'string' ? Date.parse(child.t2Since) : NaN;
+  return Number.isFinite(ms) ? ms : null;
+}
+
+const ofThisChild = (createdAt: unknown, since: number | null) => {
+  const iso = toIso(createdAt);
+  return since === null || iso === null || Date.parse(iso) >= since;
+};
+
+/**
+ * 視野裡「有使用權、曾經有、或打過卡」的每一位家長（免費期間沒有使用權也能練，所以打過卡的也算）。
+ * 使用權、打卡合計、最近一期、最近打開的那一週各一句聚合，回來再照家長編號拼。`today` 是上海的日曆日。
+ */
+export async function listTrainingSources(condition: CompanyCondition, today: string): Promise<TrainingSource[]> {
+  const p = requirePool();
+  const scope = companyWhereSql(condition);
+  const byService = condition.byService === true;
+  const serviceColumns = byService
+    ? `, cur.company_id AS cur_company_id, cur.referrer_id AS cur_referrer_id, sc.name AS service_company_name, sref.name AS service_referrer_name`
+    : '';
+  const serviceJoins = byService
+    ? `LEFT JOIN service_relations cur ON cur.user_id = u.id
+       LEFT JOIN companies sc ON sc.id = cur.company_id
+       LEFT JOIN referrers sref ON sref.id = cur.referrer_id`
+    : '';
+  const weekStart = weekStartOf(today);
+
+  const [[people], [passRows], [checkinRows], [periodRows], [openedRows]] = await Promise.all([
+    p.execute(
+      `SELECT u.id, u.phone, ud.child ${serviceColumns}
+         FROM users u
+         LEFT JOIN user_data ud ON ud.user_id = u.id
+         ${serviceJoins}
+        WHERE ${scope.sql}
+          AND (EXISTS (SELECT 1 FROM training_passes tp WHERE tp.user_id = u.id)
+               OR EXISTS (SELECT 1 FROM t2_checkins tc WHERE tc.user_id = u.id))`,
+      scope.params
+    ),
+    p.execute(
+      `SELECT tp.user_id, tp.months, tp.source,
+              DATE_FORMAT(tp.starts_on, '%Y-%m-%d') AS starts_on, DATE_FORMAT(tp.ends_on, '%Y-%m-%d') AS ends_on
+         FROM training_passes tp
+         JOIN users u ON u.id = tp.user_id
+        WHERE ${scope.sql}
+        ORDER BY tp.id`,
+      scope.params
+    ),
+    // 最近一次有記心情的那一筆：編號補零接上心情與日期，取最大的一個字串就是最後那一筆，不必再一位家長查一次。
+    p.execute(
+      `SELECT c.user_id, COUNT(*) AS total,
+              DATE_FORMAT(MAX(c.checkin_date), '%Y-%m-%d') AS last_date,
+              SUM(CASE WHEN c.week_start = ? THEN 1 ELSE 0 END) AS week_sessions,
+              COUNT(DISTINCT CASE WHEN c.week_start = ? THEN c.activity_id END) AS week_activities,
+              MAX(CASE WHEN c.mood IS NOT NULL
+                       THEN CONCAT(LPAD(c.id, 20, '0'), '|', c.mood, '|', DATE_FORMAT(c.checkin_date, '%Y-%m-%d')) END) AS last_mood
+         FROM t2_checkins c
+         JOIN users u ON u.id = c.user_id
+        WHERE ${scope.sql}
+        GROUP BY c.user_id`,
+      [weekStart, weekStart, ...scope.params]
+    ),
+    p.execute(
+      `SELECT tr.user_id, tr.period_no, DATE_FORMAT(tr.first_week_start, '%Y-%m-%d') AS first_week_start, tr.created_at
+         FROM t2_training_periods tr
+         JOIN users u ON u.id = tr.user_id
+        WHERE ${scope.sql}
+          AND tr.id = (SELECT MAX(latest.id) FROM t2_training_periods latest WHERE latest.user_id = tr.user_id)`,
+      scope.params
+    ),
+    p.execute(
+      `SELECT w.user_id, DATE_FORMAT(MAX(w.week_start), '%Y-%m-%d') AS last_week, MAX(w.created_at) AS created_at
+         FROM t2_weekly_plans w
+         JOIN users u ON u.id = w.user_id
+        WHERE ${scope.sql}
+        GROUP BY w.user_id`,
+      scope.params
+    ),
+  ]);
+
+  const passes = new Map<number, TrainingPass[]>();
+  for (const r of passRows as any[]) {
+    const pass = passFromRow(r);
+    if (pass) passes.set(Number(r.user_id), [...(passes.get(Number(r.user_id)) ?? []), pass]);
+  }
+  const byUser = (rows: any) => new Map((rows as any[]).map(r => [Number(r.user_id), r] as const));
+  const checkins = byUser(checkinRows);
+  const periods = byUser(periodRows);
+  const opened = byUser(openedRows);
+
+  return (people as any[]).map(row => {
+    const id = Number(row.id);
+    const child = parseJson<any>(row.child, null);
+    const since = childSinceMs(child);
+    const c = checkins.get(id);
+    const period = periods.get(id);
+    const open = opened.get(id);
+    return {
+      userId: id,
+      phone: row.phone ?? null,
+      childName: typeof child?.name === 'string' && child.name !== '' ? child.name : null,
+      ...(byService ? { service: serviceViewOf(row) } : {}),
+      passes: passes.get(id) ?? [],
+      checkins: c
+        ? { total: Number(c.total), lastDate: String(c.last_date), weekSessions: Number(c.week_sessions), weekActivities: Number(c.week_activities) }
+        : null,
+      lastMood: lastMoodOf(c?.last_mood),
+      period: period && ofThisChild(period.created_at, since) ? { periodNo: Number(period.period_no), firstWeekStart: String(period.first_week_start) } : null,
+      lastOpenedWeek: open && ofThisChild(open.created_at, since) ? String(open.last_week) : null,
+    };
+  });
+}
+
+/** 一列（帶 `cur_company_id` 那幾欄的）→ 現在服務他的單位與推薦人；沒有服務關係是 null。 */
+function serviceViewOf(row: any): NonNullable<ParentListItem['service']> | null {
+  if (row.cur_company_id === null || row.cur_company_id === undefined) return null;
+  return {
+    companyId: Number(row.cur_company_id),
+    companyName: row.service_company_name ?? null,
+    referrerId: row.cur_referrer_id === null ? null : Number(row.cur_referrer_id),
+    referrerName: row.service_referrer_name ?? null,
+  };
+}
+
+function lastMoodOf(raw: unknown): TrainingSource['lastMood'] {
+  if (typeof raw !== 'string') return null;
+  const [, mood, date] = raw.split('|');
+  return (CHECKIN_MOODS as readonly string[]).includes(mood) && date ? { mood: mood as CheckinMood, date } : null;
+}
+
+/**
+ * 一位家長的訓練情況。看不到（不存在、不在視野裡）回 null，路由回 404，與詳情同一句。
+ * 第一句帶範圍條件確認看得到，之後每一句仍各自帶條件（同 `latestT2Findings` 的理由）。
+ */
+export async function getTrainingDetailSource(
+  condition: CompanyCondition,
+  parentId: number,
+  today: string
+): Promise<TrainingDetailSource | null> {
+  const p = requirePool();
+  const scope = companyWhereSql(condition);
+  const own = [...scope.params, parentId];
+
+  const [found] = await p.execute(
+    `SELECT u.id, ud.child FROM users u LEFT JOIN user_data ud ON ud.user_id = u.id WHERE ${scope.sql} AND u.id = ? LIMIT 1`,
+    own
+  );
+  const user = (found as any[])[0];
+  if (!user) return null;
+  const since = childSinceMs(parseJson<any>(user.child, null));
+  const weekStart = weekStartOf(today);
+
+  const [[passRows], [checkinRows], [periodRows], [weekRows], [prefRows]] = await Promise.all([
+    p.execute(
+      `SELECT tp.months, tp.source, DATE_FORMAT(tp.starts_on, '%Y-%m-%d') AS starts_on, DATE_FORMAT(tp.ends_on, '%Y-%m-%d') AS ends_on
+         FROM training_passes tp JOIN users u ON u.id = tp.user_id
+        WHERE ${scope.sql} AND tp.user_id = ? ORDER BY tp.id`,
+      own
+    ),
+    p.execute(
+      `SELECT c.id, c.activity_id, c.findings_id, c.checkin_date, c.week_start, c.mood, c.progress, c.created_at
+         FROM t2_checkins c JOIN users u ON u.id = c.user_id
+        WHERE ${scope.sql} AND c.user_id = ? ORDER BY c.id`,
+      own
+    ),
+    p.execute(
+      `SELECT tr.id, tr.findings_id, tr.period_no, tr.first_week_start, tr.age_month, tr.adjustment, tr.completion, tr.plan, tr.rules_version, tr.created_at
+         FROM t2_training_periods tr JOIN users u ON u.id = tr.user_id
+        WHERE ${scope.sql} AND tr.user_id = ? ORDER BY tr.id DESC LIMIT 1`,
+      own
+    ),
+    p.execute(
+      `SELECT w.id, w.findings_id, w.week_start, w.activities, w.created_at
+         FROM t2_weekly_plans w JOIN users u ON u.id = w.user_id
+        WHERE ${scope.sql} AND w.user_id = ? AND w.week_start = ? LIMIT 1`,
+      [...own, weekStart]
+    ),
+    p.execute(
+      `SELECT pp.reminder_days, pp.reminder_time
+         FROM t2_practice_prefs pp JOIN users u ON u.id = pp.user_id
+        WHERE ${scope.sql} AND pp.user_id = ? LIMIT 1`,
+      own
+    ),
+  ]);
+
+  const checkins = (checkinRows as any[]).map(checkinFromRow);
+  const periodRow = (periodRows as any[])[0];
+  const period = periodRow && ofThisChild(periodRow.created_at, since) ? trainingPeriodFromRow(periodRow) : null;
+  const slots =
+    period?.plan && weekStart >= period.firstWeekStart
+      ? period.plan.weeks[planPosition(weekStart, period.firstWeekStart).weekIndex - 1] ?? []
+      : [];
+  const weekPicks: PlanPick[] = slots.flatMap(s => (s.activityId === null ? [] : [{ activityId: s.activityId, dimension: SITE_DIMENSION_NAME[s.dimension] }]));
+  const weekRow = (weekRows as any[])[0];
+  const weekPlan: PlanPick[] | null =
+    weekRow && ofThisChild(weekRow.created_at, since)
+      ? weeklyPlanFromRow(weekRow).activities.picks.map(x => ({ activityId: x.id, dimension: SITE_DIMENSION_NAME[x.dimension] }))
+      : null;
+
+  const ids = [...new Set([...checkins.map(c => c.activityId), ...weekPicks.map(x => x.activityId), ...(weekPlan ?? []).map(x => x.activityId)])];
+  let activities: TrainingDetailSource['activities'] = [];
+  if (ids.length > 0) {
+    const [rows] = await p.execute(`SELECT * FROM activities WHERE id IN (${ids.map(() => '?').join(', ')})`, ids);
+    activities = (rows as any[]).map(row => {
+      const a = activityFromRow(row);
+      return { id: a.id, title: a.title, progress: a.guide?.progress ?? [], updatedAt: toIso(row.updated_at) };
+    });
+  }
+
+  return {
+    passes: (passRows as any[]).map(passFromRow).filter((x): x is TrainingPass => x !== null),
+    checkins: checkins.map(c => ({ id: c.id, activityId: c.activityId, date: c.checkinDate, mood: c.mood, progress: c.progress, createdAt: c.createdAt })),
+    period: period ? { periodNo: period.periodNo, firstWeekStart: period.firstWeekStart, weekPicks } : null,
+    weekPlan,
+    reminder: (prefRows as any[])[0] ? prefsFromRow((prefRows as any[])[0]) : null,
+    activities,
+    childSince: since === null ? null : calendarDateOf(new Date(since)),
+  };
+}
+
 /** 一次導出（#69）：誰、哪個視野、哪一種、幾筆、用了哪組篩選。 */
 export interface AdminExportEntry {
   adminUserId: number;
   /** `all`：兌換碼對帳匯出（#113），跨所有推薦人、只有全域管理員。 */
   condition: CompanyCondition | { kind: 'all' };
-  /** `parent_summary` 是導出 .xlsx；`parent_summary_view` 是看了畫面上的彙總（一樣是整批電話）；`redeem_codes` 是兌換碼對帳（#113）。 */
-  kind: 'parent_summary' | 'parent_summary_view' | 'redeem_codes' | 'revenue_split' | 'adhd_assessments';
+  /** `parent_summary` 是導出 .xlsx；`parent_summary_view` 是看了畫面上的彙總（一樣是整批電話）；`redeem_codes` 是兌換碼對帳（#113）；
+   *  `training_status` 是「训练情况」的導出、`training_status_view` 是看了那一頁。 */
+  kind: 'parent_summary' | 'parent_summary_view' | 'redeem_codes' | 'revenue_split' | 'adhd_assessments' | 'training_status' | 'training_status_view';
   rowCount: number;
   filters: string;
   requestIp: string | null;

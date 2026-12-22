@@ -54,6 +54,8 @@ const SCOPED_TABLES = [
   // 2026-11-23（#118，ADR-0020）：服務關係與改派紀錄是家長資料。還沒有後台查詢碰它們；先列進來，
   // 之後的後台範圍（看服務關係）與改派端點一寫進 adminStore，就得帶公司條件或進例外清單。
   'service_relations', 'service_relation_changes',
+  // 2026-12-22（「训练情况」）：打卡、訓練計劃的一期與每週、提醒都是家長資料，沒有 company_id，一律 JOIN users 帶條件。
+  't2_checkins', 't2_training_periods', 't2_weekly_plans', 't2_practice_prefs',
 ];
 
 /**
@@ -308,11 +310,12 @@ describe('後台路由不得繞過單一入口', () => {
   /**
    * 下限跟著「受公司條件保護的路由有幾支」走，加一支就把它往上調一格。
    * 2026-09-11 先從 8 降到 7（ADR-0007 移除伺服器端的匯出端點），
-   * 再回到 8（ADR-0006 加上 `DELETE /parents/:id`）；2026-10-18 到 10（#69 的家長彙總與導出）。
+   * 再回到 8（ADR-0006 加上 `DELETE /parents/:id`）；2026-10-18 到 10（#69 的家長彙總與導出）；
+   * 2026-12-22 到 13（「训练情况」的總覽、導出、單一位家長）。
    */
   it('每一支讀寫家長資料的路由都經過 withScope', () => {
     const scopeUses = routes.match(/withScope\(req, res\)/g) || [];
-    expect(scopeUses.length).toBeGreaterThanOrEqual(10);
+    expect(scopeUses.length).toBeGreaterThanOrEqual(13);
   });
 
   /**

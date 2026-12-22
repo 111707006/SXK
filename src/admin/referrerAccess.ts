@@ -13,6 +13,9 @@ const ALLOWED: ReadonlyArray<{ method: string; pattern: RegExp }> = [
   // 我的家长：列表與詳情（範圍＝綁在我名下，`companyWhereSql` 的 referrer 條件）。
   { method: 'GET', pattern: /^\/parents\/?$/ },
   { method: 'GET', pattern: /^\/parents\/\d+\/?$/ },
+  // 训练情况（使用者 2026-12-22）：總覽與單一位家長，只讀；範圍一樣是服務關係／綁定給他的家長。導出不給（`admin_exports` 記不下推薦人的範圍）。
+  { method: 'GET', pattern: /^\/training-status\/?$/ },
+  { method: 'GET', pattern: /^\/parents\/\d+\/training\/?$/ },
   // 改派紀錄（#119，服務關係開關開著才註冊）：看得到這位家長才讀得到。改派本身（PUT）不在這裡——推薦人不能改。
   { method: 'GET', pattern: /^\/parents\/\d+\/service-changes\/?$/ },
   // 我的兑换码（#110）與代填（#112）。

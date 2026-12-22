@@ -70,7 +70,7 @@ function ReceiverRow({ kind, refId, label, current, onSaved }: { kind: PartyKind
     <li className="space-y-2 rounded-lg border border-brand-stone/20 bg-white px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
         <p className="min-w-[10rem] flex-1 text-xs font-bold text-brand-forest">{label}</p>
-        <span className="text-[11px] font-bold text-brand-stone">{status}</span>
+        <span className="text-[11px] font-bold text-brand-charcoal/70">{status}</span>
         {current && <Button variant="ghost" busy={busy} onClick={() => void toggle(!current.active)}>{current.active ? '停用' : '启用'}</Button>}
       </div>
       <div className="flex flex-wrap items-end gap-2">
@@ -138,7 +138,7 @@ function RecordsTable({ data, partyLabel, onChanged }: { data: AdminProfitSharin
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <Button busy={busy} disabled={!data.ready || dueCount === 0} onClick={run}>执行分账（{dueCount} 笔）</Button>
-        <p className="text-[11px] text-brand-stone">
+        <p className="text-[11px] text-brand-charcoal/70">
           付款满 {data.config.delayDays} 天（退款期）才会送；{data.config.autoMinutes ? `伺服器也会每 ${data.config.autoMinutes} 分钟自动送一轮。` : '目前只有按这个按钮才送。'}
         </p>
       </div>
@@ -148,13 +148,13 @@ function RecordsTable({ data, partyLabel, onChanged }: { data: AdminProfitSharin
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[46rem] text-left text-xs">
-            <thead className="text-[11px] text-brand-stone">
+            <thead className="text-[11px] text-brand-charcoal/70">
               <tr><th className="py-1 pr-2">订单</th><th className="pr-2">金额</th><th className="pr-2">状态</th><th className="pr-2">各方</th><th className="pr-2">微信分出</th><th className="pr-2">线下结</th><th /></tr>
             </thead>
             <tbody>
               {data.records.map(r => (
                 <tr key={r.id} className="border-t border-brand-stone/15 align-top">
-                  <td className="py-1.5 pr-2 font-mono text-[11px]">{r.outTradeNo}<br /><span className="text-brand-stone">{r.paidAt ? r.paidAt.slice(0, 10) : ''}{r.paymentStatus === 'refunded' ? ' · 已退款' : ''}</span></td>
+                  <td className="py-1.5 pr-2 font-mono text-[11px]">{r.outTradeNo}<br /><span className="text-brand-charcoal/70">{r.paidAt ? r.paidAt.slice(0, 10) : ''}{r.paymentStatus === 'refunded' ? ' · 已退款' : ''}</span></td>
                   <td className="pr-2">¥{yuan(r.amountFen)}</td>
                   <td className="pr-2 font-bold">{r.paymentStatus === 'refunded' && r.state === 'awaiting' ? '不分（已退款）' : isDue(r) ? '到期待送' : STATE[r.state]}{r.kind === 'unfreeze' ? '（只解冻）' : ''}</td>
                   <td className="pr-2">
@@ -205,7 +205,7 @@ export default function ProfitSharingSection({ settings, onError }: { settings: 
   if (loading) body = <Spinner />;
   else if (failure) body = <ErrorNote message={failure} onRetry={reload} />;
   else if (data?.off || !data?.data) {
-    body = <p className="text-[11px] text-brand-stone">微信分账还没开启（伺服器开关 PROFIT_SHARING）。开启之前这一页只算、不出钱，各方的钱照上面的对帐线下结。</p>;
+    body = <p className="text-[11px] text-brand-charcoal/70">微信分账还没开启（伺服器开关 PROFIT_SHARING）。开启之前这一页只算、不出钱，各方的钱照上面的对帐线下结。</p>;
   } else {
     const d = data.data;
     const find = (kind: PartyKind, refId: number) => d.receivers.find(r => r.partyKind === kind && r.refId === refId);
@@ -213,7 +213,7 @@ export default function ProfitSharingSection({ settings, onError }: { settings: 
       (kind === 'company' ? settings.companies.find(c => c.id === refId)?.name : settings.referrers.find(r => r.id === refId)?.name) ?? `${kind === 'company' ? '单位' : '推荐人'} #${refId}`;
     body = (
       <div className="space-y-4">
-        <p className="text-[11px] text-brand-stone">
+        <p className="text-[11px] text-brand-charcoal/70">
           微信规定一笔订单最多分出订单金额的 {percentLabel(d.config.maxBp)}（商户平台「分账管理比例」设的，伺服器的 PROFIT_SHARING_MAX_BP 要跟它一样）。
           清分算出来对方该拿的超过这个上限时，超过的部分微信不让分，记成「线下结」。带了分账标记的订单，款项会先冻结在商户号，分完才进可用余额。
           {!d.ready && ' 微信支付尚未配置，现在只能看。'}

@@ -11,9 +11,12 @@
  */
 export interface PendingOrder {
   outTradeNo: string;
+  /** 不帶＝微信。支付寶的「交易不存在」由查單那一層回成狀態（還沒付），不丟錯，所以不會進 `unknownToWechat`。 */
+  channel?: 'wechat' | 'alipay';
 }
 
 export interface RemoteOrder {
+  /** 付成功一律是 `SUCCESS`（支付寶的 TRADE_SUCCESS／TRADE_FINISHED 在查單那一層換過來）。 */
   tradeState: string;
   transactionId: string | null;
   amountFen: number | null;
@@ -23,8 +26,8 @@ export interface RemoteOrder {
 
 export interface ReconcileDeps {
   listPending: (olderThanMinutes: number, newerThanHours: number, limit: number) => Promise<PendingOrder[]>;
-  query: (outTradeNo: string) => Promise<RemoteOrder>;
-  settle: (outTradeNo: string, remote: RemoteOrder) => Promise<string>;
+  query: (outTradeNo: string, channel: 'wechat' | 'alipay') => Promise<RemoteOrder>;
+  settle: (outTradeNo: string, remote: RemoteOrder, channel: 'wechat' | 'alipay') => Promise<string>;
   log: (line: string) => void;
 }
 
@@ -49,10 +52,11 @@ export async function reconcilePendingOnce(deps: ReconcileDeps, batch = RECONCIL
     // 不然 48 小時內每一輪都拋同一個錯，把真的對帳失敗淹掉（2026-11-17 code review 第 3 項）。訂單狀態照舊不改。
     if (unknownToWechat.has(order.outTradeNo)) continue;
     result.checked += 1;
+    const channel = order.channel ?? 'wechat';
     try {
-      const remote = await deps.query(order.outTradeNo);
+      const remote = await deps.query(order.outTradeNo, channel);
       if (remote.tradeState !== 'SUCCESS') continue;
-      const outcome = await deps.settle(order.outTradeNo, remote);
+      const outcome = await deps.settle(order.outTradeNo, remote, channel);
       if (outcome === 'granted') {
         result.settled += 1;
         deps.log(`[Reconcile] settled ${order.outTradeNo} (callback never arrived)`);

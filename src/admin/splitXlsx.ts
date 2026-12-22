@@ -3,7 +3,7 @@
  * ⚠️ 只給伺服器載（exceljs 不進前端 bundle）。
  */
 import ExcelJS from 'exceljs';
-import { ledgerByParty, ledgerTotals, yuan, type LedgerRow } from '../revenueSplit/ledger';
+import { channelLabel, hasAlipay, ledgerByParty, ledgerTotals, yuan, type LedgerRow } from '../revenueSplit/ledger';
 import { shanghaiDate } from './summaryXlsx';
 
 export const SPLIT_LEDGER_HEADER = [
@@ -16,15 +16,21 @@ export const SPLIT_LEDGER_HEADER_SCREENING = [
   ...SPLIT_LEDGER_HEADER.slice(0, 7), '筛查渠道', ...SPLIT_LEDGER_HEADER.slice(7), '筛查渠道（元）',
 ];
 
+/** 有支付寶的訂單時：最後多一欄「支付方式」，訂單號與手續費兩欄的名字不再只寫微信。 */
+export const withChannelHeader = (header: string[]): string[] =>
+  [...header.map(h => (h === '微信订单号' ? '微信／支付宝订单号' : h === '微信手续费（元）' ? '支付手续费（元）' : h)), '支付方式'];
+
 const STATUS = { success: '已付款', refunded: '已退款' } as const;
 
 /** 關著那一份的一列 → 多兩欄的一列（篩查渠道插在「对方」後面、金額接在最後）。 */
 const withScreening = (cells: string[], name: string, fen: string): string[] => [...cells.slice(0, 7), name, ...cells.slice(7), fen];
 
 export function splitLedgerCells(rows: ReadonlyArray<LedgerRow>, opts: { screening?: boolean } = {}): string[][] {
+  const channels = hasAlipay(rows);
   return rows.map(r => {
     const cells = splitLedgerCellsOf(r);
-    return opts.screening ? withScreening(cells, r.screeningName ?? '', r.amounts ? yuan(r.amounts.screeningFen) : '') : cells;
+    const wide = opts.screening ? withScreening(cells, r.screeningName ?? '', r.amounts ? yuan(r.amounts.screeningFen) : '') : cells;
+    return channels ? [...wide, channelLabel(r)] : wide;
   });
 }
 
@@ -57,7 +63,8 @@ export async function splitLedgerWorkbook(rows: ReadonlyArray<LedgerRow>, opts: 
   const screening = opts.screening === true;
   const wb = new ExcelJS.Workbook();
   const detail = wb.addWorksheet('订单明细');
-  detail.addRow(screening ? SPLIT_LEDGER_HEADER_SCREENING : SPLIT_LEDGER_HEADER).font = { bold: true };
+  const header = screening ? SPLIT_LEDGER_HEADER_SCREENING : SPLIT_LEDGER_HEADER;
+  detail.addRow(hasAlipay(rows) ? withChannelHeader(header) : header).font = { bold: true };
   for (const row of splitLedgerCells(rows, { screening })) detail.addRow(row).eachCell(cell => { cell.numFmt = '@'; });
   const t = ledgerTotals(rows);
   detail.addRow([]);

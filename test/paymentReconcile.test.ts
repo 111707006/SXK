@@ -83,7 +83,8 @@ describe('PAY_RECONCILE_MINUTES', () => {
 
   it('補結走同一個 settlePayment（核對金額、擋重複），只在 startServer 裡啟動', () => {
     const src = readFileSync('server.ts', 'utf8').replace(/\r\n/g, '\n');
-    expect(src).toContain('settle: (no, remote) => settlePayment(no, remote.transactionId, { appid: remote.appid, mchid: remote.mchid, totalFen: remote.amountFen }),');
+    expect(src).toContain('        settle: settleRemote,');
+    expect(src).toContain('settlePayment(outTradeNo, remote.transactionId, { channel, appid: remote.appid, mchid: remote.mchid, totalFen: remote.amountFen });');
     const start = src.indexOf('export async function startServer()');
     expect(src.indexOf('startPaymentReconcile();', start)).toBeGreaterThan(start);
     expect(src.match(/startPaymentReconcile\(\);/g)?.length).toBe(1);

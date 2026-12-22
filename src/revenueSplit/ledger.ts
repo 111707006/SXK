@@ -14,6 +14,8 @@ export interface LedgerOrder {
   status: 'success' | 'refunded';
   paidAt: string | null;
   snapshot: unknown;
+  /** 不帶＝微信 */
+  channel?: 'wechat' | 'alipay';
 }
 
 export interface LedgerRow {
@@ -24,6 +26,8 @@ export interface LedgerRow {
   product: string;
   status: 'success' | 'refunded';
   paidAt: string | null;
+  /** 只有支付寶的訂單帶（沒帶＝微信） */
+  channel?: 'alipay';
   /** 「平台」「合作公司 · 某公司」「推荐人 · 王老师（治疗师）」「某公司 ＋ 王老师（治疗师）」；沒記快照是「未记录」。 */
   party: string;
   companyName: string | null;
@@ -35,6 +39,10 @@ export interface LedgerRow {
   /** 沒記快照是 null（不猜）。退款的照樣算出原本該分多少，`status` 另外標。 */
   amounts: SplitAmounts | null;
 }
+
+/** 有支付寶的訂單時，對帳表多一欄「支付方式」；一筆都沒有就跟以前一樣。 */
+export const hasAlipay = (rows: ReadonlyArray<LedgerRow>): boolean => rows.some(r => r.channel === 'alipay');
+export const channelLabel = (r: LedgerRow): string => (r.channel === 'alipay' ? '支付宝' : '微信');
 
 /** 一次對帳最多幾筆。超過不截斷（截掉的合計會少算、看不出來），整段退回、請管理員把日期縮短。 */
 export const SPLIT_ORDERS_MAX = 5000;
@@ -74,7 +82,7 @@ function ratesOf(s: SplitSnapshot): string {
 export function ledgerRows(orders: ReadonlyArray<LedgerOrder>): LedgerRow[] {
   return orders.map(o => {
     const product = o.scope === 'plan' && o.months ? `${PRODUCT.plan} ${o.months} 个月` : PRODUCT[o.scope];
-    const base = { id: o.id, userId: o.userId, outTradeNo: o.outTradeNo, transactionId: o.transactionId, product, status: o.status, paidAt: o.paidAt };
+    const base = { id: o.id, userId: o.userId, outTradeNo: o.outTradeNo, transactionId: o.transactionId, product, status: o.status, paidAt: o.paidAt, ...(o.channel === 'alipay' ? { channel: 'alipay' as const } : {}) };
     const s = parseSnapshot(o.snapshot);
     if (!s) return { ...base, party: '未记录', companyName: null, referrerName: null, screeningName: null, rates: '', amounts: null };
     return { ...base, ...partyOf(s), screeningName: s.screening?.companyName ?? null, rates: ratesOf(s), amounts: computeSplit(o.amountFen, s) };

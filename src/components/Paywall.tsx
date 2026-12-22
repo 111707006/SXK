@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { PRODUCT } from '../productConfig';
 import { authFetch } from '../utils/api';
-import { startPayment } from '../utils/wechatPayClient';
+import { startPayment, type PayMethod } from '../utils/wechatPayClient';
+import PayMethodPicker, { defaultPayMethod } from './PayMethodPicker';
 import T2CouponField from './T2CouponField';
 import { useDesktopLayout } from '../desktop/useDesktopLayout';
 import { applyCouponDiscount, type ParentCoupon } from '../t2/coupon';
@@ -30,6 +31,8 @@ interface PaywallProps {
    * 但會明確標示，並提供略過入口 —— 資料庫一接上這個 prop 就永遠是 false。
    */
   isDemo?: boolean;
+  /** 伺服器開了支付寶（`/api/unlocks` 的 `alipay`）：多一格付款方式。 */
+  alipay?: boolean;
   onBack: () => void;
   /** 已擁有 T2 權益時呼叫 —— 例如家長在另一個分頁買完後又回來點。 */
   onAlreadyUnlocked: () => void;
@@ -52,8 +55,9 @@ interface PaywallProps {
  * 開放」**，不做假的成功畫面。這是專家預約那次學到的同一課：給家長假的成功，
  * 比直接告訴他還沒好更糟。
  */
-export default function Paywall({ priceFen, isDemo = false, onBack, onAlreadyUnlocked }: PaywallProps) {
+export default function Paywall({ priceFen, isDemo = false, alipay = false, onBack, onAlreadyUnlocked }: PaywallProps) {
   const [isCreating, setIsCreating] = useState(false);
+  const [payMethod, setPayMethod] = useState<PayMethod>(() => defaultPayMethod(alipay));
   const desk = useDesktopLayout();
   const [error, setError] = useState<string | null>(null);
   const [pendingOrder, setPendingOrder] = useState<{ outTradeNo: string; amountFen: number; reason?: string | null } | null>(null);
@@ -126,7 +130,7 @@ export default function Paywall({ priceFen, isDemo = false, onBack, onAlreadyUnl
       // 在微信裡走 JSAPI、微信外走 H5（`startPayment`）；H5 跳走前記下訂單號，回跳後要靠它查單。
       const outcome = await startPayment({ scope: 't2' }, outTradeNo => {
         sessionStorage.setItem(PENDING_ORDER_KEY, JSON.stringify({ outTradeNo, scope: 't2' }));
-      });
+      }, payMethod);
       // 已擁有 → 直接放行，不再開一張單。後端也擋（`alreadyUnlocked`），這裡只是讓家長少看一個畫面。
       if (outcome.kind === 'already') { onAlreadyUnlocked(); return; }
       if (outcome.kind === 'redirecting') return;
@@ -215,7 +219,7 @@ export default function Paywall({ priceFen, isDemo = false, onBack, onAlreadyUnl
           <div className="flex items-start gap-2 text-xs text-brand-charcoal/80 bg-brand-cream rounded-xl p-3 border border-brand-stone/40">
             <ShieldCheck size={12} className="shrink-0 mt-0.5 text-brand-moss" />
             <span>
-              一次解锁整份{PRODUCT.features.ui1022 ? '深度评估' : '第二层深度评估'}。解锁后跟着您的账号，以后重新筛查也能用。付款由微信支付处理，本平台不接触您的支付信息。
+              一次解锁整份{PRODUCT.features.ui1022 ? '深度评估' : '第二层深度评估'}。解锁后跟着您的账号，以后重新筛查也能用。付款由微信支付{alipay && '或支付宝'}处理，本平台不接触您的支付信息。
             </span>
           </div>
     </>
@@ -264,6 +268,7 @@ export default function Paywall({ priceFen, isDemo = false, onBack, onAlreadyUnl
   );
   const pay = (
     <>
+          {alipay && !pendingOrder && <PayMethodPicker value={payMethod} onChange={setPayMethod} />}
           {pendingOrder ? (
             /*
              * 訂單開出來了，但微信下單那一段還沒接。**不能**顯示成功。

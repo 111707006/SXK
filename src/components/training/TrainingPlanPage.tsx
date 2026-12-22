@@ -7,6 +7,8 @@ import { useEffect, useState } from 'react';
 import { Check, Gift, Loader2 } from 'lucide-react';
 import { BEST_PLAN_MONTHS, TRAINING_PLAN_PAGE, planListPriceFen, planYuan } from '../../t2/trainingPlanCopy';
 import RedeemCodeForm from './RedeemCodeForm';
+import PayMethodPicker, { defaultPayMethod } from '../PayMethodPicker';
+import type { PayMethod } from '../../utils/wechatPayClient';
 import { useDesktopLayout } from '../../desktop/useDesktopLayout';
 
 interface PlanCard {
@@ -67,6 +69,7 @@ export default function TrainingPlanPage({
   onGoTraining,
   onPay,
   active,
+  alipay = false,
 }: {
   loggedIn: boolean;
   /** 現在已經有使用權：`endsOn` 是迄日（免費期沒有迄日＝null）。沒有使用權不給。 */
@@ -75,8 +78,11 @@ export default function TrainingPlanPage({
   onActivated: () => void;
   onGoTraining: () => void;
   /** 付款（#111）；沒給或 `payAvailable` 是 false 時按鈕不能按。 */
-  onPay?: (months: 1 | 3 | 6 | 12) => void;
+  onPay?: (months: 1 | 3 | 6 | 12, method: PayMethod) => void;
+  /** 伺服器開了支付寶（`/api/unlocks` 的 `alipay`）：方案卡上面多一格付款方式。 */
+  alipay?: boolean;
 }) {
+  const [payMethod, setPayMethod] = useState<PayMethod>(() => defaultPayMethod(alipay));
   const [data, setData] = useState<{ plans: PlanCard[]; payAvailable: boolean } | null>(null);
   const [redeemOpen, setRedeemOpen] = useState(false);
   const [activatedTo, setActivatedTo] = useState<string | null>(null);
@@ -114,6 +120,8 @@ export default function TrainingPlanPage({
         {active && !activatedTo && <div id="training-plan-active">{activeBox(active.endsOn ? TRAINING_PLAN_PAGE.activated(active.endsOn) : TRAINING_PLAN_PAGE.activeNoEnd)}</div>}
         {activatedTo && <div id="training-plan-activated">{activeBox(TRAINING_PLAN_PAGE.activated(activatedTo))}</div>}
 
+        {alipay && data?.payAvailable && <div className="max-w-md px-1"><PayMethodPicker value={payMethod} onChange={setPayMethod} /></div>}
+
         <div className="grid grid-cols-4 items-stretch gap-4">
           {data === null ? (
             <div className="col-span-4 grid place-items-center rounded-[28px] bg-white py-10"><Loader2 size={18} className="animate-spin text-ledo-ink-2" /></div>
@@ -131,7 +139,7 @@ export default function TrainingPlanPage({
                 <button
                   type="button"
                   disabled={!payable(p)}
-                  onClick={() => onPay?.(p.months)}
+                  onClick={() => onPay?.(p.months, payMethod)}
                   className={`w-full rounded-full ${p.months === BEST_PLAN_MONTHS ? 'bg-ledo-accent' : 'bg-ledo-bar'} py-2.5 text-sm font-black text-white disabled:bg-ledo-field disabled:text-ledo-ink-2 cursor-pointer disabled:cursor-default`}
                 >
                   {payable(p) ? TRAINING_PLAN_PAGE.pay : TRAINING_PLAN_PAGE.payUnavailable}
@@ -183,6 +191,8 @@ export default function TrainingPlanPage({
         </div>
       )}
 
+      {alipay && data?.payAvailable && <PayMethodPicker value={payMethod} onChange={setPayMethod} />}
+
       {data === null ? (
         <Loader2 size={16} className="animate-spin text-ledo-ink-2" />
       ) : (
@@ -203,7 +213,7 @@ export default function TrainingPlanPage({
                 <button
                   type="button"
                   disabled={!data.payAvailable || !onPay || p.priceFen === null}
-                  onClick={() => onPay?.(p.months)}
+                  onClick={() => onPay?.(p.months, payMethod)}
                   className="rounded-full bg-ledo-accent px-3.5 py-1.5 text-xs font-black text-white disabled:bg-ledo-field disabled:text-ledo-ink-2 cursor-pointer disabled:cursor-default"
                 >
                   {data.payAvailable && onPay && p.priceFen !== null ? TRAINING_PLAN_PAGE.pay : TRAINING_PLAN_PAGE.payUnavailable}

@@ -10,7 +10,7 @@ import { Download } from 'lucide-react';
 import { adminApi, AdminApiError, type AdminSplitOrders, type AdminSplitRate, type AdminSplitSettings } from '../adminApi';
 import type { AdminErrorView } from '../adminView';
 import { percentLabel } from '../../revenueSplit/split';
-import { yuan } from '../../revenueSplit/ledger';
+import { channelLabel, hasAlipay, yuan } from '../../revenueSplit/ledger';
 import { Button, EmptyState, ErrorNote, Field, Panel, Spinner, TextInput, dateBounds, useAsyncData } from '../ui';
 import ProfitSharingSection from './ProfitSharingSection';
 
@@ -115,7 +115,7 @@ function RatesSection({ settings, onSaved }: { settings: AdminSplitSettings; onS
   return (
     <div className="space-y-4">
       <p className="text-[11px] text-brand-charcoal/70">
-        分的是扣掉微信手续费（目前按 {percentLabel(settings.feeBp)} 估）之后的金额。留空＝沿用上一层：推荐人 → 合作单位 → 预设。改了只对之后的新订单生效。
+        分的是扣掉微信手续费（目前按 {percentLabel(settings.feeBp)} 估{settings.alipayFeeBp !== undefined && `；支付宝按 ${percentLabel(settings.alipayFeeBp)}`}）之后的金额。留空＝沿用上一层：推荐人 → 合作单位 → 预设。改了只对之后的新订单生效。
       </p>
       <section>
         <h3 className="mb-2 text-xs font-bold text-brand-forest">预设</h3>
@@ -253,7 +253,7 @@ function LedgerSection({ onError, screening }: { onError: (v: AdminErrorView) =>
         )}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[44rem] text-left text-[11px]">
-            <thead><tr className="text-brand-charcoal/70"><th>付款时间</th><th>项目</th><th>状态</th><th>对方</th>{screening && <th>筛查渠道</th>}<th>比例</th><th>实付</th><th>可分</th><th>平台</th><th>单位</th><th>推荐人</th>{screening && <th>筛查渠道金额</th>}</tr></thead>
+            <thead><tr className="text-brand-charcoal/70"><th>付款时间</th><th>项目</th><th>状态</th><th>对方</th>{screening && <th>筛查渠道</th>}<th>比例</th><th>实付</th><th>可分</th><th>平台</th><th>单位</th><th>推荐人</th>{screening && <th>筛查渠道金额</th>}{hasAlipay(data.rows) && <th>支付方式</th>}</tr></thead>
             <tbody>
               {data.rows.map(r => (
                 <tr key={r.id} className="border-t border-brand-stone/10">
@@ -269,6 +269,7 @@ function LedgerSection({ onError, screening }: { onError: (v: AdminErrorView) =>
                   <td>{r.amounts ? `¥${yuan(r.amounts.companyFen)}` : ''}</td>
                   <td>{r.amounts ? `¥${yuan(r.amounts.referrerFen)}` : ''}</td>
                   {screening && <td>{r.amounts ? `¥${yuan(r.amounts.screeningFen)}` : ''}</td>}
+                  {hasAlipay(data.rows) && <td>{channelLabel(r)}</td>}
                 </tr>
               ))}
             </tbody>

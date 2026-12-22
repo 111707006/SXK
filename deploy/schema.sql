@@ -197,6 +197,8 @@ CREATE TABLE IF NOT EXISTS `payments` (
   `list_amount_fen` INT UNSIGNED NULL,
   -- 清分（客户 11/03，ADR-0016，REVENUE_SPLIT）：开单那一刻的对方与比例；开关打开之前的订单是 NULL。
   `split_snapshot` JSON NULL,
+  -- 支付方式：wechat／alipay（2026-12-22）。transaction_id 依它是微信或支付宝的交易号。
+  `channel` VARCHAR(16) NOT NULL DEFAULT 'wechat',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `paid_at` DATETIME DEFAULT NULL,
   INDEX `idx_user` (`user_id`),

@@ -2736,17 +2736,18 @@ export interface SplitOrderRow {
   paidAt: string | null;
   /** 原樣（`parseSnapshot` 讀）；開關打開之前的訂單是 null。 */
   snapshot: unknown;
+  channel?: 'alipay';
 }
 
 /**
  * 一段日期（頭尾都含，`YYYY-MM-DD`，資料庫時區）付款成功或已退款的訂單，依付款時間。
  * 超過 `SPLIT_ORDERS_MAX` 筆丟 `code = SPLIT_TOO_MANY` 的錯誤 —— 不回截掉一半的清單（合計會少算）。
  */
-export async function listSplitOrders(from: string, to: string): Promise<SplitOrderRow[]> {
+export async function listSplitOrders(from: string, to: string, opts: { channels?: boolean } = {}): Promise<SplitOrderRow[]> {
   const p = requirePool();
   const [rows] = await p.execute(
     `SELECT pay.id, pay.user_id, pay.out_trade_no, pay.transaction_id, pay.scope, pay.months, pay.amount_fen, pay.status,
-            pay.paid_at, pay.split_snapshot
+            pay.paid_at, pay.split_snapshot${opts.channels ? ', pay.channel' : ''}
        FROM payments pay
       WHERE pay.status IN ('success', 'refunded') AND pay.paid_at >= ? AND pay.paid_at < DATE_ADD(?, INTERVAL 1 DAY)
       ORDER BY pay.paid_at ASC, pay.id ASC
@@ -2767,6 +2768,7 @@ export async function listSplitOrders(from: string, to: string): Promise<SplitOr
     status: r.status === 'refunded' ? 'refunded' : 'success',
     paidAt: toIso(r.paid_at),
     snapshot: r.split_snapshot ?? null,
+    ...(r.channel === 'alipay' ? { channel: 'alipay' as const } : {}),
   }));
 }
 

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo, useRef, lazy } from 'react';
+import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { Child, DimensionScore, MallOrder, AssessmentRecord, AssessmentStatus } from './types';
 import { DIMENSIONS_DATA } from './data';
 import { PRODUCT } from './productConfig';
@@ -29,6 +29,7 @@ const WearablesMall = lazy(() => import('./components/WearablesMall'));
 const LanguageSpecialAssessment = lazy(() => import('./components/LanguageSpecialAssessment'));
 const SpecializedReportView = lazy(() => import('./components/SpecializedReportView'));
 const Paywall = lazy(() => import('./components/Paywall'));
+const PayReturnNotice = lazy(() => import('./components/PayReturnNotice'));
 const T2Assessment = lazy(() => import('./components/T2Assessment'));
 const T2Report = lazy(() => import('./components/T2Report'));
 const TrainingPage = lazy(() => import('./components/training/TrainingPage'));
@@ -60,6 +61,7 @@ import RedeemCodeForm from './components/training/RedeemCodeForm';
 import AccountBinding from './components/AccountBinding';
 import { useEmailLogin } from './utils/authConfig';
 import { maybeSilentWechatOauth, startPayment } from './utils/wechatPayClient';
+import { capturePayReturn } from './utils/payReturn';
 import { TRAINING_PLAN_PAGE } from './t2/trainingPlanCopy';
 import { isInT1Range } from './t1Data';
 import LedoReportLibrary from './components/ledo/LedoReportLibrary';
@@ -229,6 +231,10 @@ export default function App() {
   const [unlocksAvailable, setUnlocksAvailable] = useState<boolean | null>(null);
   // 免費期間（伺服器 `PAYWALL_FREE`，`/api/unlocks` 回 `free: true`）：權益照開，但 T1 報告上的 T2 卡仍畫價錢當參考（使用者 2026-10-11）
   const [t2FreePeriod, setT2FreePeriod] = useState(false);
+  /** 可以選支付寶付款（伺服器 `ALIPAY`，`/api/unlocks` 回 `alipay: true`）。 */
+  const [alipayOn, setAlipayOn] = useState(false);
+  /** 剛從支付寶付完回來的那張單（網址的 `pay_order`）：頁面上方確認付款結果。 */
+  const [payReturnOrder, setPayReturnOrder] = useState<string | null>(() => (PRODUCT.features.paywall ? capturePayReturn() : null));
   /** 居家訓練使用權（伺服器 `TRAINING_PLAN`，#91）：`null`＝這個部署沒有這回事（或還沒查到）。 */
   /** 最新的評估結果是治療師代填的（#112）：登入後直接到居家訓練。 */
   const [proxyFilled, setProxyFilled] = useState(false);
@@ -636,6 +642,7 @@ export default function App() {
         setT2Unlocked(data.t2 === true);
         setUnlocksAvailable(data.available === true);
         setT2FreePeriod(data.free === true);
+        setAlipayOn(data.alipay === true);
         setProxyFilled(data.proxyFilled === true);
         setTrainingPass(
           data.trainingPass && typeof data.trainingPass.active === 'boolean'
@@ -1429,6 +1436,21 @@ export default function App() {
       {PRODUCT.features.home && <SplashScreen />}
       {/* 換人提示（#120）：只有專案 A 有服務關係；伺服器開關關著時不會有提示。 */}
       {PRODUCT.mode === 'full' && <ServiceSwitchPrompt loggedIn={authToken !== null} />}
+      {/* 剛從支付寶付完回來：確認結果，成功就帶去買的那一樣（深度評估回 T2 入口、訓練計劃進訓練頁）。 */}
+      {payReturnOrder && (
+        <Suspense fallback={null}>
+          <PayReturnNotice
+            order={payReturnOrder}
+            loggedIn={Boolean(userIdentity)}
+            onClose={() => setPayReturnOrder(null)}
+            onPaid={scope => {
+              setUnlocksNonce(n => n + 1);
+              if (scope === 'plan') setCurrentView('training');
+              else if (scope === 't2') { setT2Unlocked(true); goToT2Entrance(); }
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* 電腦版分屏導覽（版型 C）：導覽、孩子按鈕與個人中心都是頁首那一份，換成電腦版的頂欄；這時不畫手機頁首。 */}
       {desktopLayout && child && (
@@ -2066,6 +2088,7 @@ export default function App() {
                   <Paywall
                     priceFen={unlockPriceFen}
                     isDemo={t2Access === 'demo'}
+                    alipay={alipayOn}
                     onBack={() => setCurrentView('dashboard')}
                     onAlreadyUnlocked={() => {
                       // 別的分頁買完了 —— 記下權益後把他送回原本要去的地方，
@@ -2130,12 +2153,17 @@ export default function App() {
                   active={trainingPass.active ? { endsOn: trainingPass.endsOn } : undefined}
                   onActivated={() => setUnlocksNonce(n => n + 1)}
                   onGoTraining={() => setCurrentView('training')}
-                  onPay={async months => {
+                  alipay={alipayOn}
+                  onPay={async (months, method) => {
                     // 訓練計劃付款（#111）：伺服器照設定的價錢開單。微信裡調起 JSAPI、付完問伺服器查單再重讀使用權；
                     // 微信外拿到 H5 網址就跳過去，回來時 `/api/unlocks` 會重讀（`startPayment`）。
                     try {
-                      const outcome = await startPayment({ scope: 'plan', months });
-                      if (outcome.kind === 'jsapi') {
+                      const outcome = await startPayment({ scope: 'plan', months }, undefined, method);
+                      if (outcome.kind === 'already') {
+                        // 剛才那一張其實已經付成功（換付款方式時伺服器先查了舊單）：直接帶過去，不再付一次
+                        setUnlocksNonce(n => n + 1);
+                        setCurrentView('training');
+                      } else if (outcome.kind === 'jsapi') {
                         if (outcome.result === 'cancel') return;
                         // 付完直接帶去線上家庭訓練（2026-11-10 使用者：付完還停在方案頁、看不出成功，又按了兩次開通）。
                         // 回呼可能比畫面慢一點：查單最多 5 次、每次隔 1.5 秒；查到成功才跳，查不到就說確認中。

@@ -223,7 +223,8 @@ export interface AdminRouterHooks {
    * `serviceRelations`（#122）：清分改看服務關係——單位層多一個篩查渠道比例可設、兌換碼對帳多列兩方金額
    * （`planPrices` 是訓練計劃的價錢，當兌換碼的面額）。沒傳＝關，與 #122 之前一樣。
    */
-  revenueSplit?: { feeBp: number; serviceRelations?: boolean; planPrices?: PlanPrices | null };
+  /** `alipayFeeBp` 有給＝接了支付寶（`payments.channel` 已經建好）：對帳多讀付款方式。 */
+  revenueSplit?: { feeBp: number; alipayFeeBp?: number; serviceRelations?: boolean; planPrices?: PlanPrices | null };
   /** 微信分账（`PROFIT_SHARING`，ADR-0017）：只在專案 A、開關開著才傳；資料層與微信 API 由伺服器注入。 */
   profitSharing?: Omit<ProfitSharingAdminDeps, 'partyExists'>;
   /**
@@ -1360,6 +1361,9 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
   // 全域管理員看與改比例（預設＋每家公司、每位推薦人的覆寫）、看一段日期每筆訂單各方金額、匯出對帳。不留修改紀錄（規格）。
   if (hooks.revenueSplit) {
     const feeBp = hooks.revenueSplit.feeBp;
+    const alipayFeeBp = hooks.revenueSplit.alipayFeeBp;
+    const splitOrders = (from: string, to: string) =>
+      alipayFeeBp === undefined ? store.listSplitOrders(from, to) : store.listSplitOrders(from, to, { channels: true });
     const screening = hooks.revenueSplit.serviceRelations === true;
     const DATE = /^\d{4}-\d{2}-\d{2}$/;
     const readRange = (q: any): { from: string; to: string } | null => {
@@ -1388,6 +1392,7 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
         ]);
         res.json({
           feeBp,
+          ...(alipayFeeBp !== undefined ? { alipayFeeBp } : {}),
           ...(screening ? { screening: true } : {}),
           // 微信分账（ADR-0017）開了沒：關著時畫面不去打 `/profit-sharing`（那幾支沒註冊，只會在主控台留一筆 404）。
           profitSharing: Boolean(hooks.profitSharing),
@@ -1444,7 +1449,7 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       const range = readRange(req.query);
       if (!range) return void res.status(400).json({ error: '日期不正确（YYYY-MM-DD，起日不晚于迄日，一次最多一年）。' });
       try {
-        const rows = ledgerRows(await store.listSplitOrders(range.from, range.to));
+        const rows = ledgerRows(await splitOrders(range.from, range.to));
         res.json({ ...range, rows, totals: ledgerTotals(rows), byParty: ledgerByParty(rows) });
       } catch (err: any) {
         if (tooMany(res, err)) return;
@@ -1459,7 +1464,7 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       const range = readRange(req.body);
       if (!range) return void res.status(400).json({ error: '日期不正确（YYYY-MM-DD，起日不晚于迄日，一次最多一年）。' });
       try {
-        const rows = ledgerRows(await store.listSplitOrders(range.from, range.to));
+        const rows = ledgerRows(await splitOrders(range.from, range.to));
         const file = await splitLedgerWorkbook(rows, { screening });
         await store.recordExport({
           adminUserId: req.admin!.adminUserId,

@@ -8,9 +8,13 @@
  * 讀不到的欄位當成對不上：微信的回調與查單都一定帶這三樣，缺了就是形狀不對。
  */
 export interface PaidOrderFacts {
+  /** 誰說付了的；不帶＝微信。要與訂單記的付款方式相同（支付寶的消息不能結微信的單）。 */
+  channel?: 'wechat' | 'alipay';
+  /** 微信的 appid；支付寶的 app_id */
   appid: unknown;
+  /** 微信的 mchid；支付寶的 seller_id */
   mchid: unknown;
-  /** 訂單總金額（分），微信的 `amount.total` */
+  /** 訂單總金額（分），微信的 `amount.total`；支付寶的 `total_amount`（元）換算成分，換不了是 null */
   totalFen: unknown;
 }
 

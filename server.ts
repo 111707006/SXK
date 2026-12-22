@@ -142,7 +142,9 @@ import {
 } from './src/security/csp';
 import { isPrivateDistPath, spaFallbackVerdict } from './src/security/staticGuard';
 import { checkPaidOrder, type PaidOrderFacts } from './src/payments/paidOrderCheck';
-import { readReconcileMinutes, reconcilePendingOnce } from './src/payments/reconcile';
+import { readReconcileMinutes, reconcilePendingOnce, type RemoteOrder } from './src/payments/reconcile';
+import { OPEN_ORDER_MINUTES, resolveOpenOrders, type PayChannelName } from './src/payments/openOrders';
+import * as alipay from './src/alipay';
 import { Alerter, readAlertWebhook, wecomSender } from './src/alerts';
 import helmet from 'helmet';
 import { LLMClient, Config } from 'coze-coding-dev-sdk';
@@ -436,19 +438,21 @@ assertDistinctTestCodes(TEST_VIP_CODE, TEST_COUPON_CODE);
 const SPLIT_BY_SERVICE_RELATIONS = SERVICE_RELATIONS && REVENUE_SPLIT;
 // 微信支付手續費（萬分比，暫採 60＝0.6%）：清分分的是扣掉手續費之後的金額；開單時記在快照上。認不得起不來。
 const WECHAT_FEE_BP = resolveFeeBp(process.env.WECHAT_FEE_BP);
+// 支付寶的手續費（同上；手機、電腦網站支付公開費率都是 0.6%）。
+const ALIPAY_FEE_BP = resolveFeeBp(process.env.ALIPAY_FEE_BP, 'ALIPAY_FEE_BP');
 
 /**
  * 清分：這一筆訂單的對方與比例（ADR-0016）。**開單之前**讀好 —— 讀不到就丟錯、不留一列沒記比例的待付款單；
  * 關著回 null。
  */
-async function resolvePaymentSplit(userId: number): Promise<SplitSnapshot | null> {
+async function resolvePaymentSplit(userId: number, feeBp: number = WECHAT_FEE_BP): Promise<SplitSnapshot | null> {
   if (!REVENUE_SPLIT) return null;
   const serviceRelations = SPLIT_BY_SERVICE_RELATIONS;
   const [rates, who] = await Promise.all([
     loadSplitRates({ screening: serviceRelations }),
     loadSplitAttribution(userId, { serviceRelations }),
   ]);
-  return resolveSplit(rates, who, WECHAT_FEE_BP);
+  return resolveSplit(rates, who, feeBp);
 }
 
 /** 開單之後把讀好的快照寫上那一筆。寫不進去就丟錯 —— 不往微信下單（ADR-0016）。 */
@@ -580,10 +584,69 @@ const PAY_TRADE_TYPE = (process.env.PAY_TRADE_TYPE || 'h5') as wechatPay.TradeTy
 const WECHAT_OAUTH = APP_MODE === 'full' ? loadOauthConfig() : null;
 
 /**
+ * 支付寶（2026-12-22，`src/alipay.ts`；**只在專案 A**）。兩層：
+ * - `alipayConfig`：密鑰設齊了沒。設齊就收通知、查單、對帳 —— 開關關掉之後才到的付款也要結得了。
+ * - `ALIPAY_ON`：`ALIPAY=1` 而且設齊，才讓家長選支付寶、開支付寶的單。開關開著但沒設齊＝照舊只有微信，啟動印缺哪幾項。
+ * ⚠️ 設密鑰之前要先跑 `2026-12-22-payments-channel.sql`。
+ */
+const ALIPAY_REQUESTED = resolvePaywallSwitch('ALIPAY', process.env.ALIPAY);
+const alipayStatus = APP_MODE === 'full' ? alipay.loadAlipayConfig() : { config: null, missing: [] };
+const alipayConfig = alipayStatus.config;
+const ALIPAY_ON = ALIPAY_REQUESTED && alipayConfig !== null;
+
+/** 去問那一家這張單付了沒。支付寶的狀態換成與微信同一個說法（付成功＝`SUCCESS`），結算那一層只看一種。 */
+async function queryRemoteOrder(outTradeNo: string, channel: PayChannelName): Promise<RemoteOrder> {
+  if (channel === 'wechat') {
+    if (!wechatPayStatus.config) throw new Error('WeChat Pay is not configured');
+    return wechatPay.queryOrderByOutTradeNo(wechatPayStatus.config, outTradeNo);
+  }
+  if (!alipayConfig) throw new Error('Alipay is not configured');
+  const trade = await alipay.queryTrade(alipayConfig, outTradeNo);
+  return {
+    tradeState: alipay.isPaidState(trade.state) ? 'SUCCESS' : trade.state,
+    transactionId: trade.tradeNo,
+    amountFen: trade.amountFen,
+    // 查單的回應不帶收款方：請求是用我們的 APPID 簽的、回應驗過支付寶的簽名，查到的就是我們名下的單
+    appid: alipayConfig.appId,
+    mchid: alipayConfig.sellerId,
+  };
+}
+
+const settleRemote = (outTradeNo: string, remote: RemoteOrder, channel: PayChannelName) =>
+  settlePayment(outTradeNo, remote.transactionId, { channel, appid: remote.appid, mchid: remote.mchid, totalFen: remote.amountFen });
+
+/** 開新單之前先處理同一樣東西的舊單（`src/payments/openOrders.ts`）。只在開了支付寶時做；回 true＝舊單付了、已經結算。 */
+async function resolveEarlierOrders(what: { userId: number; scope: string; dimensionId: string | null; months: number | null }): Promise<boolean> {
+  if (!ALIPAY_ON) return false;
+  const open = await mysqlDb.listOpenPayments(what, OPEN_ORDER_MINUTES);
+  return resolveOpenOrders(open, {
+    query: queryRemoteOrder,
+    settle: settleRemote,
+    close: (no, channel) => (channel === 'alipay' ? alipay.closeTrade(alipayConfig!, no) : wechatPay.closeOrder(wechatPayStatus.config!, no)),
+    log: line => console.warn(line),
+  });
+}
+
+/** 付完要回到的網址：回家長現在這個網域（www 與不帶 www 的登入狀態是分開存的）；認不得就用 `PUBLIC_BASE_URL`。 */
+function siteOriginOf(req: express.Request): string {
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+  try {
+    if (origin && new URL(origin).host === req.headers.host) return new URL(origin).origin;
+  } catch { /* 用下面的 */ }
+  return (process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.headers.host ?? ''}`).replace(/\/+$/, '');
+}
+
+/**
  * 這一張單用哪一種付：JSAPI 要先有 openid —— 在**開單之前**決定，沒有 openid 就不留一列沒人付得了的訂單。
  */
-type PayChannel = { kind: 'h5' } | { kind: 'jsapi'; openid: string } | { kind: 'need_openid' } | { kind: 'jsapi_off' } | { kind: 'wechat_only' };
+type PayChannel = { kind: 'h5' } | { kind: 'jsapi'; openid: string } | { kind: 'need_openid' } | { kind: 'jsapi_off' } | { kind: 'wechat_only' }
+  | { kind: 'alipay' } | { kind: 'alipay_off' } | { kind: 'browser_only' };
 async function resolvePayChannel(req: express.Request, userId: number): Promise<PayChannel> {
+  if (req.body?.channel === 'alipay') {
+    if (!ALIPAY_ON) return { kind: 'alipay_off' };
+    // 微信擋掉支付寶的網頁：在微信裡開了單也付不了，直接說要換瀏覽器
+    return /MicroMessenger/i.test(String(req.headers['user-agent'] ?? '')) ? { kind: 'browser_only' } : { kind: 'alipay' };
+  }
   const wantJsapi = PAY_TRADE_TYPE === 'jsapi' || req.body?.channel === 'jsapi';
   if (!wantJsapi) return { kind: 'h5' };
   // `PAY_TRADE_TYPE=jsapi` 強制 JSAPI：微信外的瀏覽器付不了，也走不了服務號授權 —— 直接說要用微信打開，不叫前端去授權頁
@@ -594,8 +657,16 @@ async function resolvePayChannel(req: express.Request, userId: number): Promise<
   return openid ? { kind: 'jsapi', openid } : { kind: 'need_openid' };
 }
 
-/** 沒辦法用 JSAPI 開單時回什麼（回了就 true，呼叫端直接 return）。 */
+/** 沒辦法用這種方式開單時回什麼（回了就 true，呼叫端直接 return）。 */
 function refusePayChannel(res: express.Response, channel: PayChannel): boolean {
+  if (channel.kind === 'alipay_off') {
+    res.status(409).json({ error: '支付宝付款暂未开放，请用微信支付。', code: 'ALIPAY_UNAVAILABLE' });
+    return true;
+  }
+  if (channel.kind === 'browser_only') {
+    res.status(409).json({ error: '微信里打不开支付宝，请用微信支付，或在浏览器打开本页再选支付宝。', code: 'BROWSER_ONLY' });
+    return true;
+  }
   if (channel.kind === 'need_openid') {
     res.status(409).json({ error: '需要先完成微信授权才能付款。', code: 'OPENID_REQUIRED' });
     return true;
@@ -616,7 +687,22 @@ async function placeChannelOrder(
   req: express.Request,
   channel: PayChannel,
   order: { description: string; outTradeNo: string; amountFen: number; profitSharing?: boolean },
-): Promise<{ tradeType: 'h5'; h5Url?: string } | { tradeType: 'jsapi'; jsapi: wechatPay.JsapiPayParams }> {
+): Promise<{ tradeType: 'h5'; h5Url?: string } | { tradeType: 'jsapi'; jsapi: wechatPay.JsapiPayParams } | { tradeType: 'alipay'; payUrl: string }> {
+  if (channel.kind === 'alipay') {
+    const origin = siteOriginOf(req);
+    return {
+      tradeType: 'alipay',
+      payUrl: alipay.buildPayUrl(alipayConfig!, {
+        product: alipay.alipayProductFor(String(req.headers['user-agent'] ?? '')),
+        outTradeNo: order.outTradeNo,
+        amountFen: order.amountFen,
+        subject: order.description,
+        // 回來不代表付了：前端拿這個單號問伺服器查單（iOS 可能回到另一個瀏覽器，不能只靠 sessionStorage）
+        returnUrl: `${origin}/?pay_order=${encodeURIComponent(order.outTradeNo)}`,
+        quitUrl: `${origin}/`,
+      }),
+    };
+  }
   const config = wechatPayStatus.config!;
   if (channel.kind === 'jsapi') {
     const placed = await wechatPay.placeOrder(config, 'jsapi', { ...order, payerClientIp: '', openid: channel.openid });
@@ -3217,6 +3303,8 @@ paidOnly.get('/api/unlocks', async (req, res) => {
       available: true,
       priceFen: UNLOCK_PRICE_FEN,
       ...(trainingPass ? { trainingPass, proxyFilled } : {}),
+      // 開了支付寶才帶：前端據此多畫付款方式的選擇
+      ...(ALIPAY_ON ? { alipay: true } : {}),
     });
   } catch (err: any) {
     console.error('[Payment] Failed to list unlocks:', err.message);
@@ -3236,7 +3324,8 @@ paidOnly.get('/api/unlocks', async (req, res) => {
  */
 /** 訓練計劃能不能付款（#111）：開關、價錢、微信支付設齊、H5。 */
 function trainingPlanPayAvailable(): boolean {
-  return TRAINING_PLAN && TRAINING_PLAN_PRICES !== null && Boolean(wechatPayStatus.config) && (PAY_TRADE_TYPE === 'h5' || WECHAT_OAUTH !== null);
+  return TRAINING_PLAN && TRAINING_PLAN_PRICES !== null
+    && (ALIPAY_ON || (Boolean(wechatPayStatus.config) && (PAY_TRADE_TYPE === 'h5' || WECHAT_OAUTH !== null)));
 }
 
 /**
@@ -3259,11 +3348,19 @@ async function createPlanPayment(req: express.Request, res: express.Response, us
   }
   const channel = await resolvePayChannel(req, user.id);
   if (refusePayChannel(res, channel)) return;
-  const split = await resolvePaymentSplit(user.id);
+  const byAlipay = channel.kind === 'alipay';
+  if (!byAlipay && !wechatPayStatus.config) {
+    return void res.status(409).json({ error: '微信支付暂未开放，请用支付宝付款。', code: 'PAY_UNAVAILABLE' });
+  }
+  if (await resolveEarlierOrders({ userId: user.id, scope: 'plan', dimensionId: null, months })) {
+    return void res.json({ alreadyUnlocked: true });
+  }
+  const split = await resolvePaymentSplit(user.id, byAlipay ? ALIPAY_FEE_BP : WECHAT_FEE_BP);
   const outTradeNo = generateOutTradeNo();
   if (!isValidOutTradeNo(outTradeNo)) throw new Error(`generated out_trade_no violates the official contract: ${outTradeNo}`);
-  const paymentId = await mysqlDb.createPayment({ userId: user.id, outTradeNo, amountFen, scope: 'plan', dimensionId: null, months });
-  const profitSharing = await resolveProfitSharingFlag(amountFen, split);
+  const paymentId = await mysqlDb.createPayment({ userId: user.id, outTradeNo, amountFen, scope: 'plan', dimensionId: null, months, ...(byAlipay ? { channel: 'alipay' as const } : {}) });
+  // 微信分账只能分微信的錢：支付寶的訂單一律線下結
+  const profitSharing = byAlipay ? false : await resolveProfitSharingFlag(amountFen, split);
   await recordPaymentSplit(paymentId, split);
   await recordProfitSharingFlag(paymentId, profitSharing);
   const placed = await placeChannelOrder(req, channel, { description: `居家训练 ${months} 个月`, outTradeNo, amountFen, profitSharing });
@@ -3398,9 +3495,16 @@ paidOnly.post('/api/payment/create', async (req, res) => {
       }
     }
 
-    const channel: PayChannel = wechatPayStatus.config ? await resolvePayChannel(req, user.id) : { kind: 'h5' };
+    const channel: PayChannel = wechatPayStatus.config || req.body?.channel === 'alipay'
+      ? await resolvePayChannel(req, user.id)
+      : { kind: 'h5' };
     if (refusePayChannel(res, channel)) return;
-    const split = await resolvePaymentSplit(user.id);
+    const byAlipay = channel.kind === 'alipay';
+    if (await resolveEarlierOrders({ userId: user.id, scope, dimensionId: scope === 't2' ? null : dimensionId, months: null })) {
+      res.json({ alreadyUnlocked: true });
+      return;
+    }
+    const split = await resolvePaymentSplit(user.id, byAlipay ? ALIPAY_FEE_BP : WECHAT_FEE_BP);
 
     const outTradeNo = generateOutTradeNo();
     if (!isValidOutTradeNo(outTradeNo)) {
@@ -3418,15 +3522,16 @@ paidOnly.post('/api/payment/create', async (req, res) => {
       scope,
       dimensionId: paidDimensionId,
       ...(appliedCoupon ? { coupon: appliedCoupon } : {}),
+      ...(byAlipay ? { channel: 'alipay' as const } : {}),
     });
     await recordPaymentSplit(paymentId, split);
-    // 微信支付沒設好就開不了單，也就不必記分账標記
-    const profitSharing = wechatPayStatus.config ? await resolveProfitSharingFlag(amountFen, split) : false;
+    // 微信支付沒設好就開不了單，也就不必記分账標記；微信分账只能分微信的錢，支付寶的訂單一律線下結
+    const profitSharing = wechatPayStatus.config && !byAlipay ? await resolveProfitSharingFlag(amountFen, split) : false;
     await recordProfitSharingFlag(paymentId, profitSharing);
 
     // Credentials missing → the order row exists but there is nothing to pay
     // with. Say so; the client must never read this as success.
-    if (!wechatPayStatus.config) {
+    if (!byAlipay && !wechatPayStatus.config) {
       res.json({
         alreadyUnlocked: false, outTradeNo, paymentId, amountFen,
         scope, dimensionId: paidDimensionId,
@@ -3466,6 +3571,22 @@ paidOnly.post('/api/payment/create', async (req, res) => {
   }
 });
 
+const CHANNEL_NAME: Record<PayChannelName, string> = { wechat: '微信', alipay: '支付宝' };
+/** 訂單記的付款方式；沒有那一欄（還沒跑遷移、沒接支付寶）都是微信。 */
+const paymentChannel = (payment: { channel?: unknown }): PayChannelName => (payment.channel === 'alipay' ? 'alipay' : 'wechat');
+
+/** 兩種付款方式都開著時，同一樣東西付了兩次：權益照給，通知人去退一筆。查不到不影響結算。 */
+async function warnDuplicatePaid(payment: any, outTradeNo: string): Promise<void> {
+  try {
+    const other = await mysqlDb.findDuplicatePaid(payment);
+    if (!other) return;
+    console.error(`[Payment] ALERT possible duplicate payment: ${outTradeNo} and ${other} (user ${payment.user_id})`);
+    void alerter.alert('payment', `同一位家长（编号 ${payment.user_id}）可能重复付款：订单 ${other} 与 ${outTradeNo} 买的是同一样东西，请核对后退回一笔。`, `duplicate:${outTradeNo}`);
+  } catch (err: any) {
+    console.error(`[Payment] duplicate check failed for ${outTradeNo}: ${err.message}`);
+  }
+}
+
 /**
  * Settles one payment and grants the unlock. The single place entitlements are
  * ever created from a payment — both the callback and the query-order
@@ -3487,17 +3608,25 @@ async function settlePayment(
     console.error(`[Payment] Settlement for an unknown order: ${outTradeNo}`);
     return 'unknown';
   }
-  // 微信說付了的那一張，要是我們開的那一張、那個金額（src/payments/paidOrderCheck.ts）。對不上不發、不標成功，留 pending 給人查。
-  const check = wechatPayStatus.config
-    ? checkPaidOrder(paid, { appid: wechatPayStatus.config.appid, mchid: wechatPayStatus.config.mchid, amountFen: Number(payment.amount_fen) })
-    : { ok: false as const, reason: 'WeChat Pay is not configured' };
+  // 微信（或支付寶）說付了的那一張，要是我們開的那一張、那個金額（src/payments/paidOrderCheck.ts）。對不上不發、不標成功，留 pending 給人查。
+  // 拿哪一家的帳號核對看**訂單自己記的**付款方式，不看消息說自己是誰。
+  const channel = paymentChannel(payment);
+  const payee = channel === 'alipay'
+    ? alipayConfig && { appid: alipayConfig.appId, mchid: alipayConfig.sellerId }
+    : wechatPayStatus.config && { appid: wechatPayStatus.config.appid, mchid: wechatPayStatus.config.mchid };
+  const check = !payee
+    ? { ok: false as const, reason: `${channel === 'alipay' ? 'Alipay' : 'WeChat Pay'} is not configured` }
+    : (paid.channel ?? 'wechat') !== channel
+      ? { ok: false as const, reason: `order was opened for ${channel}, paid message came from ${paid.channel ?? 'wechat'}` }
+      : checkPaidOrder(paid, { ...payee, amountFen: Number(payment.amount_fen) });
   if (!check.ok) {
     console.error(`[Payment] ALERT settlement refused for ${outTradeNo}: ${check.reason}; nothing granted, order left pending`);
-    void alerter.alert('payment', `订单 ${outTradeNo} 微信说已付款，但与订单对不上（${check.reason}）。没有发放权益，订单留在 pending，请人工核对。`, `mismatch:${outTradeNo}`);
+    void alerter.alert('payment', `订单 ${outTradeNo} ${CHANNEL_NAME[channel]}说已付款，但与订单对不上（${check.reason}）。没有发放权益，订单留在 pending，请人工核对。`, `mismatch:${outTradeNo}`);
     return 'mismatch';
   }
   const moved = await mysqlDb.markPaymentSuccess(outTradeNo, transactionId);
   if (!moved) return 'already';
+  if (alipayConfig) void warnDuplicatePaid(payment, outTradeNo);
 
   // 訓練計劃（#111）：發一段 `payment` 使用權（接在既有的後面）。`unique_key` 再擋一次重送。
   if (payment.scope === 'plan') {
@@ -3536,11 +3665,10 @@ const PAY_RECONCILE_MINUTES = readReconcileMinutes(process.env.PAY_RECONCILE_MIN
 
 function startPaymentReconcile(): void {
   if (PAY_RECONCILE_MINUTES === 0) return;
-  if (APP_MODE !== 'full' || !wechatPayStatus.config || !mysqlDb.isConfigured()) {
+  if (APP_MODE !== 'full' || !(wechatPayStatus.config || alipayConfig) || !mysqlDb.isConfigured()) {
     console.warn('[Reconcile] PAY_RECONCILE_MINUTES is set but WeChat Pay or the database is not configured; not running.');
     return;
   }
-  const config = wechatPayStatus.config;
   let running = false;
   // 開單失敗的單（例如 H5 還沒開通時開的）在微信那邊不存在，48 小時內每一輪都會問不到：同一句只記一次
   const logged = new Set<string>();
@@ -3555,9 +3683,10 @@ function startPaymentReconcile(): void {
     running = true;
     try {
       const r = await reconcilePendingOnce({
-        listPending: mysqlDb.listPendingPaymentsForReconcile,
-        query: no => wechatPay.queryOrderByOutTradeNo(config, no),
-        settle: (no, remote) => settlePayment(no, remote.transactionId, { appid: remote.appid, mchid: remote.mchid, totalFen: remote.amountFen }),
+        listPending: (olderThan, newerThan, limit) =>
+          mysqlDb.listPendingPaymentsForReconcile(olderThan, newerThan, limit, { channels: alipayConfig !== null }),
+        query: queryRemoteOrder,
+        settle: settleRemote,
         log: logOnce,
       });
       if (r.settled > 0) console.log(`[Reconcile] checked ${r.checked}, settled ${r.settled}, failed ${r.failed}`);
@@ -3569,7 +3698,7 @@ function startPaymentReconcile(): void {
   };
   setInterval(tick, PAY_RECONCILE_MINUTES * 60_000).unref();
   setTimeout(tick, 60_000).unref(); // 開機一分鐘後先跑一輪，補上重啟那段時間丟的回調
-  console.log(`[Reconcile] every ${PAY_RECONCILE_MINUTES} min: pending orders 5 min – 48 h old are checked with WeChat Pay.`);
+  console.log(`[Reconcile] every ${PAY_RECONCILE_MINUTES} min: pending orders 5 min – 48 h old are checked with ${alipayConfig ? 'WeChat Pay / Alipay' : 'WeChat Pay'}.`);
 }
 
 /** 加密敏感欄位（分账接收方的商戶全稱）用的那一把：公鑰模式用微信支付公鑰，平台證書模式用一張現在有效的平台證書。 */
@@ -3715,6 +3844,51 @@ paidOnly.post('/api/pay/wechat/notify', async (req: any, res) => {
 });
 
 /**
+ * 支付寶的異步通知（表單，不是 JSON）。密鑰設齊才註冊；不看 `ALIPAY` 開關 —— 關掉之後才到的付款也要結得了。
+ *
+ * 先驗簽，再看狀態，再結算，**做完才回** `success`：回別的（或逾時）支付寶會照 4 分、10 分…15 小時重送，
+ * 資料庫剛好斷線的那一次就靠重送補上。重送不會重複開通（`markPaymentSuccess` 只成功一次）。
+ */
+(alipayConfig ? paidOnly : express.Router()).post(
+  '/api/pay/alipay/notify',
+  express.urlencoded({ extended: false, limit: '64kb' }),
+  async (req, res) => {
+    const reply = (text: 'success' | 'fail') => void res.status(200).type('text/plain').send(text);
+    const n = (req.body ?? {}) as Record<string, unknown>;
+    if (!alipay.verifyNotify(alipayConfig!, n)) {
+      console.error('[Payment] Alipay notify rejected: signature invalid');
+      return reply('fail');
+    }
+    const outTradeNo = String(n.out_trade_no ?? '');
+    try {
+      // 帶退款金額的是退款通知（全額退款 TRADE_CLOSED、部分退款仍是 TRADE_SUCCESS），不是付款
+      const refundFen = alipay.yuanToFen(n.refund_fee);
+      if (refundFen) {
+        const payment = await mysqlDb.findPaymentByOutTradeNo(outTradeNo);
+        const full = n.trade_status === 'TRADE_CLOSED' && payment && paymentChannel(payment) === 'alipay' && refundFen === Number(payment.amount_fen);
+        if (full) await mysqlDb.markPaymentRefunded(outTradeNo);
+        console.log(`[Payment] Alipay refund notice for ${outTradeNo}: ${n.refund_fee} (${full ? 'full, marked refunded' : 'partial or unmatched, not marked'})`);
+        void alerter.alert('payment', `支付宝订单 ${outTradeNo} 已退款 ¥${n.refund_fee}${full ? '（全额，订单已标为已退款）' : '（部分或对不上，订单状态没有改）'}。已开通的服务不会自动收回，请人工处理。`, `refund:${outTradeNo}:${n.refund_fee}`);
+        return reply('success');
+      }
+      if (!alipay.isPaidState(n.trade_status)) {
+        console.log(`[Payment] ${outTradeNo} Alipay notify trade_status=${n.trade_status}, nothing granted`);
+        return reply('success');
+      }
+      const outcome = await settlePayment(outTradeNo, typeof n.trade_no === 'string' ? n.trade_no : null, {
+        channel: 'alipay', appid: n.app_id, mchid: n.seller_id, totalFen: alipay.yuanToFen(n.total_amount),
+      });
+      // 對不上的已經告警、留 pending 給人查，重送也不會對上；查無此單可能是資料庫切換中，讓它重送
+      return reply(outcome === 'unknown' ? 'fail' : 'success');
+    } catch (err: any) {
+      console.error(`[Payment] Alipay settlement failed for ${outTradeNo}: ${err.message}`);
+      void alerter.alert('payment', `支付宝订单 ${outTradeNo} 回调结算失败：${err.message}。支付宝会重送，对账补结或家长回到页面查单也会再试。`, `settle:${outTradeNo}`);
+      return reply('fail');
+    }
+  },
+);
+
+/**
  * Query-order compensation.
  *
  * Callbacks are not guaranteed: a deploy, a network blip or a bad notify_url and
@@ -3752,18 +3926,15 @@ paidOnly.get('/api/payment/status', async (req, res) => {
       res.json({ outTradeNo, status: 'success', scope: payment.scope ?? 't3', dimensionId: payment.dimension_id });
       return;
     }
-    if (!wechatPayStatus.config) {
+    const channel = paymentChannel(payment);
+    if (channel === 'alipay' ? !alipayConfig : !wechatPayStatus.config) {
       res.json({ outTradeNo, status: payment.status, wechatReady: false });
       return;
     }
 
-    const remote = await wechatPay.queryOrderByOutTradeNo(wechatPayStatus.config, outTradeNo);
+    const remote = await queryRemoteOrder(outTradeNo, channel);
     if (remote.tradeState === 'SUCCESS') {
-      const settled = await settlePayment(outTradeNo, remote.transactionId, {
-        appid: remote.appid,
-        mchid: remote.mchid,
-        totalFen: remote.amountFen,
-      });
+      const settled = await settleRemote(outTradeNo, remote, channel);
       if (settled === 'mismatch') {
         // 付了，但不是對得上的那一張：不說成功（前端會叫家長聯絡客服），也不發權益
         res.json({ outTradeNo, status: payment.status, tradeState: remote.tradeState, review: true });
@@ -5755,7 +5926,7 @@ app.use(
       coupons: T2_COUPON,
       // 清分（ADR-0016）：只在專案 A、`REVENUE_SPLIT` 開著。改看服務關係（#122）時多篩查渠道比例、兌換碼對帳的兩方金額。
       revenueSplit: REVENUE_SPLIT
-        ? { feeBp: WECHAT_FEE_BP, ...(SPLIT_BY_SERVICE_RELATIONS ? { serviceRelations: true, planPrices: TRAINING_PLAN_PRICES } : {}) }
+        ? { feeBp: WECHAT_FEE_BP, ...(alipayConfig ? { alipayFeeBp: ALIPAY_FEE_BP } : {}), ...(SPLIT_BY_SERVICE_RELATIONS ? { serviceRelations: true, planPrices: TRAINING_PLAN_PRICES } : {}) }
         : undefined,
       // 微信分账（ADR-0017）：只在專案 A、`PROFIT_SHARING` 開著。
       profitSharing: PROFIT_SHARING
@@ -6031,6 +6202,15 @@ export async function startServer() {
           ? `[SenXinKang Server] WeChat Pay configured (trade type: ${PAY_TRADE_TYPE}, callbacks verified by ${wechatPayStatus.config.verifyMode}).`
           : `[SenXinKang Server] WeChat Pay NOT configured — orders can be opened but not paid. Missing: ${wechatPayStatus.missing.join(', ')}`
       );
+      if (alipayConfig || ALIPAY_REQUESTED) {
+        console.log(
+          APP_MODE !== 'full'
+            ? '[SenXinKang Server] ALIPAY=1 has no effect: only project A takes payments.'
+            : !alipayConfig
+              ? `[SenXinKang Server] ALIPAY=1 but Alipay is NOT configured — parents only see WeChat Pay. Missing: ${alipayStatus.missing.join(', ')}`
+              : `[SenXinKang Server] Alipay configured (${alipayConfig.gateway === alipay.ALIPAY_GATEWAY ? 'live' : 'SANDBOX'}); new Alipay orders: ${ALIPAY_ON ? 'on' : 'off (ALIPAY is not 1)'}.`
+        );
+      }
       // 平台證書模式：開機先下載一次，設定錯（私鑰、序列號、APIv3 密鑰）在日誌裡馬上看得到，不等第一筆付款
       if (platformCerts && !process.env.VITEST) {
         platformCerts

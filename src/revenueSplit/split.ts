@@ -260,12 +260,12 @@ export function percentLabel(bp: Bp): string {
   return `${Number((bp / 100).toFixed(2))}%`;
 }
 
-/** 讀伺服器的手續費設定（`WECHAT_FEE_BP`）：不設＝預設；認不得起不來。 */
-export function resolveFeeBp(raw: string | undefined): Bp {
+/** 讀伺服器的手續費設定（`WECHAT_FEE_BP`、`ALIPAY_FEE_BP`）：不設＝預設；認不得起不來。 */
+export function resolveFeeBp(raw: string | undefined, name = 'WECHAT_FEE_BP'): Bp {
   if (raw === undefined || raw === '') return DEFAULT_FEE_BP;
   const n = Number(raw);
   if (!/^\d{1,5}$/.test(raw) || !isBp(n) || n > 1000) {
-    throw new Error(`WECHAT_FEE_BP is not recognised: ${JSON.stringify(raw)}. 要是 0–1000 的整數萬分比（60＝0.6%）。`);
+    throw new Error(`${name} is not recognised: ${JSON.stringify(raw)}. 要是 0–1000 的整數萬分比（60＝0.6%）。`);
   }
   return n;
 }

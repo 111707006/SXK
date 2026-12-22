@@ -916,11 +916,22 @@ export interface PaymentInput {
   dimensionId: string | null;
   /** T2 用了優惠券（`T2_COUPON`，2026-11-07）：哪一張、折前多少。沒用券不帶，INSERT 也不碰那兩欄（遷移前照樣寫得進去）。 */
   coupon?: { codeId: number; listAmountFen: number };
+  /** 用支付寶付（2026-12-22）。微信不帶，INSERT 也不碰 `channel` 那一欄（遷移前照樣寫得進去，預設就是 wechat）。 */
+  channel?: 'alipay';
 }
 
 export async function createPayment(input: PaymentInput): Promise<number | null> {
   const p = getPool();
   if (!p) return null;
+  if (input.channel) {
+    const [withChannel] = await p.execute(
+      `INSERT INTO payments (user_id, out_trade_no, amount_fen, status, scope, dimension_id, months, coupon_code_id, list_amount_fen, channel)
+       VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)`,
+      [input.userId, input.outTradeNo, input.amountFen, input.scope, input.dimensionId, input.months ?? null,
+        input.coupon?.codeId ?? null, input.coupon?.listAmountFen ?? null, input.channel]
+    );
+    return (withChannel as mysql.ResultSetHeader).insertId;
+  }
   if (input.coupon) {
     const [withCoupon] = await p.execute(
       `INSERT INTO payments (user_id, out_trade_no, amount_fen, status, scope, dimension_id, coupon_code_id, list_amount_fen)
@@ -949,6 +960,47 @@ export async function findPaymentByOutTradeNo(outTradeNo: string): Promise<any |
   return (rows as any[])[0] || null;
 }
 
+export type PaymentChannel = 'wechat' | 'alipay';
+/** 一列訂單是哪一種付的；沒有那一欄（遷移前）或認不得都是微信。 */
+export const channelOfPayment = (row: { channel?: unknown }): PaymentChannel => (row.channel === 'alipay' ? 'alipay' : 'wechat');
+
+/**
+ * 這位家長同一樣東西、`withinMinutes` 分鐘內還沒付的單（新的在前，最多 3 張）：改用另一種方式付之前，
+ * 先問它們付了沒、沒付的關掉，免得兩邊各付一次（`src/payments/openOrders.ts`）。
+ */
+export async function listOpenPayments(
+  what: { userId: number; scope: string; dimensionId: string | null; months: number | null },
+  withinMinutes: number,
+): Promise<Array<{ outTradeNo: string; channel: PaymentChannel }>> {
+  const p = getPool();
+  if (!p) return [];
+  const [rows] = await p.query(
+    `SELECT out_trade_no, channel FROM payments
+      WHERE user_id = ? AND scope = ? AND dimension_id <=> ? AND months <=> ? AND status = 'pending'
+        AND created_at >= NOW() - INTERVAL ? MINUTE
+      ORDER BY id DESC LIMIT 3`,
+    [what.userId, what.scope, what.dimensionId, what.months, withinMinutes]
+  );
+  return (rows as any[]).map(r => ({ outTradeNo: String(r.out_trade_no), channel: channelOfPayment(r) }));
+}
+
+/**
+ * 同一位家長、同一樣東西另一張已經付成功的單（重複付款，要人工退）。整份 T2 與單一維度只該付一次；
+ * 訓練計劃可以續買，所以只看 30 分鐘內付的。
+ */
+export async function findDuplicatePaid(payment: any): Promise<string | null> {
+  const p = getPool();
+  if (!p) return null;
+  const [rows] = await p.query(
+    `SELECT out_trade_no FROM payments
+      WHERE user_id = ? AND scope = ? AND dimension_id <=> ? AND months <=> ? AND status = 'success' AND id <> ?
+        AND (scope <> 'plan' OR paid_at >= NOW() - INTERVAL 30 MINUTE)
+      ORDER BY id DESC LIMIT 1`,
+    [payment.user_id, payment.scope, payment.dimension_id ?? null, payment.months ?? null, payment.id]
+  );
+  return (rows as any[])[0]?.out_trade_no ?? null;
+}
+
 /**
  * 對帳補結要問微信的那幾張（src/payments/reconcile.ts）：還是 pending、開單超過 `olderThanMinutes` 分鐘、
  * 不超過 `newerThanHours` 小時，舊的先問。時間用資料庫自己的 NOW()，不受 Node 的時區影響。
@@ -956,10 +1008,27 @@ export async function findPaymentByOutTradeNo(outTradeNo: string): Promise<any |
 export async function listPendingPaymentsForReconcile(
   olderThanMinutes: number,
   newerThanHours: number,
-  limit: number
-): Promise<Array<{ outTradeNo: string }>> {
+  limit: number,
+  /**
+   * 接了支付寶（要先跑 2026-12-22-payments-channel.sql）：多回付款方式。支付寶的付款頁 15 分鐘就失效、
+   * 開了沒付的又多，3 小時以前的不再問，免得占掉一輪的名額。
+   */
+  opts: { channels?: boolean } = {}
+): Promise<Array<{ outTradeNo: string; channel?: PaymentChannel }>> {
   const p = getPool();
   if (!p) return [];
+  if (opts.channels) {
+    const [withChannel] = await p.query(
+      `SELECT out_trade_no, channel FROM payments
+        WHERE status = 'pending'
+          AND created_at <= NOW() - INTERVAL ? MINUTE
+          AND created_at >= NOW() - INTERVAL IF(channel = 'alipay', LEAST(3, ?), ?) HOUR
+        ORDER BY created_at ASC
+        LIMIT ?`,
+      [olderThanMinutes, newerThanHours, newerThanHours, limit]
+    );
+    return (withChannel as any[]).map(r => ({ outTradeNo: String(r.out_trade_no), channel: channelOfPayment(r) }));
+  }
   const [rows] = await p.query(
     `SELECT out_trade_no FROM payments
       WHERE status = 'pending'

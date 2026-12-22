@@ -23,6 +23,9 @@ export interface JsapiPayParams {
   paySign: string;
 }
 
+/** 家長選的付款方式。微信裡只能用微信。 */
+export type PayMethod = 'wechat' | 'alipay';
+
 export type PayOutcome =
   | { kind: 'already' }
   /** 已經導去別的頁（H5 付款頁或微信授權頁），呼叫端什麼都不用做。 */
@@ -76,9 +79,12 @@ export function invokeJsapiPay(params: JsapiPayParams): Promise<'ok' | 'cancel' 
 export async function startPayment(
   body: Record<string, unknown>,
   onBeforeLeave?: (outTradeNo: string) => void,
+  method: PayMethod = 'wechat',
 ): Promise<PayOutcome> {
   const inWechat = isInWechat();
-  const resp = await authFetch('/api/payment/create', { method: 'POST', body: JSON.stringify(inWechat ? { ...body, channel: 'jsapi' } : body) });
+  const byAlipay = method === 'alipay' && !inWechat;
+  const channel = byAlipay ? { channel: 'alipay' } : inWechat ? { channel: 'jsapi' } : {};
+  const resp = await authFetch('/api/payment/create', { method: 'POST', body: JSON.stringify({ ...body, ...channel }) });
   const data = await resp.json().catch(() => ({}));
   if (resp.status === 409 && data?.code === 'OPENID_REQUIRED') {
     await goWechatOauth();
@@ -87,9 +93,14 @@ export async function startPayment(
   if (!resp.ok) {
     const msg = data?.error || '创建订单失败，请稍后重试。';
     // 微信外的瀏覽器、H5 還沒開通時：叫家長用微信打開
-    throw new Error(inWechat || data?.code === 'WECHAT_ONLY' ? msg : `${msg}（也可以用微信打开本页再付款）`);
+    throw new Error(byAlipay || inWechat || data?.code === 'WECHAT_ONLY' ? msg : `${msg}（也可以用微信打开本页再付款）`);
   }
   if (data.alreadyUnlocked) return { kind: 'already' };
+  if (data.tradeType === 'alipay' && typeof data.payUrl === 'string') {
+    onBeforeLeave?.(data.outTradeNo);
+    location.href = data.payUrl;
+    return { kind: 'redirecting' };
+  }
   if (data.wechatReady && data.tradeType === 'jsapi' && data.jsapi) {
     const result = await invokeJsapiPay(data.jsapi as JsapiPayParams);
     return { kind: 'jsapi', outTradeNo: data.outTradeNo, result };

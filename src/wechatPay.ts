@@ -364,6 +364,30 @@ export function decryptResource(
 }
 
 /**
+ * 關單：還沒付的單作廢（家長改用支付寶付之前，`src/payments/openOrders.ts`）。成功回 204、沒有內容。
+ *
+ * 來源：https://pay.weixin.qq.com/doc/v3/merchant/4012791839
+ */
+export async function closeOrder(config: WechatPayConfig, outTradeNo: string): Promise<void> {
+  const urlPath = `/v3/pay/transactions/out-trade-no/${encodeURIComponent(outTradeNo)}/close`;
+  const body = JSON.stringify({ mchid: config.mchid });
+  const resp = await axios.post(`${API_HOST}${urlPath}`, body, {
+    headers: {
+      Authorization: buildAuthorization(config, 'POST', urlPath, body),
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'User-Agent': 'SenXinKang/1.0 (Node.js)',
+    },
+    transformRequest: [(d) => d],
+    timeout: 10000,
+    validateStatus: () => true,
+  });
+  if (resp.status !== 204) {
+    throw new Error(`WeChat Pay close failed: ${resp.data?.code || resp.status} ${resp.data?.message || ''}`);
+  }
+}
+
+/**
  * 查單 —— 回調的補償路徑。
  *
  * 回調可能因為網路或部署中斷而全部落空，這時使用者已經付了錢。查單是唯一

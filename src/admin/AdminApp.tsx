@@ -10,7 +10,7 @@
  * 後端不同的簽章）—— 後台成員在同一台電腦上通常也是家長。
  */
 import { lazy, useCallback, useEffect, useState } from 'react';
-import { Building2, ChevronDown, Loader2, LogOut, RefreshCw, ShieldAlert } from 'lucide-react';
+import { Building2, RefreshCw, ShieldAlert } from 'lucide-react';
 import {
   adminApi,
   getAdminToken,
@@ -33,6 +33,8 @@ import {
   type AdminErrorView,
   type AdminTabId,
 } from './adminView';
+import { resolveTab, tabFromSearch, tabHref } from './adminNav';
+import { AdminSidebar, AdminTopBar, ScopeSelect, type AdminNavProps, type ScopeSwitch } from './AdminSidebar';
 import { PRODUCT } from '../productConfig';
 import { isProjectA, type AdminCenterShape } from './companyScope';
 import { BeianFooter } from '../components/BeianFooter';
@@ -126,7 +128,8 @@ function AdminCenter() {
   const [unavailable, setUnavailable] = useState(false);
   const [booting, setBooting] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
-  const [tab, setTab] = useState<AdminTabId>('parents');
+  // 分頁記在網址上（`/admin?tab=…`）。這裡存的是網址寫的字，看不看得到由下面的 `resolveTab` 決定。
+  const [requestedTab, setRequestedTab] = useState(() => tabFromSearch(window.location.search));
   const [switching, setSwitching] = useState(false);
   const [shape, setShape] = useState<AdminCenterShape>(BUILD_SHAPE);
 
@@ -158,9 +161,40 @@ function AdminCenter() {
   }, []);
 
   useEffect(() => {
-    document.title = PRODUCT.brand.adminCenterName;
     void boot();
   }, [boot]);
+
+  // 「后台帐号」併進「合作单位」（建置期 `VITE_ADMIN_UNITS_MERGED`，只在 A 開了合作單位時）。
+  const unitsMerged = unitsMergedView(PRODUCT.features.adminUnitsMerged, shape);
+  const tabs = identity ? visibleTabs(identity, shape, { unitsMerged }) : [];
+  const activeTab = resolveTab(requestedTab, tabs);
+  const activeLabel = tabs.find(t => t.id === activeTab)?.label;
+
+  useEffect(() => {
+    // 分頁名稱放前面：同時開好幾頁時，瀏覽器的分頁標籤只看得到前幾個字。
+    document.title = [activeLabel, PRODUCT.brand.adminCenterName].filter(Boolean).join(' - ');
+  }, [activeLabel]);
+
+  useEffect(() => {
+    const onPopState = () => setRequestedTab(tabFromSearch(window.location.search));
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  // 網址寫了一個看不到的分頁（打錯、別的帳號留下的連結）：畫面已經退回第一頁，網址也跟著改，不留一筆返回紀錄。
+  useEffect(() => {
+    if (!identity || requestedTab === null || requestedTab === activeTab) return;
+    window.history.replaceState(null, '', tabHref(window.location, activeTab));
+    setRequestedTab(activeTab);
+  }, [identity, requestedTab, activeTab]);
+
+  function selectTab(next: AdminTabId) {
+    if (next !== activeTab) {
+      window.history.pushState(null, '', tabHref(window.location, next));
+      setRequestedTab(next);
+    }
+    window.scrollTo(0, 0);
+  }
 
   /** 分頁把處理不了的錯誤丟上來 —— 401 與 503 不該由分頁自己畫一個紅框。 */
   const handleError = useCallback(
@@ -179,7 +213,7 @@ function AdminCenter() {
 
   // 「兑换码与优惠券」分頁的優惠券批次（2026-11-24：優惠券併進推薦人清單）：整頁只讀一次，每位推薦人那一列依 referrerId 分。
   // 只有全域管理員在那一頁時才打網路（hook 要在下面的提早 return 之前）。
-  const couponState = useCouponBatches(identity?.role === 'global_admin' && tab === 'referrers', handleError);
+  const couponState = useCouponBatches(identity?.role === 'global_admin' && activeTab === 'referrers', handleError);
 
   async function switchScope(value: string) {
     const selection = parseSwitcherValue(value);
@@ -210,7 +244,9 @@ function AdminCenter() {
     setIdentity(null);
     setCompanies([]);
     setNotice(null);
-    setTab('parents');
+    // 下一個登入的人從自己的第一頁開始，不接著看上一個人停的那一頁。
+    window.history.replaceState(null, '', tabHref(window.location, null));
+    setRequestedTab(null);
   }
 
   if (booting) {
@@ -264,10 +300,6 @@ function AdminCenter() {
 
   // screen 是 needs_company 或 ready，兩者都已經有身分。
   const current = identity!;
-  // 「后台帐号」併進「合作单位」（建置期 `VITE_ADMIN_UNITS_MERGED`，只在 A 開了合作單位時）。
-  const unitsMerged = unitsMergedView(PRODUCT.features.adminUnitsMerged, shape);
-  const tabs = visibleTabs(current, shape, { unitsMerged });
-  const activeTab = tabs.some(t => t.id === tab) ? tab : 'parents';
   // ADR-0020：A 開了合作單位就叫「单位」；B 一個字都不變。
   const unitWord = unitsEnabled(shape) ? '单位' : '公司';
   // 成人篩查沒有家長：做評估的是受評者本人。
@@ -276,82 +308,33 @@ function AdminCenter() {
     ? '那些是现在没有由任何合作单位服务的家长'
     : `那些是没有从合作${unitWord}连结进站的${personWord}`;
 
+  const scope: ScopeSwitch | undefined = showCompanySwitcher(current, shape)
+    ? {
+        value: scopeValue(current),
+        placeholder: `选择要查看的合作${unitWord}`,
+        options: switcherOptions(companies, shape),
+        busy: switching,
+        onChange: value => void switchScope(value),
+      }
+    : undefined;
+
   return (
-    <Shell>
-      <header className="mb-5 rounded-3xl border border-brand-stone bg-white px-5 py-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <Building2 size={16} className="text-brand-moss" />
-            <div>
-              <p className="text-sm font-bold text-brand-forest">{PRODUCT.brand.adminCenterName}</p>
-              <p className="text-[11px] text-brand-charcoal/50">
-                当前视野：{selectionLabel(current, companies, shape)}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {showCompanySwitcher(current, shape) && (
-              <div className="relative">
-                <select
-                  value={scopeValue(current)}
-                  onChange={e => void switchScope(e.target.value)}
-                  disabled={switching}
-                  className="appearance-none rounded-xl border border-brand-stone bg-brand-cream/40 py-2 pl-3 pr-8 text-xs font-medium text-brand-charcoal outline-none focus:border-brand-moss disabled:opacity-50"
-                >
-                  <option value="" disabled>
-                    选择要查看的合作{unitWord}
-                  </option>
-                  {switcherOptions(companies, shape).map(o => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-                {switching ? (
-                  <Loader2
-                    size={12}
-                    className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-brand-charcoal/40"
-                  />
-                ) : (
-                  <ChevronDown
-                    size={12}
-                    className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-brand-charcoal/40"
-                  />
-                )}
-              </div>
-            )}
-            <span className="hidden text-[11px] text-brand-charcoal/50 sm:inline">{current.email}</span>
-            <Button variant="ghost" onClick={signOut}>
-              <LogOut size={12} />
-              登出
-            </Button>
-          </div>
-        </div>
-
-        {/*
-          尚未選定公司時**選單照樣顯示**。全域的分頁（合作公司、後台帳號、
-          跨公司彙總、活動庫）一位家長的資料都不回，後端也不要求選定 ——
-          把它們一起藏起來，維護活動的人得先隨便挑一家合作公司才進得去，
-          而那一下會在切換紀錄裡留下一筆他其實沒有要看的公司。
-        */}
-        <nav className="mt-4 flex flex-wrap gap-1.5 border-t border-brand-stone pt-3">
-          {tabs.map(t => (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                t.id === activeTab
-                  ? 'bg-brand-forest text-white'
-                  : 'text-brand-charcoal/60 hover:bg-brand-sage'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </nav>
-      </header>
-
+    <Shell
+      nav={{
+        centerName: PRODUCT.brand.adminCenterName,
+        email: current.email,
+        scopeLabel: selectionLabel(current, companies, shape),
+        scope,
+        // 尚未選定公司時**選單照樣顯示**。全域的分頁（合作公司、後台帳號、跨公司彙總、活動庫）一位家長的
+        // 資料都不回，後端也不要求選定 —— 把它們一起藏起來，維護活動的人得先隨便挑一家合作公司才進得去，
+        // 而那一下會在切換紀錄裡留下一筆他其實沒有要看的公司。
+        tabs,
+        shape,
+        activeTab,
+        onSelect: selectTab,
+        onSignOut: signOut,
+      }}
+    >
       {notice && (
         <div className="mb-4">
           <ErrorNote message={notice} />
@@ -362,12 +345,12 @@ function AdminCenter() {
         <div className="rounded-3xl border border-brand-stone bg-white p-8 text-center">
           <Building2 size={26} className="mx-auto text-brand-moss" />
           <p className="mt-3 text-xs font-bold text-brand-forest">请先选定要查看的合作{unitWord}</p>
-          <p className="mx-auto mt-2 max-w-md text-[11px] leading-relaxed text-brand-charcoal/60">
-            全域管理员没有「同时看全部{unitWord}」这个状态。请从右上角选定一家合作{unitWord}，
-            或选择「{unassignedLabel(shape)}」——{unassignedHint}。
+          <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-brand-charcoal/80">
+            全域管理员没有「同时看全部{unitWord}」这个状态。请选定一{unitWord === '单位' ? '个' : '家'}合作{unitWord}，或选择「{unassignedLabel(shape)}」——{unassignedHint}。
             <br />
             每一次切换都会被记录下来。
           </p>
+          {scope && <div className="mx-auto mt-4 max-w-xs text-left"><ScopeSelect scope={scope} /></div>}
         </div>
       ) : (
         // key 讓分頁在切換視野時整個重掛。沿用舊 state 會把上一家公司的家長
@@ -478,10 +461,12 @@ function scopeValue(identity: AdminIdentityView): string {
     : `company:${identity.selection.companyId}`;
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="min-h-screen bg-brand-cream px-4 py-6 sm:px-6 sm:py-8">
-      <div className="mx-auto max-w-6xl">{children}</div>
+/** `nav` 給了才有導覽：載入中、不可用、登入這三個畫面沒有。內容上限 1680px：超寬螢幕上一列拉太長會對不到同一行。 */
+function Shell({ nav, children }: { nav?: AdminNavProps; children: React.ReactNode }) {
+  const width = nav ? 'max-w-[1680px]' : 'mx-auto max-w-6xl';
+  const page = (
+    <div className={`min-w-0 flex-1 px-4 py-6 sm:px-6 ${nav ? '' : 'sm:py-8'}`}>
+      <main className={width}>{children}</main>
       {/*
         備案號。後台走 `/admin`，是 `main.tsx` 分出去的另一棵樹，家長端 `App.tsx`
         的頁尾覆蓋不到它 —— 在此之前 `/admin` 底下每一頁都沒有備案號。
@@ -492,9 +477,17 @@ function Shell({ children }: { children: React.ReactNode }) {
         放在 Shell 而不是各個畫面裡：Shell 包住了 AdminApp 全部四個分支
         （載入中、錯誤、登入、主畫面），加在這裡才是「後台每一頁都有」。
       */}
-      <div className="mx-auto max-w-6xl pt-8 text-center text-xs text-brand-charcoal/60">
+      <div className={`${width} pt-8 text-center text-xs text-brand-charcoal/60`}>
         <BeianFooter />
       </div>
+    </div>
+  );
+  if (!nav) return <div className="min-h-screen bg-brand-cream">{page}</div>;
+  return (
+    <div className="min-h-screen bg-brand-cream lg:flex">
+      <AdminTopBar {...nav} />
+      <AdminSidebar {...nav} />
+      {page}
     </div>
   );
 }

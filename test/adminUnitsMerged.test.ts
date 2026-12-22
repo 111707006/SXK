@@ -132,7 +132,7 @@ describe('VITE_ADMIN_UNITS_MERGED', () => {
   it('AdminApp 把開關接到分頁與合作单位那一頁', () => {
     const app = readFileSync('src/admin/AdminApp.tsx', 'utf8');
     expect(app).toContain('unitsMergedView(PRODUCT.features.adminUnitsMerged, shape)');
-    expect(app).toContain('visibleTabs(current, shape, { unitsMerged })');
+    expect(app).toContain('visibleTabs(identity, shape, { unitsMerged })');
     expect(app).toContain('mergedAccounts={unitsMerged}');
   });
 });

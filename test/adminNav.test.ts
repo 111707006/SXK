@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'fs';
 import {
   FLAT_NAV_MAX,
   NAV_GROUP_OF,
@@ -150,5 +151,16 @@ describe('分頁寫在網址上', () => {
       const href = tabHref({ pathname: '/admin', search: '' }, id);
       expect(tabFromSearch(href.slice(href.indexOf('?')))).toBe(id);
     }
+  });
+});
+
+describe('導覽只在登入後的管理中心', () => {
+  const app = readFileSync('src/admin/AdminApp.tsx', 'utf8');
+
+  it('列印頁先分出去；登入、載入中、不可用三個畫面的 Shell 不帶導覽', () => {
+    expect(app.indexOf('<ParentReportPrint')).toBeLessThan(app.indexOf('function AdminCenter()'));
+    expect(app.match(/<Shell>/g)).toHaveLength(3);
+    expect(app.match(/<Shell\s+nav=/g)).toHaveLength(1);
+    expect(readFileSync('src/admin/panels/ParentReportPrint.tsx', 'utf8')).not.toMatch(/AdminSidebar|adminNav/);
   });
 });

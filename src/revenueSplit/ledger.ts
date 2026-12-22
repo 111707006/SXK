@@ -41,7 +41,7 @@ export const SPLIT_ORDERS_MAX = 5000;
 /** 資料層超過上限時丟的錯誤碼（`err.code`）。 */
 export const SPLIT_TOO_MANY = 'SPLIT_TOO_MANY';
 
-const PRODUCT: Record<LedgerOrder['scope'], string> = { t2: 'T2 深度评估', t3: 'T3 单项', plan: '训练计划' };
+const PRODUCT: Record<LedgerOrder['scope'], string> = { t2: '深度评估', t3: '专项评估', plan: '训练计划' };
 const KIND = { channel: '渠道商', therapist: '治疗师' } as const;
 
 function partyOf(s: SplitSnapshot): { party: string; companyName: string | null; referrerName: string | null } {

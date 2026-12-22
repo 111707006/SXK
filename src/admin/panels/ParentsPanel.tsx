@@ -926,7 +926,7 @@ function ParentDetailBody({ parent, training }: { parent: AdminParentDetail; tra
               {parent.screeningTotal && (
                 <tfoot>
                   <tr className="border-t-2 border-brand-stone">
-                    <td className="py-1.5 pr-3 font-bold text-brand-forest">T1 总分</td>
+                    <td className="py-1.5 pr-3 font-bold text-brand-forest">筛查总分</td>
                     <td className="py-1.5 pr-3" />
                     <td className="py-1.5 pr-3 font-bold text-brand-forest">{formatScore(parent.screeningTotal)}</td>
                     <td className="py-1.5" />

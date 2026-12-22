@@ -146,7 +146,7 @@ export interface ReportBodyProps {
   t2Slot?: React.ReactNode;
   /** 家長端專屬：掃碼把報告帶回家的二維碼卡。放在預後說明與每週課表之間。 */
   takeawaySlot?: React.ReactNode;
-  /** 家長端專屬：廣告橫幅（篩查系統，ADR-0024）。放在二維碼卡下面、最後那一區上面。掃碼頁、後台、列印不給。 */
+  /** 家長端專屬：廣告橫幅（篩查系統，ADR-0024）。放在二維碼卡下面、專家諮詢正上方。掃碼頁、後台、列印不給。 */
   adSlot?: React.ReactNode;
   /** 家長端專屬：專家預約入口。放在每週課表底下，與它同屬最後那一區。 */
   bookingSlot?: React.ReactNode;
@@ -444,9 +444,6 @@ export default function ReportBody({
           ? (historyUnavailable ? null : <ScreeningHistory history={history} current={{ id: reportId, createdAt: reportCreatedAt, scores }} lang={rl} />)
           : <PrognosisTrajectoryChart completedScores={scores} />}
 
-        {/* 家長端專屬：廣告橫幅（篩查系統，12/21）。客戶同一天標的位置：關聯圖那張卡下面、「接下来怎么做」上面。 */}
-        {adSlot}
-
         <div className="bg-brand-sand/50 p-4 rounded-2xl border border-brand-stone/60 text-left">
           <span className="text-xs font-bold text-brand-clay uppercase tracking-wider flex items-center gap-1 mb-1.5">
             <Compass size={11} className="text-brand-clay" />
@@ -473,7 +470,7 @@ export default function ReportBody({
 
       {/* 3. Gamified Weekly Sensori-Motor Training Calendar */}
       {/* 週計劃圖拿掉之後，沒有插槽的地方（後台、列印、掃碼頁）這一區是空的：整塊不畫，不留一條空的分隔線。 */}
-      {(!noWeeklyPlan || t2Slot || bookingSlot) && (
+      {(!noWeeklyPlan || t2Slot || adSlot || bookingSlot) && (
       <div className="space-y-4 pt-4 border-t border-brand-cream/80">
         {/*
           `T1_NO_WEEKLY_PLAN`（使用者 2026-10-18，D19、D20）：週計劃圖不畫；T2 付費區（B 是交接卡）放進這一區、
@@ -482,6 +479,9 @@ export default function ReportBody({
         {noWeeklyPlan
           ? t2Slot
           : <WeeklyRehabPlanner rehabSuggestions={aiReport.rehabSuggestions} homeGuidance={aiReport.homeGuidance} plain={real} />}
+
+        {/* 家長端專屬：廣告橫幅（篩查系統）。客戶 12/21 最後標的位置：二維碼卡下面、專家諮詢正上方（同一天稍早標的「接下来怎么做」上面作廢）。 */}
+        {adSlot}
 
         {/* 家長端專屬：專家預約入口與表單。 */}
         {bookingSlot}

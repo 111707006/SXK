@@ -44,10 +44,9 @@ describe('廣告橫幅只在家長的評估面板與報告頁', () => {
     expect(body).not.toMatch(/PromoBanner|\/api\/home\/promos/);
     expect(body).toContain('adSlot?: React.ReactNode;');
     expect(body.match(/\{adSlot\}/g)).toHaveLength(1);
-    // 客戶 12/21 標的位置：關聯圖下面、「接下来怎么做」上面（原本在二維碼卡下面）
-    expect(body.indexOf('<AbilityLinksMap')).toBeLessThan(body.indexOf('{adSlot}'));
-    expect(body.indexOf('{adSlot}')).toBeLessThan(body.indexOf("tr('接下来怎么做'"));
-    expect(body.indexOf('{adSlot}')).toBeLessThan(body.indexOf('{takeawaySlot}'));
+    // 客戶 12/21 最後標的位置：二維碼卡下面、專家諮詢正上方（中間不隔別的區塊）
+    expect(body.indexOf('{takeawaySlot}')).toBeLessThan(body.indexOf('{adSlot}'));
+    expect(body).toMatch(/\{adSlot\}\s*(\{\/\*[^]*?\*\/\}\s*)?\{bookingSlot\}/);
   });
 
   it('兩個地方都只在篩查系統、登入後才給', () => {

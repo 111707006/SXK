@@ -429,8 +429,8 @@ function AdminCenter() {
                   </li>
                   {!couponState.off && (
                     <li>
-                      <span className="font-bold text-stone-900">优惠券</span>：按推荐人那一列的「优惠券」产生。T1 转 T2 的折扣码，家长在报告上「T2 深度评估」价钱下面输入，
-                      <span className="font-bold">T2 照折后价付款</span>（预设半价）；每位家长只能用一张，不开通线上家庭训练。
+                      <span className="font-bold text-stone-900">优惠券</span>：按推荐人那一列的「优惠券」产生。深度评估的折扣码，家长在报告上「深度评估」价钱下面输入，
+                      <span className="font-bold">深度评估照折后价付款</span>（预设半价）；每位家长只能用一张，不开通线上家庭训练。
                       家长用了谁的券，就跟兑换码一样挂到谁名下。
                     </li>
                   )}

@@ -260,7 +260,7 @@ export function ReferrerCouponsBlock({
   return (
     <div className="space-y-3 rounded-xl border border-brand-stone/60 bg-brand-cream/40 p-3">
       <p className="text-[11px] text-brand-charcoal/60">
-        T2 折扣码：家长在报告上「T2 深度评估」价钱下面输入，T2 照折后价付款；每位家长只能用一张。家长用了{referrer.name}的券，就跟兑换码一样挂到{referrer.name}名下。
+        深度评估折扣码：家长在报告上「深度评估」价钱下面输入，照折后价付款；每位家长只能用一张。家长用了{referrer.name}的券，就跟兑换码一样挂到{referrer.name}名下。
       </p>
       {referrer.active ? (
         <div className="flex flex-wrap items-end gap-2">

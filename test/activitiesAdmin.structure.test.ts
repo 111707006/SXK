@@ -63,7 +63,10 @@ describe('活動庫的路由在 requireGlobal 之下', () => {
 
 describe('活動庫的 SQL 不帶公司條件', () => {
   const store = stripComments(read('src/admin/adminStore.ts'));
-  const sqls = [...store.matchAll(/(['"`])((?:SELECT|UPDATE)[^'"`]*\bactivities\b[^'"`]*)\1/g)].map(m => m[2]);
+  // 認的是「讀寫 activities 這張表」：每週活動（`t2_weekly_plans`）也有一欄叫 activities，那是家長資料，本來就要帶範圍。
+  const sqls = [...store.matchAll(/(['"`])((?:SELECT|UPDATE)[^'"`]*\bactivities\b[^'"`]*)\1/g)]
+    .map(m => m[2])
+    .filter(sql => /\b(?:FROM|UPDATE)\s+activities\b/.test(sql));
 
   it('確實抓到了查詢', () => {
     expect(sqls.length).toBeGreaterThanOrEqual(3);

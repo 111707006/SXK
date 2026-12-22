@@ -252,6 +252,11 @@ export function localizeQuestion(q: T1Question, lang: 'zh' | 'en'): T1Question {
   };
 }
 
+/** 給家長看的年齡段：拿掉題庫內部的「E 段」代號，全形括號（「10–15 岁（青少年期）」）。資料與後台照存原名。 */
+export function bandDisplayName(name: string): string {
+  return name.replace(/^[A-E] 段\s*/, '').replace(/(\d)-(\d)/, '$1–$2').replace(/\s*\((.+)\)$/, '（$1）');
+}
+
 export function bandNameIn(lang: 'zh' | 'en', band: Pick<T1AgeBand, 'id' | 'name'>): string {
-  return lang === 'en' ? T1_BAND_NAME_EN[band.id] ?? band.name : band.name;
+  return lang === 'en' ? T1_BAND_NAME_EN[band.id] ?? band.name : bandDisplayName(band.name);
 }

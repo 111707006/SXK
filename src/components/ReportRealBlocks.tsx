@@ -10,7 +10,7 @@ import { RELATED_PRODUCTS_COPY, pickRelatedProducts } from '../t1report/relatedP
 import { STATUS_CLASS } from './reportStatusClass';
 import { trFor, type Lang } from '../i18n/lang';
 import { statusWordingIn } from '../i18n/common';
-import { OPTION_LABEL_EN, T1_BAND_NAME_EN, T1_QUESTION_TEXT_EN, dimensionNameIn } from '../i18n/t1En';
+import { OPTION_LABEL_EN, T1_BAND_NAME_EN, T1_QUESTION_TEXT_EN, bandDisplayName, dimensionNameIn } from '../i18n/t1En';
 
 /** 作答標籤（2／1／0）照報告語言。 */
 const answerLabelIn = (lang: Lang, a: 0 | 1 | 2) => (lang === 'en' ? OPTION_LABEL_EN[a] : ANSWER_LABEL[a]);
@@ -40,7 +40,8 @@ export const STATUS_HEX: Record<string, string> = {
   delay: '#e11d48',
 };
 
-export function AnswersOverview({ scores, notes, lang = 'zh' }: { scores: DimensionScore[]; notes: T1DimensionNote[]; lang?: Lang }) {
+/** `wide`：電腦版整列寬時，各方面的說明排兩欄（奇數個時最後一張佔滿一列，不留半格空白）。 */
+export function AnswersOverview({ scores, notes, lang = 'zh', wide = false }: { scores: DimensionScore[]; notes: T1DimensionNote[]; lang?: Lang; wide?: boolean }) {
   const tr = trFor(lang);
   const answers = t1AnswersOf(scores);
   const bandLabel = lang === 'en' && answers.bandId ? T1_BAND_NAME_EN[answers.bandId] ?? answers.bandName : answers.bandName;
@@ -63,7 +64,7 @@ export function AnswersOverview({ scores, notes, lang = 'zh' }: { scores: Dimens
         {answers.bandName && (
           <p className="text-xs text-brand-charcoal/80 mt-0.5">{lang === 'en'
             ? `The questions were chosen for your child's age at the time (${bandLabel}).`
-            : `题目是按孩子当时的年龄出的（${answers.bandName}）。`}</p>
+            : `题目是按孩子当时的年龄出的：${bandDisplayName(answers.bandName)}。`}</p>
         )}
       </div>
 
@@ -120,7 +121,8 @@ export function AnswersOverview({ scores, notes, lang = 'zh' }: { scores: Dimens
               'No area was flagged this time. Keep up the everyday activities, and screen again in three months to compare.')}
           </p>
         ) : (
-          flagged.map(d => {
+          <div className={wide ? 'grid grid-cols-2 gap-3 [&>*:last-child:nth-child(odd)]:col-span-2' : 'space-y-3'}>
+          {flagged.map(d => {
             const notYet = itemsAnswered(d, 0);
             const partly = itemsAnswered(d, 1);
             const note = noteOf(d.dimensionId);
@@ -152,7 +154,8 @@ export function AnswersOverview({ scores, notes, lang = 'zh' }: { scores: Dimens
                 )}
               </div>
             );
-          })
+          })}
+          </div>
         )}
       </div>
     </div>

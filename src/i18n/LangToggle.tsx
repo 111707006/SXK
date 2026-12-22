@@ -19,7 +19,7 @@ export default function LangToggle({ className = '' }: { className?: string }) {
       aria-checked={lang === value}
       lang={value === 'en' ? 'en' : 'zh-CN'}
       onClick={() => setLang(value)}
-      className={`rounded-full px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
+      className={`min-h-9 rounded-full px-3 py-1 text-xs font-bold transition cursor-pointer ${
         lang === value ? 'bg-ledo-accent text-white' : 'text-ledo-ink-2 hover:text-ledo-ink'
       }`}
     >

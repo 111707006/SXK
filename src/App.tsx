@@ -43,6 +43,11 @@ const LedoHomePage = lazy(() => import('./home/LedoHomePage'));
  * 1022 開著改回頁首分頁（使用者 2026-10-27：「黑色導覽鈕改為前版本再上面的那種」）；其他 Ledo 樣式照舊。
  */
 const LEDO_TAB_BAR = PRODUCT.features.ledo && !PRODUCT.features.ui1022;
+/**
+ * 專案 A 1022 版的手機頁首：第一列平台名稱＋孩子按鈕、第二列四個分頁（2026-12-22）。
+ * 之前孩子按鈕排在分頁後面，四個分頁佔滿一列就把它擠到第三列，頁首高 165px。B 只有兩個分頁，照舊兩列。
+ */
+const COMPACT_HEADER = PRODUCT.mode === 'full' && PRODUCT.features.ui1022;
 import LedoDashboard from './components/ledo/LedoDashboard';
 import OutOfRangeCard from './components/OutOfRangeCard';
 import { useViewHistory } from './utils/viewHistory';
@@ -1250,7 +1255,7 @@ export default function App() {
     <button
       id="customer-dropdown-btn"
       onClick={() => setIsCustomerDropdownOpen(!isCustomerDropdownOpen)}
-      className={inSidebar ? DESKTOP_CHILD_BUTTON : "flex items-center gap-1.5 px-3.5 py-2 bg-brand-sage/20 hover:bg-brand-sage/35 border border-brand-stone/60 rounded-xl text-xs font-extrabold text-brand-forest transition shadow-sm cursor-pointer select-none"}
+      className={inSidebar ? DESKTOP_CHILD_BUTTON : "flex min-h-10 items-center gap-1.5 px-3.5 py-2 bg-brand-sage/20 hover:bg-brand-sage/35 border border-brand-stone/60 rounded-xl text-xs font-extrabold text-brand-forest transition shadow-sm cursor-pointer select-none"}
     >
       <User size={12} className="shrink-0 text-brand-moss" />
       <span className={inSidebar ? "min-w-0 flex-1 truncate text-left" : "truncate max-w-[90px]"}>{child.name} ({formatAgeIn(lang, child.ageMonth)})</span>
@@ -1262,7 +1267,7 @@ export default function App() {
         {/* Dark/Translucent background overlay to detect clicks outside */}
         <div className="fixed inset-0 z-40 bg-black/10 backdrop-blur-[1px]" onClick={() => setIsCustomerDropdownOpen(false)} />
         {/* 1022（簡報 11/03 第 7 頁）：手機上頁首分頁在上、孩子按鈕靠左，面板改對齊左邊、寬度不超過螢幕（原本對齊右邊會跑出畫面左側）。 */}
-        <div className={`${inSidebar ? DESKTOP_CHILD_MENU : `${PRODUCT.features.ui1022 ? 'absolute left-0 lg:left-auto lg:right-0 w-[min(22rem,calc(100vw-2rem))]' : 'absolute right-0 w-88'} mt-3`} bg-white rounded-2xl shadow-xl border border-brand-stone/50 z-50 p-4.5 space-y-4 text-xs divide-y divide-brand-stone/40 animate-fade-in text-left max-h-[85vh] overflow-y-auto`}>
+        <div className={`${inSidebar ? DESKTOP_CHILD_MENU : `${PRODUCT.features.ui1022 ? `absolute ${COMPACT_HEADER ? 'right-0' : 'left-0 lg:left-auto lg:right-0'} w-[min(22rem,calc(100vw-2rem))]` : 'absolute right-0 w-88'} mt-3`} bg-white rounded-2xl shadow-xl border border-brand-stone/50 z-50 p-4.5 space-y-4 text-xs divide-y divide-brand-stone/40 animate-fade-in text-left max-h-[85vh] overflow-y-auto`}>
           
           {/* 1. Customer Basic Profile */}
           <div className="pb-3.5 space-y-2.5">
@@ -1451,7 +1456,7 @@ export default function App() {
           孩子的選單掉到導覽底下（2026-09-29 三種寬度截圖時看到的）。
         */}
         {/* 新版首頁、未登入：標題與「登录、注册」手機上也同一列（客戶示意圖）；Ledo 版手機的導覽在底欄，頁首只剩標題與孩子，也一列。其他情況照舊。 */}
-        <div className={(homeV2 && !userIdentity) || LEDO_TAB_BAR ? 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-row items-center justify-between gap-3' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col lg:flex-row items-center justify-between gap-4'}>
+        <div className={(homeV2 && !userIdentity) || LEDO_TAB_BAR ? 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-row items-center justify-between gap-3' : COMPACT_HEADER && child ? 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 lg:py-4 flex flex-wrap lg:flex-nowrap items-center justify-between gap-3 lg:gap-4' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col lg:flex-row items-center justify-between gap-4'}>
           <div className="flex items-center gap-2.5">
             {/* 1022：頁首不畫「森」字方塊，只留平台名稱（規格「品牌」）。專案 B 那一塊是合作公司的 LOGO，照畫（2026-11-19）。 */}
             {(!PRODUCT.features.ui1022 || PRODUCT.brand.logoSource === 'company') && (
@@ -1494,14 +1499,14 @@ export default function App() {
 
           {/* Navigation and switch views controls */}
           {child ? (
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <div className={`${COMPACT_HEADER ? 'contents lg:flex' : 'flex'} flex-wrap items-center gap-2 sm:gap-3`}>
               {/* 手機寬度放四個分頁：小螢幕收掉圖示、縮一點邊距、字不換行（2026-09-28 加「线上干预」之後會擠成兩行） */}
               {/*
                 新版首頁開著時多一顆「首页」（五顆）：375px 一行放不下就橫捲（`overflow-x-auto`），不換行、不縮字。
                 關著照舊（class 一字不差）。
               */}
               {/* 1022：導覽列底色加深（簡報 11/03 第 10 頁「底色深一点」）。 */}
-              <nav className={`${homeV2 ? 'flex max-w-full overflow-x-auto p-1 rounded-xl border' : 'flex p-1 rounded-xl border'} ${PRODUCT.features.ui1022 ? 'bg-ledo-accent-soft border-ledo-accent-soft' : 'bg-brand-beige/50 border-brand-stone/40'}${LEDO_TAB_BAR ? ' max-lg:hidden' : ''}`}>
+              <nav className={`${homeV2 ? 'flex max-w-full overflow-x-auto p-1 rounded-xl border' : 'flex p-1 rounded-xl border'} ${PRODUCT.features.ui1022 ? 'bg-ledo-accent-soft border-ledo-accent-soft' : 'bg-brand-beige/50 border-brand-stone/40'}${LEDO_TAB_BAR ? ' max-lg:hidden' : ''}${COMPACT_HEADER ? ' max-lg:order-last max-lg:w-full max-sm:justify-between' : ''}`}>
                 {navItems.map(item => (
                   <button
                     key={item.key}
@@ -1510,7 +1515,7 @@ export default function App() {
                     onClick={item.onClick}
                     className={[
                       item.key === 'home' && 'shrink-0',
-                      'px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition flex items-center gap-1',
+                      'min-h-10 px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition flex items-center gap-1',
                       item.disabled && 'opacity-40 cursor-not-allowed',
                       item.active ? 'bg-white text-brand-forest shadow-sm font-extrabold' : 'text-brand-charcoal/80 hover:text-brand-forest',
                     ].filter(Boolean).join(' ')}
@@ -1533,7 +1538,7 @@ export default function App() {
                 type="button"
                 id="header-login-btn"
                 onClick={openHomeLogin}
-                className="shrink-0 px-3.5 py-1.5 rounded-xl bg-brand-moss hover:bg-brand-moss/90 text-white text-xs font-extrabold transition shadow-sm cursor-pointer"
+                className="shrink-0 min-h-10 px-3.5 py-1.5 rounded-xl bg-brand-moss hover:bg-brand-moss/90 text-white text-xs font-extrabold transition shadow-sm cursor-pointer"
               >
                 {WORDING_1022.home.login}
               </button>
@@ -1647,7 +1652,7 @@ export default function App() {
                       setHomeLoginOpen(false);
                       setPendingHomeTarget(null);
                     }}
-                    className="text-xs font-bold text-brand-moss hover:text-brand-forest cursor-pointer"
+                    className="min-h-10 px-4 text-xs font-bold text-brand-moss hover:text-brand-forest cursor-pointer"
                   >
                     {HOME_COPY.offline.back}
                   </button>
@@ -2206,16 +2211,16 @@ export default function App() {
 
       {/* 1022（簡報 10/22 第 3、6 頁、11/03 第 4 頁「缩小 1/2」）：字已是最小的 12px，改縮留白與行距、版權與條款併成一行。 */}
       <footer className={`bg-white border-t border-brand-stone/60 ${PRODUCT.features.ui1022 ? 'py-2.5 mt-8 leading-snug' : 'py-6 mt-16'}${LEDO_TAB_BAR && child ? ' max-lg:pb-28' : ''} text-center text-xs text-brand-charcoal/80 font-medium relative z-10`}>
-        <div className={PRODUCT.features.ui1022 ? 'max-w-7xl mx-auto px-4 flex flex-wrap justify-center items-center gap-x-3 gap-y-0.5 [&>div]:contents [&_div]:pt-0' : 'max-w-7xl mx-auto px-4 space-y-2'}>
+        <div className={PRODUCT.features.ui1022 ? 'max-w-7xl mx-auto px-4 flex flex-wrap justify-center items-center gap-x-3 gap-y-0.5 max-sm:[&>p]:w-full [&>div]:contents [&_div]:pt-0' : 'max-w-7xl mx-auto px-4 space-y-2'}>
           <p>{tr(PRODUCT.brand.copyright, `© 2026 ${PRODUCT.brand.headerTitleEn}`)}</p>
           <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs">
-            <button onClick={() => setShowServiceModal(true)} className="whitespace-nowrap hover:text-brand-forest transition-colors cursor-pointer">{tr('服务及免责条款', 'Terms of Service')}</button>
+            <button onClick={() => setShowServiceModal(true)} className="py-1.5 whitespace-nowrap hover:text-brand-forest transition-colors cursor-pointer">{tr('服务及免责条款', 'Terms of Service')}</button>
             <span>•</span>
-            <button onClick={() => setShowPrivacyModal(true)} className="whitespace-nowrap hover:text-brand-forest transition-colors cursor-pointer">{tr('隐私保护条款', 'Privacy Policy')}</button>
+            <button onClick={() => setShowPrivacyModal(true)} className="py-1.5 whitespace-nowrap hover:text-brand-forest transition-colors cursor-pointer">{tr('隐私保护条款', 'Privacy Policy')}</button>
             {/* 服务与价格（只在 A）：不用登入的公開頁，微信支付 H5 審核要從首頁走得到。 */}
             {PRODUCT.mode === 'full' && (<>
             <span>•</span>
-            <a id="footer-services" href="/services" className="whitespace-nowrap hover:text-brand-forest transition-colors">{tr('服务与价格', 'Services & Pricing')}</a>
+            <a id="footer-services" href="/services" className="py-1.5 whitespace-nowrap hover:text-brand-forest transition-colors">{tr('服务与价格', 'Services & Pricing')}</a>
             </>)}
             {/* 1022：頁尾只留版權、兩個條款、備案號（暫採：歸檔聲明從頁尾拿掉；它連的 `#specs` 站上本來就沒有這個錨點）。 */}
             {!PRODUCT.features.ui1022 && (<>

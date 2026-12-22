@@ -84,7 +84,7 @@ export default function PromoBanner({ place }: { place: 'home' | 'report' }) {
   );
   const frame = 'relative block aspect-[4/1] w-full overflow-hidden rounded-2xl bg-brand-cream';
   return (
-    <aside id={`promo-strip-${place}`} aria-label={tr('广告', 'Advertisement')} className="mx-auto w-full max-w-3xl print:hidden">
+    <aside id={`promo-strip-${place}`} aria-label={tr('广告', 'Advertisement')} className={`w-full print:hidden${place === 'report' ? ' mx-auto max-w-3xl' : ''}`}>
       {link ? (
         <a {...link} className={frame}>{picture}</a>
       ) : (

@@ -707,14 +707,18 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
         : 'flex items-center justify-between bg-white px-5 py-4 rounded-2xl border border-brand-stone shadow-sm'}>
         <button
           onClick={onBack}
-          className="flex items-center gap-1.5 text-xs font-semibold text-brand-charcoal hover:text-brand-forest transition"
+          className="-my-2 flex min-h-10 items-center gap-1.5 text-xs font-semibold text-brand-charcoal hover:text-brand-forest transition"
         >
           <ArrowLeft size={16} />
           {tr('返回评估面板', 'Back to assessment')}
         </button>
-        <span className="text-xs bg-brand-sage px-3 py-1 text-brand-forest border border-brand-stone/40 rounded-full font-bold">
+        {/* 1022：列印鈕放進這一列（以前自己佔一排）；手機上位置不夠，孩子名字頁首已經有，讓給列印鈕。 */}
+        <div className="flex items-center gap-3">
+        <span className={`text-xs bg-brand-sage px-3 py-1 text-brand-forest border border-brand-stone/40 rounded-full font-bold${PRODUCT.features.ui1022 && aiReport ? ' max-sm:hidden' : ''}`}>
           {tr(PRODUCT.features.ui1022 ? WORDING_1022.report.profileChip : '受测儿档案', 'Profile')}{tr('：', ': ')}{reportChild.name} ({genderIn(lang, reportChild.gender)}) | {formatAgeIn(lang, reportChild.ageMonth)}
         </span>
+        {PRODUCT.features.ui1022 && aiReport && <PrintButton id="print-report-btn" />}
+        </div>
       </div>
 
       {/*
@@ -794,11 +798,6 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
             </div>
           </div>
         )
-      )}
-      {PRODUCT.features.ui1022 && aiReport && (
-        <div className="flex justify-end">
-          <PrintButton id="print-report-btn" />
-        </div>
       )}
 
       {/* AI neural network generator gate (Brain/Synapse animation) - Moved above detail table & compacted */}

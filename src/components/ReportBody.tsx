@@ -222,10 +222,13 @@ export default function ReportBody({
   const desk = useDesktopLayout() && Boolean(ledoSummary);
   /**
    * 四塊：雷達圖、作答的樣子（含「接下来可以多练的」）、關聯圖、歷次對照與接下来怎么做。手機照這個順序上下排。
-   * 電腦版左欄放雷達圖、關聯圖、接下来怎么做，右欄整欄給「接下来可以多练的」——被標記的方面一多它就很長，
-   * 以前兩兩並排時雷達圖底下會空一大塊（客戶 2026-12-21）。
+   * 電腦版（新版報告）：雷達圖與關聯圖一樣高，並排一列；「接下来可以多练的」整列寬、自己排兩欄（`wide`），
+   * 被標記的方面從 0 到 9 個都不會在哪一欄底下空一大塊（客戶 2026-12-21；同日先試過左三塊右一塊，
+   * 九項都被標記時左下仍空約 300px）。舊快照的關聯圖是另一張（腦區圖），高度對不齊，照舊左右兩欄。
    */
-  const quad = (radar: React.ReactNode, answers: React.ReactNode, links: React.ReactNode, next: React.ReactNode) => desk
+  const quad = (radar: React.ReactNode, answers: React.ReactNode, links: React.ReactNode, next: React.ReactNode) => desk && real
+    ? <><div className="grid grid-cols-2 items-stretch gap-8 [&>div]:min-w-0 [&>div>*]:h-full"><div>{radar}</div><div>{links}</div></div>{answers}{next}</>
+    : desk
     ? <div className="grid grid-cols-2 items-start gap-8"><div className="min-w-0 space-y-8">{radar}{links}{next}</div><div className="min-w-0 space-y-8">{answers}</div></div>
     : <>{radar}{answers}{links}{next}</>;
 
@@ -401,7 +404,7 @@ export default function ReportBody({
         /*
           新版：作答分布與「接下来可以多练的」取代同齡比較條（沒有常模）與四個儀表（數字是編的）。
         */
-        <AnswersOverview scores={scores} notes={aiReport.perDimension ?? []} lang={rl} />
+        <AnswersOverview scores={scores} notes={aiReport.perDimension ?? []} lang={rl} wide={desk} />
       ) : (
         <>
           {/* New Visual Section 1: Overall Peer Development Level Comparison */}
@@ -498,6 +501,12 @@ export default function ReportBody({
   );
 }
 
+/** 雷達圖上的維度名：五個字以上在「与」前面折成兩行，字才放得大、也不會露出卡片（「生活自理与适应」曾被削掉一個字）。 */
+function labelLines(name: string): string[] {
+  const at = name.length > 4 ? name.indexOf('与') : -1;
+  return at > 0 ? [name.slice(0, at), name.slice(at)] : [name];
+}
+
 /**
  * 九大維度的雷達圖。
  *
@@ -519,7 +528,7 @@ function RadarSection({ scores, lang = 'zh' }: { scores: DimensionScore[]; lang?
   const attentionCount = redCount + yellowCount;
 
   // 雷达图参数
-  const cx = 160, cy = 160, maxR = 120;
+  const cx = 160, cy = 160, maxR = 112;
   const axes = sortedScores.length;
   const angleStep = axes > 0 ? (2 * Math.PI) / axes : 0;
 
@@ -611,7 +620,7 @@ function RadarSection({ scores, lang = 'zh' }: { scores: DimensionScore[]; lang?
         得連 `labelR` 與 viewBox 一起重算。
       */}
       <div className="flex justify-center">
-        <svg width="320" height="320" viewBox="0 0 320 320" className="w-full max-w-[320px] h-auto overflow-visible">
+        <svg viewBox="-28 0 376 320" className="w-full max-w-[400px] h-auto overflow-visible">
           {/* 网格背景 */}
           {gridPaths.map((path, i) => (
             <path
@@ -643,7 +652,7 @@ function RadarSection({ scores, lang = 'zh' }: { scores: DimensionScore[]; lang?
               <g key={`point-${i}`}>
                 <circle cx={pt.x} cy={pt.y} r="4" fill={color} stroke="white" strokeWidth="2" />
                 {/* 数值标签 */}
-                <text x={pt.x} y={pt.y - 8} textAnchor="middle" fontSize="9" fontWeight="bold" fill={color}>
+                <text x={pt.x} y={pt.y - 8} textAnchor="middle" fontSize="12" fontWeight="bold" fill={color}>
                   {s.concernScore}
                 </text>
               </g>
@@ -653,7 +662,7 @@ function RadarSection({ scores, lang = 'zh' }: { scores: DimensionScore[]; lang?
           {/* 维度标签 */}
           {sortedScores.map((s, i) => {
             const angle = angleStep * i - Math.PI / 2;
-            const labelR = maxR + 25;
+            const labelR = maxR + 20;
             const lx = cx + labelR * Math.cos(angle);
             const ly = cy + labelR * Math.sin(angle);
 
@@ -666,14 +675,14 @@ function RadarSection({ scores, lang = 'zh' }: { scores: DimensionScore[]; lang?
             return (
               <text
                 key={`label-${i}`}
-                x={lx}
-                y={ly}
                 textAnchor={textAnchor}
-                fontSize="10"
+                fontSize="13"
                 fontWeight="600"
                 fill="#374151"
               >
-                {lang === 'en' ? DIMENSION_SHORT_EN[s.dimensionId] ?? s.dimensionName : s.dimensionName}
+                {labelLines(lang === 'en' ? DIMENSION_SHORT_EN[s.dimensionId] ?? s.dimensionName : s.dimensionName).map((line, k, all) => (
+                  <tspan key={k} x={lx} y={ly + 4 + (k - (all.length - 1) / 2) * 15}>{line}</tspan>
+                ))}
               </text>
             );
           })}

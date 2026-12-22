@@ -19,6 +19,7 @@ const SKIP = new Set([
   'src/components/SpecializedReportView.tsx',
   'src/components/AnalysisReport.tsx',
 ]);
+const TIER = /(?<![A-Za-z0-9_])T[12](?![A-Za-z0-9_])/;
 const DIRS = ['src/admin', 'src/components', 'src/home', 'src/i18n', 'src/revenueSplit', 'src/serviceRelations', 'src/legal'];
 const FILES = ['src/App.tsx', 'src/wording1022.ts'];
 
@@ -29,11 +30,13 @@ const walk = (rel: string): string[] =>
   });
 
 function tierTexts(rel: string): string[] {
-  const src = ts.createSourceFile(rel, fs.readFileSync(path.join(ROOT, rel), 'utf8'), ts.ScriptTarget.Latest, true, rel.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const text = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  if (!TIER.test(text)) return []; // 整檔都沒有就不必解析語法樹（全部解析要好幾秒）
+  const src = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, rel.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const hits: string[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isStringLiteralLike(node) || ts.isJsxText(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
-      if (/(?<![A-Za-z0-9_])T[12](?![A-Za-z0-9_])/.test(node.text) && /[\u4e00-\u9fff]/.test(node.text)) {
+      if (TIER.test(node.text) && /[\u4e00-\u9fff]/.test(node.text)) {
         hits.push(`${rel}:${src.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${node.text.trim().slice(0, 60)}`);
       }
     }
@@ -48,5 +51,5 @@ describe('畫面上不寫 T1／T2', () => {
     const files = [...DIRS.flatMap(walk), ...FILES].filter(f => !SKIP.has(f));
     expect(files.length).toBeGreaterThan(80);
     expect(files.flatMap(tierTexts)).toEqual([]);
-  });
+  }, 30_000);
 });

@@ -251,8 +251,8 @@ export default function CompaniesPanel({
 
       {units && allCompanies.length > 0 && (
         <div className="mb-3 flex items-center gap-2 text-xs text-brand-charcoal/70">
-          <span>类型</span>
-          <Select value={kindFilter} onChange={e => setKindFilter(e.target.value as UnitKind | '')} aria-label="照类型筛选">
+          <span className="shrink-0">类型</span>
+          <Select value={kindFilter} onChange={e => setKindFilter(e.target.value as UnitKind | '')} className="w-auto" aria-label="照类型筛选">
             <option value="">全部</option>
             {UNIT_KINDS.map(k => (
               <option key={k} value={k}>

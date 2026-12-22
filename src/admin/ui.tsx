@@ -220,8 +220,9 @@ export function Field({
   );
 }
 
+// 預設滿版，但權重是 0：呼叫端給 `w-auto`、`w-28` 就照它的。直接寫 `w-full` 的話 Tailwind 把它排在後面，外面給的寬度全都蓋不掉。
 const CONTROL =
-  'w-full rounded-xl border border-brand-stone bg-brand-cream/40 px-3 py-2 text-xs text-brand-charcoal outline-none transition focus:border-brand-moss';
+  '[:where(&)]:w-full rounded-xl border border-brand-stone bg-brand-cream/40 px-3 py-2 text-xs text-brand-charcoal outline-none transition focus:border-brand-moss';
 
 export function TextInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={`${CONTROL} ${props.className || ''}`} />;

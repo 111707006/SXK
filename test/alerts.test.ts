@@ -75,7 +75,7 @@ describe('接在哪裡', () => {
   });
 
   it('付款對不上、結算失敗都會送', () => {
-    expect(src).toContain("void alerter.alert('payment', `订单 ${outTradeNo} 微信说已付款，但与订单对不上");
+    expect(src).toContain("void alerter.alert('payment', `订单 ${outTradeNo} ${CHANNEL_NAME[channel]}说已付款，但与订单对不上");
     expect(src).toContain("void alerter.alert('payment', `订单 ${outTradeNo} 回调结算失败");
   });
 });

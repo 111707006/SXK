@@ -1,0 +1,32 @@
+{
+  "publicKey": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArXdKurmwHXW6b1ESUnDz0jFkcXcUelMq/08w0qKomHVGytZcFTyEizmi6PHd5U78aIJEyNzNqN6HoF/3rhPNj1qfzW5x+0bfdpHhyxC0++b7SDPisJ3/mzszHfqu3wuBLr0ID69URtLAadg4tWz/+HZ3Wc2c6T7EsVBJHbQmUABmIxjwcEzpqPkh6wEPfAVPdCmhVURBYEn2oR52vz68fob48uxbNh6aCooK8KE1jxCao3ZcKsgM9JWCVwfX/j2sH7M+WchIj45ihtMV/YyZsNGql1DT+S5AjjNW+tOhVHibM4DzMdRVoOk7CFOHmxGrlbxt7YPDSBu9cA4zEHC1EwIDAQAB",
+  "payParams": {
+    "method": "alipay.trade.wap.pay",
+    "app_id": "2021000000000001",
+    "charset": "utf-8",
+    "version": "1.0",
+    "sign_type": "RSA2",
+    "timestamp": "2026-12-22 22:24:54",
+    "return_url": "https://sxkscreen.com/?pay_order=SXK1",
+    "notify_url": "https://sxkscreen.com/api/pay/alipay/notify",
+    "sign": "R5orjdxKtU6dROuzPLOnsGGR6CqHLUSm3KZDcSWYepfRDF0GdbWLPA+TIthB5S4FkTTHOT2FHjM8MPh4aWktVkhlMF0xgPM9rmLFeCe2nUvkwhkMYxBFNAOdmtPpk9HPT5gBg0hGzvzOD4W+kV6KTgfDF6J3n+HHHv/11ASlCJRtb9vdeOsbmCEB2pJlCmS2p0MoJOo7CM2D8KdYmr3pJKSC2HCvRZ+8HdhPU1z4rXqIZEyyxYsoUk+aao9ek7xgZFTEdMIGkUwHduB8RmQCSXe8d0+4R1l0/67A8fzKrkg8RI/8Q1Ipftihfq3qFlM/y5MKltwV1+WKkeJbh9a1hQ==",
+    "alipay_sdk": "alipay-sdk-nodejs-4.0.0",
+    "biz_content": "{\"out_trade_no\":\"SXK2026122222301512345678\",\"total_amount\":\"19.90\",\"subject\":\"森心康 深度评估解锁 & 测试\",\"product_code\":\"QUICK_WAP_WAY\",\"quit_url\":\"https://sxkscreen.com/\"}"
+  },
+  "notify": {
+    "app_id": "2021000000000001",
+    "body": "",
+    "charset": "utf-8",
+    "gmt_payment": "2026-12-22 22:31:02",
+    "notify_type": "trade_status_sync",
+    "out_trade_no": "SXK1",
+    "seller_id": "2088000000000001",
+    "subject": "森心康 深度评估",
+    "total_amount": "19.90",
+    "trade_no": "2026122222001",
+    "trade_status": "TRADE_SUCCESS",
+    "version": "1.0",
+    "sign": "CdBhmACYvI4tBASI3h88scjRz3uSzqpyDTFIZCuz8SgVIM+SYfLC/71unlXyP6AKHLdp/uC9AX5U28SaUiA18CZsrQh6iaw9M3l1KxrZBXvf5WAHDNN4VCIXhuXfuVwvUZj/vxT0GSW2c0x/b5e+jDRky2N31Ybbl+4UD+ASUEPMJuEatFbCDhdY83yX0xHl+n/5qVDhV+QlJFN8Z1nzHEIwJ/HugiOfdaRBGIHEfmaX8iv8EppBuoXIgVYoYnKDb4mPyxbfwaEyiS7iKgFYMIUReTJuleXin4VtFcoy49w4SptLny6xt7ZUNkHswcaLTEW97wdkcmq9htohOBLScQ==",
+    "sign_type": "RSA2"
+  }
+}

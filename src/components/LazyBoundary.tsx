@@ -26,6 +26,11 @@ interface Props {
   children: React.ReactNode;
 }
 
+interface BoundaryProps extends Props {
+  /** 佔位先撐到跟首頁那張卡差不多高（手機 390 寬約 488px），載好時卡片與頁尾才不會跳一下。 */
+  tall?: boolean;
+}
+
 interface State {
   hasError: boolean;
 }
@@ -70,19 +75,19 @@ function LoadFailed() {
 }
 
 /** lazy 元件載入中的佔位畫面 */
-function LazyFallback() {
+function LazyFallback({ tall }: { tall?: boolean }) {
   const tr = useTr();
   return (
-    <div className="py-16 bg-white rounded-3xl border border-brand-stone p-8 text-center text-brand-charcoal/80">
+    <div className={`py-16 bg-white rounded-3xl border border-brand-stone p-8 text-center text-brand-charcoal/80${tall ? ' min-h-[480px]' : ''}`}>
       <p className="text-xs font-medium">{tr('载入中…', 'Loading…')}</p>
     </div>
   );
 }
 
-export default function LazyBoundary({ children }: Props) {
+export default function LazyBoundary({ children, tall }: BoundaryProps) {
   return (
     <LazyErrorBoundary>
-      <React.Suspense fallback={<LazyFallback />}>{children}</React.Suspense>
+      <React.Suspense fallback={<LazyFallback tall={tall} />}>{children}</React.Suspense>
     </LazyErrorBoundary>
   );
 }

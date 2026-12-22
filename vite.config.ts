@@ -84,6 +84,18 @@ export function shareCardHtml1022(html: string, name: string = WORDING_1022.plat
     .replace('<body>', `<body>\n    <p style="${hidden}">欢迎体验${name}</p>`);
 }
 
+/**
+ * 程式還沒跑起來之前先畫的一格（使用者 2026-12-22：首頁約 4 秒才看到字）：平台名稱＋「载入中…」。React 掛上去就整塊換掉。
+ * 每個路徑（首頁、掃碼報告、後台）共用同一份靜態頁，所以不寫首頁的內容；字用系統字型，不等思源黑体。
+ */
+export function firstPaintHtml(html: string, name: string = WORDING_1022.platformName): string {
+  const box = 'min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#24332C;font-family:system-ui,sans-serif';
+  return html.replace(
+    '<div id="root"></div>',
+    `<div id="root"><div style="${box}"><div style="font-size:20px;font-weight:700">${name}</div><div style="font-size:14px">载入中…</div></div></div>`,
+  );
+}
+
 /** 專案 B 的系統名（同 `src/productConfig.ts` 的 t1only brand；這裡讀不到 `import.meta.env`，另寫一份，測試比對兩邊一致）。 */
 export const B_SYSTEM_NAME = '儿少综合发展评估系统';
 
@@ -93,7 +105,12 @@ function shareCard1022(): Plugin {
   const name = process.env.VITE_APP_MODE === 't1only' ? B_SYSTEM_NAME : WORDING_1022.platformName;
   return {
     name: 'sxk-share-card-1022',
-    transformIndexHtml: html => (on ? shareCardHtml1022(html, name) : html),
+    transformIndexHtml: html => {
+      if (!on) return html;
+      const out = shareCardHtml1022(html, name);
+      // 先畫的那一格只給專案 A（B 的靜態頁不變）。
+      return process.env.VITE_APP_MODE === 't1only' ? out : firstPaintHtml(out, name);
+    },
   };
 }
 

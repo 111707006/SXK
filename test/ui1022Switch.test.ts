@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { B_SYSTEM_NAME, shareCardHtml1022 } from '../vite.config';
+import { B_SYSTEM_NAME, firstPaintHtml, shareCardHtml1022 } from '../vite.config';
 import { WORDING_1022 } from '../src/wording1022';
 
 /**
@@ -81,6 +81,13 @@ describe('靜態頁的分享卡', () => {
     expect(out).toContain('<title>家庭评估与训练平台</title>');
     expect(out).toContain('<meta name="description" content="欢迎体验家庭评估与训练平台" />');
     expect(out).not.toContain('儿童发育评估系统');
+  });
+
+  it('程式跑起來之前先畫平台名稱與「载入中…」，放在 #root 裡（React 掛上就換掉）；只給專案 A', () => {
+    const shell = firstPaintHtml(out);
+    expect(shell).toMatch(/<div id="root"><div style="[^"]+"><div[^>]*>家庭评估与训练平台<\/div><div[^>]*>载入中…<\/div><\/div><\/div>/);
+    expect(shell.indexOf('欢迎体验')).toBeLessThan(shell.indexOf('<div id="root">'));
+    expect(readFileSync('vite.config.ts', 'utf8')).toContain("process.env.VITE_APP_MODE === 't1only' ? out : firstPaintHtml(out, name)");
   });
 
   it('body 第一段是視覺隱藏的歡迎句，在 #root 之前', () => {

@@ -1634,7 +1634,7 @@ export default function App() {
               </div>
             )}
             {homeV2 && !homeLoginOpen ? (
-              <LazyBoundary>
+              <LazyBoundary tall>
                 {PRODUCT.features.ledo ? <LedoHomePage onOpen={openHomeTarget} wide={desktopWide} /> : <HomePage onOpen={openHomeTarget} />}
               </LazyBoundary>
             ) : (
@@ -1721,7 +1721,7 @@ export default function App() {
           <div className={(homeV2 && (currentView === 'home' || currentView === 'offline_service')) || PRODUCT.features.ledo ? 'min-w-0 w-full space-y-6' : 'min-w-0 space-y-6'}>
             
             {currentView === 'home' && homeV2 ? (
-              <LazyBoundary>
+              <LazyBoundary tall>
                 {PRODUCT.features.ledo ? (
                   <LedoHomePage
                     onOpen={openHomeTarget}

@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import LazyBoundary from './components/LazyBoundary.tsx';
 import ScanReportPage from './components/ScanReportPage.tsx';
+import {loadHomeMedia} from './home/homeMediaClient.ts';
 import {PRODUCT} from './productConfig.ts';
 import {captureCompanySlug, captureVisitLink} from './utils/attribution.ts';
 import {loadReportLayout} from './utils/reportLayout.ts';
@@ -60,6 +61,12 @@ const isAdmin = path === '/admin' || path.startsWith('/admin/');
  * 關著時那條路徑由伺服器自己回 HTML，根本走不到這裡。不進 App —— 掃碼的手機沒有登入。
  */
 const scanToken = path.match(/^\/r\/([^/]+)\/?$/)?.[1] ?? null;
+
+/** 專案 A 打開首頁：首頁那一塊程式與素材清單不等第一次畫完才要，現在就開始載（失敗照舊由 `LazyBoundary`、`useHomeMedia` 處理）。 */
+if (PRODUCT.mode === 'full' && PRODUCT.features.ledo && path === '/') {
+  void loadHomeMedia();
+  import('./home/LedoHomePage.tsx').catch(() => {});
+}
 
 /**
  * Ledo 版（`PRODUCT.features.ledo`，建置期）：家長端與掃碼頁在 `<html>` 掛 `data-ui="ledo"`，

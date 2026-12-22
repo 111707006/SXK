@@ -761,3 +761,31 @@ describe('篩查系統的「图片与广告」分頁', () => {
     expect(tab(globalUnselected, SINGLE)?.label).not.toBe('图片与广告');
   });
 });
+
+// 2026-12-22：訓練情況只在專案 A、伺服器開著（shape 帶 `trainingStatus`）才有；三種帳號都看得到。
+describe('「训练情况」分頁', () => {
+  const A_ON: AdminCenterShape = { multiCompany: true, projectA: true, serviceRelations: true, trainingStatus: true };
+  const { trainingStatus: _, ...A_OFF } = A_ON;
+  const referrer = { ...member, role: 'referrer', companyId: null } as AdminIdentityView;
+  const therapistUnit = { ...member, referrer: true } as AdminIdentityView;
+  const ids = (identity: AdminIdentityView, shape: AdminCenterShape) => visibleTabs(identity, shape).map(t => t.id);
+
+  it('開著：每種帳號各一頁，接在家長列表後面', () => {
+    for (const identity of [globalOnCompany, member, referrer, therapistUnit]) {
+      expect(ids(identity, A_ON).slice(0, 2)).toEqual(['parents', 'training']);
+      expect(ids(identity, A_ON).filter(id => id === 'training')).toHaveLength(1);
+    }
+  });
+
+  it('關著、B、成人篩查：沒有，其他分頁一格不動', () => {
+    for (const identity of [globalOnCompany, member, referrer, therapistUnit]) {
+      expect(ids(identity, A_OFF)).toEqual(ids(identity, A_ON).filter(id => id !== 'training'));
+      expect(ids(identity, { multiCompany: true, trainingStatus: true })).not.toContain('training');
+      expect(ids(identity, { multiCompany: true, adhd: true, trainingStatus: true })).not.toContain('training');
+    }
+  });
+
+  it('全域管理員要先選單位', () => {
+    expect(tabNeedsCompany('training')).toBe(true);
+  });
+});

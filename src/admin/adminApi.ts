@@ -30,6 +30,7 @@ import type { ScreeningTotal } from './adminView';
 import type { T2ReportEntry } from '../components/T2Report';
 import type { SummaryOptions, SummaryPage } from './parentSummary';
 import type { AdhdAdminPage } from '../adhd/adminRows';
+import type { TrainingBadge, TrainingDetail, TrainingOptions, TrainingPage } from './trainingStatus';
 
 const TOKEN_KEY = 'sxk_admin_token';
 
@@ -178,6 +179,8 @@ export interface AdminParentListItem {
   /** 服務關係開關開著才有（#119）：現在服務他的單位與推薦人（null＝森心康直属）、篩查渠道（改派不變）。 */
   service?: ServiceView;
   screeningChannel?: string;
+  /** 家庭訓練的狀態（伺服器開了「训练情况」才有）；從沒有使用權、也沒打過卡是 null。 */
+  training?: TrainingBadge | null;
 }
 
 export interface AdminInviteConfig {
@@ -410,6 +413,19 @@ export const adminApi = {
     request<{ parents: AdminParentListItem[] }>(
       `/parents?sort=${sort}&booked=${booked}${assigned === 'unassigned' ? '&assigned=unassigned' : ''}`
     ),
+
+  /** 训练情况總覽（只在 A、`TRAINING_PLAN` 開著）。 */
+  trainingStatus: (options: TrainingOptions, page: number) =>
+    request<TrainingPage>(
+      `/training-status?${new URLSearchParams({ filter: options.filter, sort: options.sort, ...(options.q ? { q: options.q } : {}), page: String(page) })}`
+    ),
+
+  /** 照現在的篩選導出（推薦人沒有）。 */
+  exportTrainingStatus: (options: TrainingOptions) =>
+    download('/training-status/export', { method: 'POST', body: JSON.stringify(options) }, '训练情况.xlsx'),
+
+  /** 一位家長的訓練情況（詳情那一區）。 */
+  parentTraining: (id: number) => request<{ training: TrainingDetail }>(`/parents/${id}/training`),
 
   /** 改派能選的單位與推薦人（#119）。 */
   serviceTargets: () => request<ServiceTargets>('/service-targets'),

@@ -39,6 +39,7 @@ import { BeianFooter } from '../components/BeianFooter';
 import LazyBoundary from '../components/LazyBoundary';
 import { Button, ErrorNote, Field, Spinner, TextInput, toErrorView } from './ui';
 import ParentsPanel from './panels/ParentsPanel';
+import TrainingPanel from './panels/TrainingPanel';
 import SpecialistsPanel from './panels/SpecialistsPanel';
 import CompanySettingsPanel from './panels/CompanySettingsPanel';
 import CompaniesPanel from './panels/CompaniesPanel';
@@ -93,6 +94,8 @@ function shapeFrom(raw: unknown): AdminCenterShape {
     ...(r.serviceRelations === true ? { serviceRelations: true } : {}),
     // 篩查系統的素材與廣告（`B_HOME_MEDIA`，ADR-0024）：伺服器開著才帶。
     ...(r.siteMedia === true ? { siteMedia: true } : {}),
+    // 训练情况：伺服器註冊了那幾支（專案 A、`TRAINING_PLAN` 開著）才帶。
+    ...(r.trainingStatus === true ? { trainingStatus: true } : {}),
   };
 }
 
@@ -381,6 +384,15 @@ function AdminCenter() {
               onError={handleError}
               canInvite={current.role === 'global_admin' && PRODUCT.features.handoff === 'send'}
               showSource={PRODUCT.features.handoff === 'receive' && current.role !== 'referrer'}
+              readOnly={current.role === 'referrer'}
+              serviceRelations={shape.serviceRelations === true}
+              canRemoveRelation={current.role === 'global_admin'}
+              showTraining={isProjectA(shape) && shape.trainingStatus === true}
+            />
+          )}
+          {activeTab === 'training' && (
+            <TrainingPanel
+              onError={handleError}
               readOnly={current.role === 'referrer'}
               serviceRelations={shape.serviceRelations === true}
               canRemoveRelation={current.role === 'global_admin'}

@@ -337,6 +337,7 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 | `/api/t2/practice-prefs/ics-link` | POST | 换一条上面那一支的短时效连结（Keep 票 7）：回 `{url: "/api/t2/practice-prefs.ics?t=…"}`，10 分钟内有效、`Cache-Control: no-store`；没设提醒 404 `REMINDER_NOT_SET`。前端拿到用 `location.href` 开（手机「加入日历」那一次请求带不了 Bearer） | `Authorization: Bearer <token>` |
 | `/api/service-relation/link` | POST | 专案 A、`SERVICE_RELATIONS` 开着才注册（#120）：已登入的家长这次点了单位／推荐人连结。还没有服务关系就挂上 `{attached: true}`；已经有了而来源不同回 `{attached: false, serviceSwitch: {currentName, toName, source}}`（换人提示）；其他 `{attached: false}` | `companySlug`, `referrerCode`（选填）；`Authorization: Bearer <token>` |
 | `/api/service-relation/switch` | POST | 同上（#120）：家长在换人提示选「换」。`source` 是提示原样送回的来源（连结或兑换码编号），伺服器照来源重查、用同一份规则重算，要换才写（纪录：家长自己、原因＝连结／兑换码），回 `{changed}`；兑换码只认这位家长自己用掉的；中间被改过 409 `STALE`；形状不对 400 | `source`；`Authorization: Bearer <token>` |
+| `/api/pay/alipay/notify` | POST | 专案 A、支付宝设定齐了才注册：异步通知（表单）。验签 → 核对 app_id、seller_id、金额、订单自己记的付款方式 → 结算，做完才回 `success`；全额退款通知把订单标成已退款并告警，不收回权益 | 支付宝签名 |
 | `/api/home/config` | GET | 专案 A：新版首页开了没（开关 `HOME_V2`，issue #72），回 `{enabled}`；**公开，不需登入**。B 是 404 | 无 |
 | `/api/home/media` | GET | 专案 A：首页素材（`HOME_MEDIA`，#87）：回 `{splash, banners, cards: {t1, training}}`（启用中的开屏一张、轮播依排序；`cards` 是首页 T1 卡与「线上家庭个性化训练」卡的图，各取启用中排序最前的一张、没设是 `null`＝用内建的图，11/03 第 7 页；`src/homeMedia/shape.ts`）。2026-12-21 起 `cards` 多 `plan`：线上家庭训练页入口那张「查看…的活动计划」大卡的图（槽位 `card_plan`，与首页训练卡的 `card_training` 分开；`null`＝内建插画，`src/components/training/PlanHeroArt.tsx`）。开关关着、没有资料库、读失败一律回空。**公开，不需登入**。B 是 404 | 无 |
 | `/api/home/media`（12/21 补充） | GET | ADR-0024：**专案 B 开了 `B_HOME_MEDIA` 也有这一支**；有启用中的登录页图（`login`）时多带 `login`（没有就不带这一栏，没设时回的东西一个位元组不变）；广告不在这里 | 无 |
@@ -469,6 +470,10 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 > 分數條底色白；兒少報告每一列的標籤照成人版的關注程度（`PSYCH_CHILD_GRADE_PATCHES`，用詞、門檻、顏色拿成人原檔逐句比對，**只改顯示**——整體結論與 `psychChildResult` 不動）；
 > 兒少的知情同意書與成人版同一份（bridge 的 `CONSENT_SECTIONS`，標題寫「儿少版」）。
 > 護栏：`test/adhdPage.test.ts`、`test/psychPage.test.ts`、`test/psychChildPage.test.ts`、`test/adhdRoutes.http.test.ts`、`test/adhdAssessments.http.test.ts`、`test/adminScope.structure.test.ts`。
+
+> 付款的来源设定（2026-12-22）：专案 A 的 `Referrer-Policy` 是 `strict-origin-when-cross-origin`（微信 H5 付款页要认来源网域，
+> helmet 预设的 `no-referrer` 会让它拒绝），B 与成人筛查照旧 `no-referrer`。画外站网址的 `<img>`（合作单位 Logo 等）要自己写
+> `referrerPolicy="no-referrer"`，不然防盗链图床会变破图。护栏 `test/referrerPolicy.http.test.ts`。
 
 > 新版 T1 报告（`T1_REPORT_REAL`，使用者 2026-10-08：「每份报告都长一样」；**只在专案 A，B 一个字都不变**）。
 > 旧版的几块是编的：四个仪表（模型照 45–98 填、模板用 88−红灯×8）、「居同龄前 X%」（T1 是客户自建、对照年龄题组的清单，**没有常模**）、
@@ -617,6 +622,9 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 | `LISTEN_HOST` | 伺服器绑在哪个位址（2026-11-10 稽核）：不设＝`0.0.0.0`（照旧，Render 要这个）；正式站 A、B 都在 nginx 后面，设 `127.0.0.1` 外面就连不到 5000／5001。只收 `0.0.0.0`/`127.0.0.1`/`::`/`::1`，认不得起不来 | 否 |
 | `CSP_MODE` | Content-Security-Policy（`src/security/csp.ts`）：不设／`off` ＝不送（照旧）；`report` ＝送 Report-Only，违规写进日志（`/api/csp-report`，`[CSP report]` 开头，同一种只记一次）；`enforce` ＝真的挡。**先 report、看过日志再 enforce**。成人筛查的客户单页（`/assess/`、`/psych/`）另送自己的一份：`script-src` 只放行档案里那几段内嵌 script 的 sha256（`clientPageCspDirectives`，2026-12-08），所以 ADHD 也能开 enforce。只收 `off`/`0`/`report`/`enforce` | 否 |
 | `RATE_AUTH_MAX` 等 | 登入類端點的限流（2026-12-08 拆開，`server.ts`）：後台登入、索取驗證碼、核對驗證碼、B→A 交接**各算各的**（以前共用一格 30 次，同一條網路上的人互相鎖住）。`RATE_AUTH_MAX`（預設 30／15 分鐘）是每一組的預設；簡訊兩支沒設時是 120；要單獨調設 `RATE_ADMIN_LOGIN_MAX`／`RATE_SMS_REQUEST_MAX`／`RATE_SMS_VERIFY_MAX`。後台登入另外按**信箱**算失敗次數（`RATE_ADMIN_ACCOUNT_MAX`，預設 10／15 分鐘，換 IP 也一樣） | 否 |
+| `ALIPAY` | 支付宝付款（使用者 2026-12-22，`src/alipay.ts`，调研 `docs/research/2026-12-22-alipay-international-payment.md`，**只在专案 A**）：`1` 而且下面的 `ALIPAY_*` 设齐 ＝ `/api/unlocks` 多带 `alipay: true`，解锁页与方案页多「付款方式」（微信里不列，只写一句换浏览器）；`POST /api/payment/create` 收 `channel: 'alipay'`，回 `payUrl`（GET 付款网址，15 分钟有效）；付完回 `/?pay_order=<订单号>`，前端 `PayReturnNotice` 问伺服器查单。开新单前先查、关同一样东西的旧单（`src/payments/openOrders.ts`），付了两次就告警。支付宝订单不带微信分账标记。不设 ＝ 画面与下单一行不动。⚠️ 没有对支付宝的伺服器跑过（还没有 APPID），上线前先沙箱、再真钱小额各走一次。只收 `1`/`true`/`0`/`false` | 否 |
+| `ALIPAY_APP_ID`、`ALIPAY_SELLER_ID`、`ALIPAY_PRIVATE_KEY(_PATH)`、`ALIPAY_PUBLIC_KEY(_PATH)`、`ALIPAY_NOTIFY_URL` | 支付宝设定，五项都要。设齐就注册通知端点 `POST /api/pay/alipay/notify`、查单与对帐也问支付宝（不看 `ALIPAY`，关掉之后才到的付款还结得了）；缺了只是不开放、启动印缺哪几项。`PUBLIC_KEY` 要的是**支付宝公钥**，填成应用公钥会挡下。**要先跑 `2026-12-22-payments-channel.sql`** | 否 |
+| `ALIPAY_GATEWAY`、`ALIPAY_FEE_BP` | 网关只收官方正式（预设）与沙箱两个；清分估支付宝手续费的费率（万分比，预设 60） | 否 |
 | `PAY_RECONCILE_MINUTES` | 对帐补结（`src/payments/reconcile.ts`）：不设／`0` ＝关；5–1440 ＝每 N 分钟把开单 5 分钟以上、48 小时以内、还是 pending 的单问微信，付了的走同一个 `settlePayment`（核对金额、挡重复）。只在专案 A、微信支付与资料库都设好时跑 | 否 |
 | `ALERT_WEBHOOK_URL` | 出事通知（`src/alerts.ts`）：企业微信群机器人的网址（`https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…`，其他网址起不来）。程序要挂、付款金额对不上或结算失败、5 分钟内 5 次以上 5xx 时送；同一种事 10 分钟一次、一小时最多 20 则，不带手机号与孩子资料。不设＝不送 | 否 |
 

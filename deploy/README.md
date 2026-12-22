@@ -361,6 +361,20 @@ cd /var/www/sxk && node deploy/migrate-service-relations.mjs --execute --therapi
 > 转成个人治疗师单位的旧推荐人帐号**角色维持推荐人**（只看标注给自己的家长）；要不要改成单位管理者待决定（#114）。
 > 回退＝把 `SERVICE_RELATIONS` 拿掉重启：两张表留着不删，后台范围与登入回到看归属与推荐绑定。
 
+### 支付宝（只有专案 A，开关 `ALIPAY`）
+
+顺序不能换：
+
+1. 三个库都跑 `2026-12-22-payments-channel.sql`（只加一栏），再部署程式码。到这里画面与付款都跟以前一样。
+2. 把应用私钥、支付宝公钥各存成一个档放到 `/etc/sxk/`（权限 600，不经过聊天或邮件），A 的 `.env` 填 `ALIPAY_APP_ID`、
+   `ALIPAY_SELLER_ID`、两个 `_PATH`、`ALIPAY_NOTIFY_URL`，**先不设 `ALIPAY=1`**。重启后日志要写 `Alipay configured (live)`；
+   写 `NOT configured` 就照它列的补。
+3. 设 `ALIPAY=1` 重启，用真钱各付一笔最便宜的（手机浏览器、电脑浏览器），看有没有自动开通、后台对帐有没有这一笔，再到支付宝后台退款，
+   看订单有没有变成已退款。
+4. 同一天把「服务与价格」页（`src/servicesPage/copy.ts`）的「使用微信支付付款」改成两种都写。
+
+要停用：拿掉 `ALIPAY=1` 重启就好，密钥留着（停用前开的单还付得进来，要收得到通知）。
+
 ### 邮箱验证码登入与帐号绑定（ADR-0023；A、B 适用，成人 ADHD 不开）
 
 1. **先跑迁移，再部署程式码**：`2026-12-17-email-login.sql`（新表 `email_codes`、`users.login_email` 与唯一键，只加不删）。

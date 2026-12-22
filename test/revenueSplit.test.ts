@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { SPLIT_LEDGER_HEADER, splitLedgerCells, withChannelHeader } from '../src/admin/splitXlsx';
 import {
   bpFromPercent,
   computeSplit,
@@ -321,5 +322,22 @@ describe('對帳（#122）：篩查渠道那一欄', () => {
     expect(by).toHaveLength(2);
     expect(by.find(b => b.screeningName === '最早那家')).toMatchObject({ orders: 2, screeningFen: 3164 });
     expect(by.find(b => b.screeningName === null)).toMatchObject({ orders: 1, screeningFen: 0 });
+  });
+});
+
+describe('對帳：支付方式（2026-12-22 接支付寶）', () => {
+  const s3 = resolveSplit(EMPTY, who({ referrer: WANG }), 60);
+  const order = (id: number, channel?: 'alipay') => ({
+    id, userId: id, outTradeNo: `N${id}`, transactionId: null, scope: 'plan' as const, months: 3, amountFen: 19900, status: 'success' as const, paidAt: '2026-12-22T02:00:00Z', snapshot: s3, ...(channel ? { channel } : {}),
+  });
+  it('全是微信：與以前一格不差；有支付寶的才多最後一欄、標頭不只寫微信', () => {
+    const wx = splitLedgerCells(ledgerRows([order(1)]));
+    const mixed = splitLedgerCells(ledgerRows([order(1), order(2, 'alipay')]));
+    expect(wx[0]).toHaveLength(SPLIT_LEDGER_HEADER.length);
+    expect(mixed[0]).toEqual([...wx[0], '微信']);
+    expect(mixed[1].at(-1)).toBe('支付宝');
+    const header = withChannelHeader(SPLIT_LEDGER_HEADER);
+    expect(header).toHaveLength(mixed[0].length);
+    expect(header).toContain('微信／支付宝订单号');
   });
 });

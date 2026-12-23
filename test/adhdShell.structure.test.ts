@@ -20,19 +20,24 @@ describe('外殼頁首（客戶 2026-12-21）', () => {
   });
 });
 
-describe('「添加医助」那一塊（客戶 2026-12-21：綠底白字）', () => {
-  const start = shell.indexOf('function AssistantQr()');
-  const block = shell.slice(start, shell.indexOf('</section>', start));
-
-  it('整塊是主色綠底、白字', () => {
-    expect(block).toMatch(/<section id="assistant-qr" className="[^"]*\bbg-brand-forest\b[^"]*\btext-white\b/);
-    expect(block).toMatch(/<h2 className="[^"]*\btext-white\b[^"]*">\{ASSISTANT_QR_TITLE\}<\/h2>/);
-    expect(block).not.toMatch(/text-brand-(?:forest|charcoal)/);
+describe('「添加医助」二維碼（客戶 2026-12-23：放到報告結尾，不在首頁）', () => {
+  it('外殼首頁沒有這一塊', () => {
+    expect(shell).not.toContain('医助');
+    expect(shell).not.toContain('useWecomQrSrc');
   });
 
-  it('二維碼留在白色圓角底上（綠底上直接放會掃不到）', () => {
-    expect(block).toMatch(/<img src=\{src\} alt="医助二维码" className="[^"]*\bbg-white\b[^"]*\bp-2/);
-    expect(block).toMatch(/<img[^>]*\brounded-2xl\b/);
+  // 四個模組三支 bridge（情緒的成人、兒少共用一支）；首頁拿掉之後，少一支就等於那一項哪裡都找不到醫助。
+  it('四個模組的報告結尾都有：同一句標題、綠底白字、二維碼在白底上', async () => {
+    const { ADULT_PAGES } = await import('../src/adhd/page');
+    for (const page of Object.values(ADULT_PAGES)) {
+      const bridge = readFileSync(join(ROOT, page.bridgeFile), 'utf8');
+      const paint = bridge.slice(bridge.indexOf('function paintQr()'), bridge.indexOf('box.appendChild(hint)'));
+      expect(bridge, page.module).toContain("var QR_TITLE = '添加医助，了解后续安排';");
+      expect(bridge, page.module).toContain("fetch('/api/wecom-qr'");
+      expect(paint, page.module).toMatch(/box\.style\.cssText = '[^;]*;[^']*background:#3D4B3B;color:#fff/);
+      expect(paint, page.module).toMatch(/title\.style\.cssText = '[^']*color:#fff'/);
+      expect(paint, page.module).toMatch(/img\.style\.cssText = '[^']*background:#fff/);
+    }
   });
 });
 

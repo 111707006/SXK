@@ -191,6 +191,51 @@
     };
   }
 
+  // ───────────────────── 報告結尾的「添加医助」二維碼（客戶 2026-12-23：放到報告結尾，不在首頁） ─────────────────────
+  // 與 bridge.js、childBridge.js 同一塊（標題同一句，結構測試比對）：綠底白字、二維碼在白色圓角底上。
+  // 放在報告內容最後、「开始新的填写」那排鈕的上面。圖是後台上傳的那一張（登入的人看他的合作單位，沒有退預設），都沒有用內建的。
+  // 客戶頁面每次重畫報告都會清掉這一塊，由 MutationObserver 補回去。
+  var QR_ID = 'sxk-assistant-qr';
+  var QR_TITLE = '添加医助，了解后续安排';
+  var QR_FALLBACK = '/kefu-qr.jpg';
+  var qrSrc = '';
+  function paintQr() {
+    var rep = document.getElementById('s-report');
+    if (!qrSrc || !rep || !rep.firstChild || document.getElementById(QR_ID)) return;
+    var box = document.createElement('section');
+    box.id = QR_ID;
+    box.style.cssText = 'margin-top:24px;padding:24px 20px;border-radius:16px;background:#3D4B3B;color:#fff;' +
+      '-webkit-print-color-adjust:exact;print-color-adjust:exact;' +
+      'display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;break-inside:avoid';
+    var title = document.createElement('h3');
+    title.textContent = QR_TITLE;
+    title.style.cssText = 'margin:0;font-size:17px;color:#fff';
+    var img = document.createElement('img');
+    img.alt = '医助二维码';
+    img.src = qrSrc;
+    img.style.cssText = 'width:176px;height:176px;padding:10px;box-sizing:border-box;border-radius:16px;background:#fff;object-fit:contain';
+    var hint = document.createElement('p');
+    hint.className = 'noprint';
+    hint.textContent = '微信内长按二维码即可识别添加。';
+    hint.style.cssText = 'margin:0;font-size:13px;color:rgba(255,255,255,.85)';
+    box.appendChild(title);
+    box.appendChild(img);
+    box.appendChild(hint);
+    rep.insertBefore(box, rep.querySelector('.actions'));
+  }
+  var reportEl = typeof MutationObserver === 'function' && typeof fetch === 'function' && document.getElementById('s-report');
+  if (reportEl) {
+    new MutationObserver(paintQr).observe(reportEl, { childList: true });
+    var qrToken = adminViewId ? null : get(USER_TOKEN_KEY);
+    fetch('/api/wecom-qr', { headers: qrToken ? { Authorization: 'Bearer ' + qrToken } : {}, cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (body) {
+        qrSrc = body && typeof body.url === 'string' && body.url.indexOf('/media/wecom/') === 0 ? body.url : QR_FALLBACK;
+        paintQr();
+      });
+  }
+
   // ───────────────────────── 只讀檢視 ─────────────────────────
   if (viewId || adminViewId) {
     var admin = !!adminViewId;

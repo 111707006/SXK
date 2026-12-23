@@ -9,7 +9,6 @@ import { ClipboardList, FileText, LogOut, Plus } from 'lucide-react';
 import AuthScreen from '../components/AuthScreen';
 import { BrandMark } from '../components/BrandMark';
 import { BeianFooter } from '../components/BeianFooter';
-import { useWecomQrSrc } from '../components/useWecomQrSrc';
 import { ADULT_MODULES, ADULT_PAGES, ASSESS_PATH, CHILD_MODULE_OF, CHILD_MODULES, moduleForHost, type AdultModule } from './page';
 
 /** 這幾個鍵 `bridge.js` 也用（`test/adhdShell.structure.test.ts` 比對兩邊一致）。 */
@@ -77,9 +76,6 @@ const when = (iso: string) => {
 /** 總入口的名字（`arscreen.cn`、本機）。 */
 export const PLATFORM_TITLE = '成人筛查平台';
 
-/** 「添加医助」那一塊的標題（使用者 2026-12-13）；`bridge.js` 在報告裡用同一句（結構測試比對）。 */
-export const ASSISTANT_QR_TITLE = '添加医助，了解后续安排';
-
 /**
  * ADHD 入口先選「儿少／成人」（使用者 2026-12-13：之後要加兒少 ADHD）。**建置期開關** `VITE_ADHD_AGE_HOME=1` 才出現，
  * 只在 `adhd.` 子網域。選哪一個記在這個分頁（sessionStorage）：之後登入、卡片、我的結果都只列那一個
@@ -119,26 +115,6 @@ function writeGroup(group: AgeGroup | null) {
   } catch {
     /* 記不住就每次進站再選一次 */
   }
-}
-
-/**
- * 頁尾的「添加医助」二維碼：後台上傳的那一張，沒有就用內建的（同 T1）。
- * 客戶 2026-12-21：這一塊要顯眼 —— 綠底白字（主色 forest）；二維碼自己留在白色圓角底上，掃得到。
- */
-function AssistantQr() {
-  const src = useWecomQrSrc();
-  if (src === null) return null;
-  return (
-    <section id="assistant-qr" className="bg-brand-forest text-white rounded-3xl p-6 flex flex-col items-center gap-3 text-center shadow-lg shadow-brand-forest/20">
-      <h2 className="text-base font-black text-white">{ASSISTANT_QR_TITLE}</h2>
-      {src ? (
-        <img src={src} alt="医助二维码" className="w-44 h-44 rounded-2xl bg-white p-2.5" />
-      ) : (
-        <div className="w-44 h-44 rounded-2xl bg-white" aria-hidden="true" />
-      )}
-      <p className="text-xs leading-relaxed text-white/85">微信内长按二维码即可识别添加。</p>
-    </section>
-  );
 }
 
 /**
@@ -416,8 +392,6 @@ export default function AdhdShell() {
             </ul>
           )}
         </section>
-
-        <AssistantQr />
       </main>
 
       <footer className="max-w-3xl mx-auto px-4 pb-8 text-center text-[11px] text-brand-charcoal/50">

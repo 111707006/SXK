@@ -126,6 +126,7 @@
   // 報告（#r2_report）最後面加一塊：後台上傳的那一張（`/api/wecom-qr`：登入的人看他的合作單位，沒有退預設），
   // 都沒有用內建的（同 T1）。圖先讀成 data:（列印、另存時不必再連一次）；拿不到圖就不加。
   // 客戶頁面每次重畫報告都會把這一塊清掉，所以由下面的 MutationObserver 補回去。
+  // 綠底白字、二維碼留在白色圓角底上（客戶 2026-12-21）；這一塊 2026-12-23 起只在報告結尾，外殼首頁不放。
   var QR_TITLE = '添加医助，了解后续安排';
   var QR_HINT = '微信内长按二维码即可识别添加。';
   var QR_FALLBACK = '/kefu-qr.jpg';
@@ -137,19 +138,20 @@
     if (!rep || !rep.firstChild || document.getElementById(QR_ID)) return;
     var box = document.createElement('section');
     box.id = QR_ID;
-    box.style.cssText = 'margin-top:24px;padding:20px;border:1px solid rgba(22,45,34,.14);border-radius:16px;background:#fff;' +
+    box.style.cssText = 'margin-top:24px;padding:24px 20px;border-radius:16px;background:#3D4B3B;color:#fff;' +
+      '-webkit-print-color-adjust:exact;print-color-adjust:exact;' +
       'display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;break-inside:avoid';
     var title = document.createElement('h3');
     title.textContent = QR_TITLE;
-    title.style.cssText = 'margin:0;font-size:17px';
+    title.style.cssText = 'margin:0;font-size:17px;color:#fff';
     var img = document.createElement('img');
     img.alt = '医助二维码';
     img.src = qrData;
-    img.style.cssText = 'width:168px;height:168px;object-fit:contain';
+    img.style.cssText = 'width:176px;height:176px;padding:10px;box-sizing:border-box;border-radius:16px;background:#fff;object-fit:contain';
     var hint = document.createElement('p');
     hint.className = 'noprint';
     hint.textContent = QR_HINT;
-    hint.style.cssText = 'margin:0;font-size:13px;opacity:.7';
+    hint.style.cssText = 'margin:0;font-size:13px;color:rgba(255,255,255,.85)';
     box.appendChild(title);
     box.appendChild(img);
     box.appendChild(hint);

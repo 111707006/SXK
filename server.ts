@@ -76,6 +76,8 @@ import type { WeeklyActivities } from './src/t2/activityMatch';
 import { calendarDateOf, isCalendarDate, weekEndOf, weekStartOf } from './src/t2/weeks';
 import { planPosition } from './src/t2/trainingPlan';
 import { createT2LibraryRouter } from './src/t2/libraryRoutes';
+import { createMallRouter } from './src/mall/routes';
+import { listActiveMallProducts } from './src/db/mallProducts';
 import { buildSmartGoals } from './src/t2/goals';
 import { createPracticeRouter } from './src/t2/practiceRoutes';
 import { ICS_LINK_PARAM, createIcsLinkToken, readIcsLinkToken } from './src/t2/icsLink';
@@ -372,6 +374,11 @@ const B_HOME_MEDIA = B_HOME_MEDIA_REQUESTED && APP_MODE === 't1only';
 // ⚠️ 要先跑 `deploy/migrations/2026-11-07-legal-documents.sql`。
 const LEGAL_DOCS_REQUESTED = resolvePaywallSwitch('LEGAL_DOCS', process.env.LEGAL_DOCS);
 const LEGAL_DOCS = LEGAL_DOCS_REQUESTED && APP_MODE === 'full';
+// 商城商品（2026-12-25，規格 docs/specs/client-changes-2026-12-25-four-items.md 第 3 節，`src/mall/`）：開著時後台「商城商品」管一份，
+// 商城頁、居家訓練、T1 報告「相关产品」都用它，原來那個付款是假的商城走不到。前端由 `GET /api/report-config` 的 `mallV2` 知道。
+// **只在專案 A**（設了不生效，啟動印一行）；關著那幾支不註冊、`mallV2` 不帶。⚠️ 要先跑 `2026-12-25-mall-products.sql`。
+const MALL_V2_REQUESTED = resolvePaywallSwitch('MALL_V2', process.env.MALL_V2);
+const MALL_V2 = MALL_V2_REQUESTED && APP_MODE === 'full';
 
 // A 的合作公司（客戶 10/22，issue #89／#90，規格 docs/specs/client-changes-2026-10-22-2-media.md）：開著時專案 B 的公司機制
 // 在 A 也註冊 —— 進站代號（`?c=`）在建帳號那一刻定歸屬、後台公司分頁與視野切換、公司成員只看自家、公司 Logo 端點。
@@ -2788,6 +2795,14 @@ tier2Only.use(createT2LibraryRouter({
   requireParent: requireT2Parent,
   loadLibrary: async () => (mysqlDb.isConfigured() ? withTimeout(listActivityLibrary(), 2000) : []),
 }));
+// 商城商品（`MALL_V2`）：公開的清單，與每一支活動出現哪幾件（後者在上面 `/api/t2` 的線上干預收費站之後）。
+if (MALL_V2) {
+  app.use(createMallRouter({
+    requireParent: requireT2Parent,
+    loadLibrary: async () => (mysqlDb.isConfigured() ? withTimeout(listActivityLibrary(), 2000) : []),
+    loadProducts: () => withTimeout(listActiveMallProducts(), 2000),
+  }));
+}
 
 // ── 示範片與封面的靜態目錄 `/media`（Keep 規格 K05、§6.2 甲，使用者 2026-09-24 定）──
 // 片子放在主機上 `dist/` 以外的目錄（`dist/` 每次部署整個換掉），預設 `<cwd>/media`，
@@ -3299,7 +3314,7 @@ app.get('/api/db/status', (req, res) => {
  * （`src/utils/reportLayout.ts`），所以公開、不需登入；只帶開關，不帶任何資料。
  */
 app.get('/api/report-config', (_req, res) => {
-  res.json({ noWeeklyPlan: T1_NO_WEEKLY_PLAN, bilingual: T1_BILINGUAL });
+  res.json({ noWeeklyPlan: T1_NO_WEEKLY_PLAN, bilingual: T1_BILINGUAL, ...(MALL_V2 ? { mallV2: true } : {}) });
 });
 
 /**
@@ -5947,7 +5962,7 @@ app.use(
   '/api/admin',
   createAdminRouter(
     // `serviceRelations`（#118）：開著時後台範圍改看服務關係（`src/serviceRelations/scope.ts`）。關著不帶這一欄（`/me` 的 shape 一字不動）。
-    { multiCompany: ADMIN_MULTI_COMPANY, projectA: APP_MODE === 'full', ...(SERVICE_RELATIONS ? { serviceRelations: true } : {}), ...(B_HOME_MEDIA ? { siteMedia: true } : {}) },
+    { multiCompany: ADMIN_MULTI_COMPANY, projectA: APP_MODE === 'full', ...(SERVICE_RELATIONS ? { serviceRelations: true } : {}), ...(B_HOME_MEDIA ? { siteMedia: true } : {}), ...(MALL_V2 ? { mall: true } : {}) },
     {
       // 硬刪要連記憶體裡這份熱備份一起刪（ADR-0006）。少了這一行，被刪掉的孩子的
       // 姓名、生日、分數與整串報告歷史會留在跑著的進程裡直到下一次重啟，而條款
@@ -5969,6 +5984,8 @@ app.use(
       activityMediaDir: APP_MODE === 'full' ? MEDIA_DIR : undefined,
       // 首頁素材（#87）：專案 A、`HOME_MEDIA` 開著；或篩查系統、`B_HOME_MEDIA` 開著（ADR-0024，開的槽位不一樣）。
       homeMediaDir: HOME_MEDIA || B_HOME_MEDIA ? MEDIA_DIR : undefined,
+      // 商城商品（2026-12-25）：只在專案 A、`MALL_V2` 開著。
+      mallDir: MALL_V2 ? MEDIA_DIR : undefined,
       homeMediaSlots: B_HOME_MEDIA ? HOME_MEDIA_SLOTS_B : HOME_MEDIA_SLOTS_A,
       // 企業微信客服二維碼（使用者 2026-11-10）：只在專案 A（`/media` 只在 A 掛）。
       wecomQrDir: MEDIA_DIR,
@@ -6179,6 +6196,13 @@ export async function startServer() {
         A_PHONE_IDENTITY
           ? '[SenXinKang Server] A_PHONE_IDENTITY=1: parent login finds the account by phone only (entry slug only sets the owner of new accounts).'
           : '[SenXinKang Server] A_PHONE_IDENTITY is set but ignored: project B keeps company + phone identity (A only).'
+      );
+    }
+    if (MALL_V2_REQUESTED) {
+      console.log(
+        MALL_V2
+          ? '[SenXinKang Server] MALL_V2=1: the mall, training pages and T1 report use the products managed in the admin centre (mall_products).'
+          : '[SenXinKang Server] MALL_V2 is set but ignored: only project A has a mall.'
       );
     }
     if (LEGAL_DOCS_REQUESTED) {

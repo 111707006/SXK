@@ -132,6 +132,8 @@ export interface AdminCenterShape {
    * `createAdminRouter` 的 `trainingStatus`）；沒給＝關：分頁、家長列表那一欄、詳情那一區都不出現。
    */
   trainingStatus?: boolean;
+  /** 商城商品（`MALL_V2`）：開著才帶，後台多「商城商品」分頁。 */
+  mall?: boolean;
 }
 
 /** 是不是專案 A（見 `AdminCenterShape.projectA`）。 */

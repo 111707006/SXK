@@ -51,6 +51,7 @@ import { DEFAULT_COMPANY_BP, DEFAULT_PLATFORM_BP, bpFromPercent } from '../reven
 import type { PlanPrices } from '../t2/trainingPlanPrices';
 import { ratesFromRecords, redeemCommission, type RedeemCommission } from '../revenueSplit/redeemCommission';
 import { registerProfitSharingRoutes, type ProfitSharingAdminDeps } from '../profitSharing/adminRoutes';
+import { registerMallAdminRoutes } from '../mall/adminRoutes';
 import { isPassMonths } from '../t2/trainingPass';
 import { proxyFindings, readProxyInput } from '../t2/proxySnapshot';
 import { calculateAgeMonth } from '../utils/dateUtils';
@@ -227,6 +228,8 @@ export interface AdminRouterHooks {
   revenueSplit?: { feeBp: number; alipayFeeBp?: number; serviceRelations?: boolean; planPrices?: PlanPrices | null };
   /** 微信分账（`PROFIT_SHARING`，ADR-0017）：只在專案 A、開關開著才傳；資料層與微信 API 由伺服器注入。 */
   profitSharing?: Omit<ProfitSharingAdminDeps, 'partyExists'>;
+  /** 商城商品（`MALL_V2`，`src/mall/adminRoutes.ts`）：圖片寫到這個目錄的 `mall/`。只在專案 A、開關開著才傳。 */
+  mallDir?: string;
   /**
    * 家長詳情帶不帶最新的 T2 報告快照（#67）。只有專案 A 傳 `true`；B 沒有 T2，
    * 詳情裡就沒有 `t2Report` 這一欄，資料層也一次都不問。
@@ -1486,6 +1489,8 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       }
     });
   }
+
+  if (hooks.mallDir) registerMallAdminRoutes(router, requireGlobal, { mediaDir: hooks.mallDir });
 
   if (hooks.profitSharing) {
     registerProfitSharingRoutes(router, requireGlobal, {

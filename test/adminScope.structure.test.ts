@@ -56,6 +56,8 @@ const SCOPED_TABLES = [
   'service_relations', 'service_relation_changes',
   // 2026-12-22（「训练情况」）：打卡、訓練計劃的一期與每週、提醒都是家長資料，沒有 company_id，一律 JOIN users 帶條件。
   't2_checkins', 't2_training_periods', 't2_weekly_plans', 't2_practice_prefs',
+  // 2026-12-25（線上體適能會員）：家長資料。還沒有後台查詢碰它們；先列進來，之後一寫進 adminStore 就得帶公司條件。
+  'fitness_passes', 'fitness_tickets',
 ];
 
 /**

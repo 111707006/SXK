@@ -178,8 +178,8 @@ CREATE TABLE IF NOT EXISTS `payments` (
   `user_id` INT UNSIGNED NOT NULL,
   -- 这笔付款买的是整份 T2，还是单一维度的 T3。结算时唯一知道「买了什么」的地方
   -- 就是这一列 —— settlePayment 只拿得到订单号。
-  -- 'plan'＝训练计划（客户 10/22，#111），买几个月记在 months。
-  `scope` ENUM('t2','t3','plan') NOT NULL DEFAULT 't3',
+  -- 'plan'＝训练计划（客户 10/22，#111），买几个月记在 months。'fitness'＝线上体适能训练会员（2026-12-25-fitness.sql），同样记 months。
+  `scope` ENUM('t2','t3','plan','fitness') NOT NULL DEFAULT 't3',
   -- 商户订单号，由我方产生，微信以此对帐
   `out_trade_no` VARCHAR(64) NOT NULL UNIQUE,
   -- 微信支付订单号，付款成功后由回调回填
@@ -190,7 +190,7 @@ CREATE TABLE IF NOT EXISTS `payments` (
   -- 此次付款要解锁的维度。scope='t2' 时为 NULL —— T2 是整份买一次，没有维度，
   -- 硬塞一个假维度进去会在对帐时变成查不出来的脏资料。
   `dimension_id` VARCHAR(64) DEFAULT NULL,
-  -- 训练计划买几个月（1／3／6）；T2／T3 是 NULL。
+  -- 训练计划、体适能会员买几个月；T2／T3 是 NULL。
   `months` TINYINT UNSIGNED NULL,
   -- T2 订单用了哪一张优惠券（coupon_codes.id）、折前多少（分）；没用券是 NULL（2026-11-07）。
   `coupon_code_id` INT UNSIGNED NULL,
@@ -1084,4 +1084,36 @@ CREATE TABLE IF NOT EXISTS `proxy_sms` (
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX `idx_proxy_sms_user` (`user_id`, `created_at`),
   CONSTRAINT `fk_proxy_sms_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 线上体适能训练会员与跳转票据（只有专案 A；迁移 deploy/migrations/2026-12-25-fitness.sql）
+CREATE TABLE IF NOT EXISTS `fitness_passes` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT UNSIGNED NOT NULL,
+  -- 给合作方看的会员编号（乱数，跟使用者编号、手机号没有关系）。同一位家长的每一段都是同一个，第一次开通时产生。
+  `member_id` VARCHAR(40) NOT NULL,
+  `starts_on` DATE NOT NULL,
+  `ends_on` DATE NOT NULL,
+  `months` TINYINT UNSIGNED NOT NULL,
+  -- 哪一笔付款发的（payments.id）。唯一：同一笔重复结算只发一段；人工补发填 NULL。
+  `payment_id` BIGINT UNSIGNED NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY `uk_fitness_pass_payment` (`payment_id`),
+  INDEX `idx_fitness_passes_user` (`user_id`, `ends_on`),
+  INDEX `idx_fitness_passes_member` (`member_id`),
+  CONSTRAINT `fk_fitness_passes_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `fitness_tickets` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT UNSIGNED NOT NULL,
+  -- 跳转票据的 SHA-256（hex）；明码只在家长的网址上，不进资料库。
+  `ticket_hash` CHAR(64) NOT NULL,
+  -- 2 分钟、只能用一次：兑换那一句 UPDATE 同时看 used_at 与 expires_at。
+  `expires_at` DATETIME NOT NULL,
+  `used_at` DATETIME NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY `uk_fitness_ticket` (`ticket_hash`),
+  INDEX `idx_fitness_tickets_user` (`user_id`, `expires_at`),
+  CONSTRAINT `fk_fitness_tickets_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

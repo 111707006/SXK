@@ -11,7 +11,22 @@
 --
 -- 【什么时候跑】**打开开关 TRAINING_PLAN 之前**（只有专案 A）。旧版程式码不读 months、也不会产生 scope='plan' 的列。
 
-ALTER TABLE `payments` MODIFY COLUMN `scope` ENUM('t2','t3','plan') NOT NULL DEFAULT 't3';
+-- 【2026-12-25 改写】原本是一句写死整串的
+--   ALTER TABLE `payments` MODIFY COLUMN `scope` ENUM('t2','t3','plan') NOT NULL DEFAULT 't3'
+-- migrate.mjs 每次都把全部迁移再跑一遍，2026-12-25-fitness.sql 往同一栏加了 fitness 之后，这一句重跑会把它拿掉
+-- （已经有体适能订单时整份迁移会报错中止）。改成「从栏位现在的定义接着加、已经有就不动」，在还没跑过的库上结果与原本一样。
+SET @scope_type := (
+  SELECT COLUMN_TYPE FROM information_schema.COLUMNS
+   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'payments' AND COLUMN_NAME = 'scope'
+);
+SET @sql := IF(
+  @scope_type IS NULL OR LEFT(@scope_type, 5) <> 'enum(' OR LOCATE('''plan''', @scope_type) > 0,
+  'SELECT 1',
+  CONCAT('ALTER TABLE `payments` MODIFY COLUMN `scope` ', LEFT(@scope_type, CHAR_LENGTH(@scope_type) - 1), ',''plan'') NOT NULL DEFAULT ''t3''')
+);
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
 
 SET @has_col := (
   SELECT COUNT(*) FROM information_schema.COLUMNS

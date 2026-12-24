@@ -133,6 +133,10 @@ import { createHandoffCode, recordHandoffImport, redeemHandoffCode } from './src
 import { resolveSsoSourceConfig, resolveSsoTargetConfig } from './src/sso/core';
 import { createSsoSourceRouter, createSsoTargetRouter } from './src/sso/routes';
 import { createSsoCode, redeemSsoCode } from './src/db/ssoCodes';
+import { resolveFitnessConfig, resolveFitnessPrices } from './src/fitness/core';
+import { createFitnessPartnerRouter, createFitnessRouter, type FitnessDeps } from './src/fitness/routes';
+import { createFitnessPayment, grantPaidFitness } from './src/fitness/order';
+import * as fitnessDb from './src/db/fitness';
 import axios from 'axios';
 import rateLimit from 'express-rate-limit';
 import {
@@ -499,6 +503,11 @@ async function recordProfitSharingFlag(paymentId: number | null, flagged: boolea
 }
 // 訓練計劃的價錢（#111，`src/t2/trainingPlanPrices.ts`）：`1:…,3:…,6:…`（分），三個都要；認不得起不來。沒設＝價格待定、只能兌換。
 const TRAINING_PLAN_PRICES = resolvePlanPrices(process.env.TRAINING_PLAN_PRICES_FEN);
+
+// 線上體適能會員（`src/fitness/`，**只在專案 A**）：`FITNESS_H5_URL`＋`FITNESS_PARTNER_SECRET` 都設才開，設一半起不來；
+// `FITNESS_PRICES_FEN` 沒設＝價格待定、不能買。要先跑 `2026-12-25-fitness.sql`。
+const FITNESS_CONFIG = APP_MODE === 'full' ? resolveFitnessConfig(process.env) : null;
+const FITNESS_PRICES = APP_MODE === 'full' ? resolveFitnessPrices(process.env.FITNESS_PRICES_FEN) : null;
 
 /** 後端閘門放行的兩個開關。哪一個開著都一樣不查權益；畫面上的差別只在 `/api/unlocks`。 */
 const PAYWALL_OFF = PAYWALL_DEMO_OPEN || PAYWALL_FREE;
@@ -3433,6 +3442,50 @@ async function createPlanPayment(req: express.Request, res: express.Response, us
   res.json({ outTradeNo, paymentId, amountFen, scope: 'plan', months, wechatReady: true, ...placed });
 }
 
+/** 線上體適能會員的依賴（`src/fitness/`）。規則與端點都在那裡，這裡只接資料層、登入與付款。 */
+const fitnessDeps: FitnessDeps = {
+  config: FITNESS_CONFIG,
+  prices: FITNESS_PRICES,
+  dbReady: () => mysqlDb.isConfigured(),
+  today: () => calendarDateOf(new Date()),
+  parentOf: async req => {
+    const user = await findSessionUser(currentUserId(req));
+    return user ? Number(user.id) : null;
+  },
+  payReady: () => ALIPAY_ON || (Boolean(wechatPayStatus.config) && (PAY_TRADE_TYPE === 'h5' || WECHAT_OAUTH !== null)),
+  alipay: ALIPAY_ON,
+  listPasses: fitnessDb.listFitnessPasses,
+  listPassesByMember: fitnessDb.listFitnessPassesByMember,
+  createTicket: fitnessDb.createFitnessTicket,
+  redeemTicket: fitnessDb.redeemFitnessTicket,
+};
+paidOnly.use(createFitnessRouter(fitnessDeps));
+// 合作方的伺服器打的兩支。每個產品都掛：B、成人篩查一律 404，不落到 SPA 兜底。限流自成一格（對方的請求全從同一個來源來，所以放寬）。
+app.use('/partner', authWindow(readIntEnv('RATE_FITNESS_PARTNER_MAX', 1200)), createFitnessPartnerRouter(fitnessDeps));
+
+const placeFitnessPayment = (req: express.Request, res: express.Response) =>
+  createFitnessPayment<PayChannel, SplitSnapshot | null>({
+    enabled: FITNESS_CONFIG !== null,
+    prices: FITNESS_PRICES,
+    dbReady: fitnessDeps.dbReady,
+    wechatReady: () => Boolean(wechatPayStatus.config),
+    payReady: fitnessDeps.payReady,
+    parentOf: fitnessDeps.parentOf,
+    resolveChannel: resolvePayChannel,
+    refuseChannel: refusePayChannel,
+    resolveEarlier: resolveEarlierOrders,
+    resolveSplit: (userId, byAlipay) => resolvePaymentSplit(userId, byAlipay ? ALIPAY_FEE_BP : WECHAT_FEE_BP),
+    createPayment: input => mysqlDb.createPayment(input),
+    recordSplit: async (paymentId, amountFen, split, byAlipay) => {
+      // 微信分账只能分微信的錢：支付寶的訂單一律線下結（同訓練計劃）
+      const flagged = byAlipay ? false : await resolveProfitSharingFlag(amountFen, split);
+      await recordPaymentSplit(paymentId, split);
+      await recordProfitSharingFlag(paymentId, flagged);
+      return flagged;
+    },
+    placeOrder: placeChannelOrder,
+  }, req, res);
+
 // ── 服務號網頁授權（JSAPI 支付的 openid，2026-11-08，src/wechatOauth.ts）──
 // 三支都只在專案 A（paidOnly）；`WECHAT_OAUTH` 沒設時 status 回 enabled:false、另兩支 404。
 
@@ -3505,6 +3558,7 @@ paidOnly.post('/api/payment/create', async (req, res) => {
       await createPlanPayment(req, res, userId);
       return;
     }
+    if (rawScope === 'fitness') return void (await placeFitnessPayment(req, res));
     if (rawScope !== undefined && rawScope !== 't2' && rawScope !== 't3') {
       res.status(400).json({ error: '购买范围不正确。' });
       return;
@@ -3705,6 +3759,16 @@ async function settlePayment(
       months, source: 'payment', refId: Number(payment.id), uniqueKey: `payment:${Number(payment.id)}`,
     });
     console.log(`[Payment] Training pass ${months} months for user ${payment.user_id} (${outTradeNo})`);
+    return 'granted';
+  }
+
+  // 線上體適能會員：發一段（接在既有的後面）。不看現在開不開，付了就要給。
+  if (payment.scope === 'fitness') {
+    await grantPaidFitness({
+      grant: fitnessDb.grantFitnessPass,
+      today: calendarDateOf(new Date()),
+      alert: (text, key) => void alerter.alert('payment', text, key),
+    }, payment, outTradeNo);
     return 'granted';
   }
 
@@ -6216,6 +6280,9 @@ export async function startServer() {
           ? '[SenXinKang Server] TRAINING_PLAN=1: home training opens with a training pass (training_passes); a pass also opens T2.'
           : '[SenXinKang Server] TRAINING_PLAN is set but ignored: project B has no home training (A only).'
       );
+    }
+    if (FITNESS_CONFIG) {
+      console.log(`[SenXinKang Server] Online fitness is open (${new URL(FITNESS_CONFIG.h5Url).host}); prices ${FITNESS_PRICES ? 'set' : 'NOT set (cannot be bought)'}.`);
     }
     if (A_COMPANIES_REQUESTED) {
       console.log(

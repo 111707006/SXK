@@ -7,8 +7,9 @@ import { calendarDateOf, weekEndOf, weekStartOf } from '../t2/weeks';
 import type { Checkin } from '../t2/practice';
 import { Avatar, Chip, Greeting, LEDO_ART, ListRow, RoundArrow, SectionHead, Tile, greetingFor } from '../components/ledo/ui';
 import { BANNER, HOSPITAL_PHOTO } from './HomePage';
-import { HOME_CARDS, HOME_CARDS_1022, HOME_COPY, HOME_FITNESS_URL, HOME_PSYCH_LINKS, type HomeTarget } from './homeNav';
+import { HOME_CARDS, HOME_CARDS_1022, HOME_COPY, HOME_PSYCH_LINKS, type HomeTarget } from './homeNav';
 import { PRODUCT } from '../productConfig';
+import { useFitnessEntry, type FitnessEntry } from '../fitness/entry';
 import { WORDING_1022 } from '../wording1022';
 import HomeCarousel from './HomeCarousel';
 import { homeCardImage, useHomeMedia } from './homeMediaClient';
@@ -86,21 +87,18 @@ function CardArt({ desk, src, className = '' }: { desk: boolean; src: string; cl
   );
 }
 
-/** 「体适能」：沒有網址時是一張淡色的說明卡（不是按不下去的按鈕）；有網址就是連結。 */
-export function FitnessCard({ desk, url = HOME_FITNESS_URL }: { desk: boolean; url?: string | null }) {
+/** 「体适能」：還沒開放時是一張淡色的說明卡（不是按不下去的按鈕）；開放了是按鈕（方案或進對方的網頁，`useFitnessEntry`）。 */
+export function FitnessCard({ desk, entry }: { desk: boolean; entry: FitnessEntry }) {
   const { title, soon } = WORDING_1022.home.fitnessCard;
   const layout = `flex ${desk ? 'flex-col' : ''}`;
-  if (url) {
+  if (entry.state === 'open') {
     return (
-      <a id="home-card-fitness" href={url} target="_blank" rel="noopener noreferrer" className={`${layout} ${homeCardClass(desk)}`}>
+      <button type="button" id="home-card-fitness" onClick={entry.open} className={`${layout} w-full text-left cursor-pointer ${homeCardClass(desk)}`}>
         <CardArt desk={desk} src={CARD_ART_1022.fitness} />
         <span className={CARD_BODY}>
-          <span className="flex items-center justify-between gap-2 text-base font-black text-ledo-ink">
-            {title}
-            <ExternalLink size={15} aria-hidden="true" className="shrink-0" />
-          </span>
+          <span className="text-base font-black text-ledo-ink">{title}</span>
         </span>
-      </a>
+      </button>
     );
   }
   return (
@@ -148,6 +146,7 @@ function useWeekPracticeDays(enabled: boolean): number | null {
 export default function LedoHomePage({ onOpen, onOpenReport, childName, scores = [], wide = false, sso = false }: LedoHomeProps) {
   // 首頁素材（`HOME_MEDIA`，#87）：後台有啟用中的輪播就畫輪播，沒有（或還沒讀到、讀失敗）照舊是固定示範片。
   const media = useHomeMedia();
+  const fitness = useFitnessEntry();
   const banners = media?.banners ?? [];
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -303,7 +302,7 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
                 </span>
               </button>
 
-              <FitnessCard desk={desk} />
+              <FitnessCard desk={desk} entry={fitness} />
             </div>
           </div>
   );

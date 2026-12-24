@@ -2729,7 +2729,7 @@ export interface SplitOrderRow {
   userId: number;
   outTradeNo: string;
   transactionId: string | null;
-  scope: 't2' | 't3' | 'plan';
+  scope: 't2' | 't3' | 'plan' | 'fitness';
   months: number | null;
   amountFen: number;
   status: 'success' | 'refunded';
@@ -2762,7 +2762,7 @@ export async function listSplitOrders(from: string, to: string, opts: { channels
     userId: Number(r.user_id),
     outTradeNo: String(r.out_trade_no),
     transactionId: r.transaction_id ?? null,
-    scope: r.scope === 't2' ? 't2' : r.scope === 'plan' ? 'plan' : 't3',
+    scope: r.scope === 't2' || r.scope === 'plan' || r.scope === 'fitness' ? r.scope : 't3',
     months: r.months === null || r.months === undefined ? null : Number(r.months),
     amountFen: Number(r.amount_fen),
     status: r.status === 'refunded' ? 'refunded' : 'success',

@@ -80,13 +80,14 @@ describe('1022 開著', () => {
     expect(html).toContain('在新页面打开，需要另外登录');
   });
 
-  it('体适能：沒有網址是說明卡「即将开放」（不是按鈕也不是連結）；有網址就是連結', async () => {
+  it('体适能：還沒開放是說明卡「即将开放」（不是按鈕也不是連結）；開放了是按鈕', async () => {
     const html = await renderHome('1');
     expect(html).toMatch(/<div id="home-card-fitness"/);
     expect(html.slice(html.indexOf('id="home-card-fitness"'))).toContain('即将开放');
     const { FitnessCard } = await import('../src/home/LedoHomePage');
-    const on = renderToStaticMarkup(createElement(FitnessCard, { desk: true, url: 'https://example.com/' }));
-    expect(on).toMatch(/^<a id="home-card-fitness" href="https:\/\/example\.com\/" target="_blank" rel="noopener noreferrer"/);
+    const on = renderToStaticMarkup(createElement(FitnessCard, { desk: true, entry: { state: 'open', open: () => {} } }));
+    expect(on).toMatch(/^<button type="button" id="home-card-fitness"/);
+    expect(on).toContain('体适能');
     expect(on).not.toContain('即将开放');
   });
 

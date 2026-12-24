@@ -909,8 +909,8 @@ export interface PaymentInput {
   userId: number;
   outTradeNo: string;
   amountFen: number;
-  /** `plan`＝訓練計劃（#111，月數在 `months`）。權益表（`unlocks`）不收它 —— 訓練計劃發的是使用權（`training_passes`）。 */
-  scope: UnlockScope | 'plan';
+  /** `plan`＝訓練計劃（#111，月數在 `months`）。權益表（`unlocks`）不收它 —— 訓練計劃發的是使用權（`training_passes`）。`fitness`＝線上體適能會員，同樣記 `months`，發 `fitness_passes`。 */
+  scope: UnlockScope | 'plan' | 'fitness';
   months?: number | null;
   /** Null for `scope: 't2'` — the whole T2 is one purchase, it has no dimension. */
   dimensionId: string | null;
@@ -940,13 +940,14 @@ export async function createPayment(input: PaymentInput): Promise<number | null>
     );
     return (withCoupon as mysql.ResultSetHeader).insertId;
   }
+  const byMonths = input.scope === 'plan' || input.scope === 'fitness';
   const [result] = await p.execute(
-    input.scope === 'plan'
+    byMonths
       ? `INSERT INTO payments (user_id, out_trade_no, amount_fen, status, scope, dimension_id, months)
          VALUES (?, ?, ?, 'pending', ?, ?, ?)`
       : `INSERT INTO payments (user_id, out_trade_no, amount_fen, status, scope, dimension_id)
          VALUES (?, ?, ?, 'pending', ?, ?)`,
-    input.scope === 'plan'
+    byMonths
       ? [input.userId, input.outTradeNo, input.amountFen, input.scope, input.dimensionId, input.months ?? null]
       : [input.userId, input.outTradeNo, input.amountFen, input.scope, input.dimensionId]
   );
@@ -986,7 +987,7 @@ export async function listOpenPayments(
 
 /**
  * 同一位家長、同一樣東西另一張已經付成功的單（重複付款，要人工退）。整份 T2 與單一維度只該付一次；
- * 訓練計劃可以續買，所以只看 30 分鐘內付的。
+ * 訓練計劃與體適能會員可以續買，所以只看 30 分鐘內付的。
  */
 export async function findDuplicatePaid(payment: any): Promise<string | null> {
   const p = getPool();
@@ -994,7 +995,7 @@ export async function findDuplicatePaid(payment: any): Promise<string | null> {
   const [rows] = await p.query(
     `SELECT out_trade_no FROM payments
       WHERE user_id = ? AND scope = ? AND dimension_id <=> ? AND months <=> ? AND status = 'success' AND id <> ?
-        AND (scope <> 'plan' OR paid_at >= NOW() - INTERVAL 30 MINUTE)
+        AND (scope NOT IN ('plan', 'fitness') OR paid_at >= NOW() - INTERVAL 30 MINUTE)
       ORDER BY id DESC LIMIT 1`,
     [payment.user_id, payment.scope, payment.dimension_id ?? null, payment.months ?? null, payment.id]
   );

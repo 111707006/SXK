@@ -8,7 +8,7 @@ export interface LedgerOrder {
   userId: number;
   outTradeNo: string;
   transactionId: string | null;
-  scope: 't2' | 't3' | 'plan';
+  scope: 't2' | 't3' | 'plan' | 'fitness';
   months: number | null;
   amountFen: number;
   status: 'success' | 'refunded';
@@ -49,7 +49,7 @@ export const SPLIT_ORDERS_MAX = 5000;
 /** 資料層超過上限時丟的錯誤碼（`err.code`）。 */
 export const SPLIT_TOO_MANY = 'SPLIT_TOO_MANY';
 
-const PRODUCT: Record<LedgerOrder['scope'], string> = { t2: '深度评估', t3: '专项评估', plan: '训练计划' };
+const PRODUCT: Record<LedgerOrder['scope'], string> = { t2: '深度评估', t3: '专项评估', plan: '训练计划', fitness: '线上体适能训练' };
 const KIND = { channel: '渠道商', therapist: '治疗师' } as const;
 
 function partyOf(s: SplitSnapshot): { party: string; companyName: string | null; referrerName: string | null } {
@@ -81,7 +81,7 @@ function ratesOf(s: SplitSnapshot): string {
 
 export function ledgerRows(orders: ReadonlyArray<LedgerOrder>): LedgerRow[] {
   return orders.map(o => {
-    const product = o.scope === 'plan' && o.months ? `${PRODUCT.plan} ${o.months} 个月` : PRODUCT[o.scope];
+    const product = (o.scope === 'plan' || o.scope === 'fitness') && o.months ? `${PRODUCT[o.scope]} ${o.months} 个月` : PRODUCT[o.scope];
     const base = { id: o.id, userId: o.userId, outTradeNo: o.outTradeNo, transactionId: o.transactionId, product, status: o.status, paidAt: o.paidAt, ...(o.channel === 'alipay' ? { channel: 'alipay' as const } : {}) };
     const s = parseSnapshot(o.snapshot);
     if (!s) return { ...base, party: '未记录', companyName: null, referrerName: null, screeningName: null, rates: '', amounts: null };

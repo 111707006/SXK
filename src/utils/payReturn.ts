@@ -25,6 +25,11 @@ export function capturePayReturn(loc: Location = location, store: Storage | null
   }
 }
 
+/** 去付款頁之前先記單號：微信 H5 回來的網址不帶單號，回到這一頁時照樣認得要查哪一筆。 */
+export function rememberPayReturn(order: string, store: Storage | null = safeSession()): void {
+  try { store?.setItem(KEY, order); } catch { /* 存不進去：支付寶的網址上還有單號 */ }
+}
+
 export function clearPayReturn(store: Storage | null = safeSession()): void {
   try { store?.removeItem(KEY); } catch { /* 沒存就沒得清 */ }
 }

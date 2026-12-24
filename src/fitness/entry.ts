@@ -3,8 +3,17 @@
  *
  * `soon`＝還沒開放（畫「即将开放」、不能按）；`open`＝按下去執行 `open()`（沒買的看方案，買了的進對方的網頁）。
  */
+import { useEffect, useSyncExternalStore } from 'react';
+import { checkFitnessEnabled, fitnessEnabled, subscribeFitnessEnabled } from './client';
+import { openFitness } from './launcher';
+
 export type FitnessEntry = { state: 'soon' } | { state: 'open'; open: () => void };
 
+const SOON: FitnessEntry = { state: 'soon' };
+const OPEN: FitnessEntry = { state: 'open', open: () => { void openFitness(); } };
+
 export function useFitnessEntry(): FitnessEntry {
-  return { state: 'soon' };
+  const enabled = useSyncExternalStore(subscribeFitnessEnabled, fitnessEnabled, () => false);
+  useEffect(() => { void checkFitnessEnabled(); }, []);
+  return enabled ? OPEN : SOON;
 }

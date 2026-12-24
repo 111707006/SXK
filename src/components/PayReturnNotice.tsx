@@ -25,7 +25,7 @@ const TEXT: Record<State, string> = {
 export default function PayReturnNotice({ order, loggedIn, onPaid, onClose }: {
   order: string;
   loggedIn: boolean;
-  onPaid: (scope: 't2' | 't3' | 'plan') => void;
+  onPaid: (scope: 't2' | 't3' | 'plan' | 'fitness') => void;
   onClose: () => void;
 }) {
   const [state, setState] = useState<State>(loggedIn ? 'checking' : 'login');
@@ -48,7 +48,7 @@ export default function PayReturnNotice({ order, loggedIn, onPaid, onClose }: {
         if (resp?.ok && body?.status === 'success') {
           clearPayReturn();
           done.current.onClose();
-          done.current.onPaid(body.scope === 't2' || body.scope === 'plan' ? body.scope : 't3');
+          done.current.onPaid(body.scope === 't2' || body.scope === 'plan' || body.scope === 'fitness' ? body.scope : 't3');
           return;
         }
         if (body?.review === true) { last = 'review'; break; }

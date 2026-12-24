@@ -70,6 +70,9 @@ const PARENT_FACING_FILES = [
   'src/components/ScanReportPage.tsx',
   'src/components/ReportCharts.tsx',
   'src/App.tsx',
+  // 2026-12-25：線上體適能的方案與付款。
+  'src/fitness/copy.ts',
+  'src/fitness/FitnessPlans.tsx',
   // 2026-09-11 補上：家長在 T1 路徑上還會走到的其餘畫面。先前這份清單只涵蓋
   // 「報告」那幾頁，於是舊干預包的膠囊寫著「需关注」而報告寫著
   // 「需要较多支持」—— 同一顆紅燈兩個名字，正是這條護欄要擋的事。

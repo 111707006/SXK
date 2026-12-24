@@ -2378,7 +2378,7 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       }
     });
 
-    // `POST /home-media?slot=banner|splash|card_t1|card_training|card_plan|card_report|login|ad&kind=image|video`，本體是檔案。
+    // `POST /home-media?slot=banner|splash|card_t1|card_training|card_plan|card_report|card_t2|login|ad&kind=image|video`，本體是檔案。
     // 廣告（`ad`，ADR-0024）可以帶 `company=<合作公司 id>`：那一家自己的廣告；不帶＝預設廣告。
     router.post('/home-media', async (req: AuthedRequest, res) => {
       if (!requireGlobal(req, res)) { req.resume(); return; }

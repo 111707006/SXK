@@ -316,6 +316,21 @@ describe('首頁卡片的圖（11/03 第 7 頁）', () => {
     await patch(item.id, { active: false }, token);
     expect((await (await client.get('/api/home/media')).json()).cards.plan).toBeNull();
   });
+
+  // 客戶 2026-12-24：深度評估問卷清單頁最上面那張插圖。
+  it('card_t2：收圖片、公開端點的 cards.t2 讀得到；短片 400 不寫檔；停用後回 null', async () => {
+    const token = await login('god@sxk.com', 'pw-god-123');
+    const up = await upload('slot=card_t2&kind=image', JPG, 'image/jpeg', token);
+    expect(up.status).toBe(200);
+    const item = (await up.json()).item;
+    expect(item.url).toMatch(/^\/media\/home\/card_t2-\d+-[0-9a-f]{8}\.jpg\?v=\d+$/);
+    const before = homeFiles().length;
+    expect((await upload('slot=card_t2&kind=video', MP4, 'video/mp4', token)).status).toBe(400);
+    expect(homeFiles().length).toBe(before);
+    expect((await (await client.get('/api/home/media')).json()).cards.t2.id).toBe(item.id);
+    await patch(item.id, { active: false }, token);
+    expect((await (await client.get('/api/home/media')).json()).cards.t2).toBeNull();
+  });
 });
 
 describe('首頁設定帶開關', () => {
@@ -325,13 +340,13 @@ describe('首頁設定帶開關', () => {
 });
 
 describe('登入頁的圖與廣告（12/21，ADR-0024）在專案 A', () => {
-  it('後台列表帶 slots：原本四個＋登入頁的圖＋報告頁大卡，沒有廣告', async () => {
+  it('後台列表帶 slots：原本四個＋登入頁的圖＋報告頁大卡＋深度評估問卷清單的圖，沒有廣告', async () => {
     const body = await (await client.get('/api/admin/home-media', h(await login('god@sxk.com', 'pw-god-123')))).json();
-    expect(body.slots).toEqual(['splash', 'banner', 'card_t1', 'card_training', 'card_plan', 'login', 'card_report']);
+    expect(body.slots).toEqual(['splash', 'banner', 'card_t1', 'card_training', 'card_plan', 'login', 'card_report', 'card_t2']);
   });
 
   it('沒有登入頁的圖時，公開端點回的東西跟以前一個位元組都不差（沒有 login 這個鍵、素材沒有 companyId）', async () => {
-    expect(await (await client.get('/api/home/media')).text()).toBe('{"splash":null,"banners":[],"cards":{"t1":null,"training":null,"plan":null,"report":null}}');
+    expect(await (await client.get('/api/home/media')).text()).toBe('{"splash":null,"banners":[],"cards":{"t1":null,"training":null,"plan":null,"report":null,"t2":null}}');
     const token = await login('god@sxk.com', 'pw-god-123');
     await upload('slot=banner&kind=image', JPG, 'image/jpeg', token);
     const pub = await (await client.get('/api/home/media')).json();

@@ -52,7 +52,7 @@ describe('列與公開那一份', () => {
   });
 
   it('前端讀回來形狀不對就當成沒有素材', () => {
-    const none = { splash: null, banners: [], cards: { t1: null, training: null, plan: null, report: null } };
+    const none = { splash: null, banners: [], cards: { t1: null, training: null, plan: null, report: null, t2: null } };
     expect(readPublicHomeMedia(null)).toEqual(none);
     expect(readPublicHomeMedia({ splash: { url: 1 }, banners: 'x' })).toEqual(none);
     // 舊伺服器沒有 cards、或卡片是短片：當成沒設
@@ -68,18 +68,25 @@ describe('列與公開那一份', () => {
       row({ id: 6, slot: 'card_plan', sort_order: 3 }), row({ id: 7, slot: 'card_plan', sort_order: 1, active: 0 }),
       // 報告頁「查看最新评估报告」大卡（2026-12-21）：自己的一格
       row({ id: 8, slot: 'card_report', sort_order: 2 }), row({ id: 9, slot: 'card_report', sort_order: 1, active: 0 }),
+      // 深度評估問卷清單的插圖（2026-12-24）：自己的一格
+      row({ id: 10, slot: 'card_t2', sort_order: 2 }), row({ id: 11, slot: 'card_t2', sort_order: 1, active: 0 }),
     ].map(r => homeMediaFromRow(r)!) as HomeMediaItem[];
     const pub = publicHomeMedia(items);
     expect(pub.cards.t1!.id).toBe(2);
     expect(pub.cards.training!.id).toBe(4);
     expect(pub.cards.plan!.id).toBe(6);
     expect(pub.cards.report!.id).toBe(8);
+    expect(pub.cards.t2!.id).toBe(10);
+    expect(readPublicHomeMedia(JSON.parse(JSON.stringify(pub))).cards.t2!.id).toBe(10);
+    // 還沒更新的伺服器不帶 cards.t2：當成沒設（用內建的插畫）
+    expect(readPublicHomeMedia({ ...pub, cards: { t1: null, training: null, plan: null, report: null } }).cards.t2).toBeNull();
+    expect(homeMediaFromRow(row({ slot: 'card_t2', kind: 'video' }))).toBeNull();
     expect(homeMediaFromRow(row({ slot: 'card_report', kind: 'video' }))).toBeNull();
     expect(homeMediaFromRow(row({ slot: 'card_plan', kind: 'video' }))).toBeNull();
     expect(publicHomeMedia(items.filter(i => i.slot !== 'card_plan')).cards.plan).toBeNull();
     expect(pub.banners.map(b => b.id)).toEqual([5]);
     expect(homeMediaFromRow(row({ slot: 'card_t1', kind: 'video' }))).toBeNull();
-    expect(publicHomeMedia([]).cards).toEqual({ t1: null, training: null, plan: null, report: null });
+    expect(publicHomeMedia([]).cards).toEqual({ t1: null, training: null, plan: null, report: null, t2: null });
   });
 });
 
@@ -173,7 +180,7 @@ describe('schema 與遷移', () => {
   const SLOT_V3 = "`slot` ENUM('splash','banner','card_t1','card_training','login','ad') NOT NULL";
   const COMPANY_COLUMN = '`company_id` INT UNSIGNED NULL';
   const statements = (sql: string) => sql.split('\n').filter(l => /^\s*(ALTER|DROP|CREATE|UPDATE|DELETE|INSERT)/i.test(l));
-  const SLOT_ALL = "`slot` ENUM('splash','banner','card_t1','card_training','card_plan','login','ad','card_report') NOT NULL";
+  const SLOT_ALL = "`slot` ENUM('splash','banner','card_t1','card_training','card_plan','login','ad','card_report','card_t2') NOT NULL";
 
   it('CREATE TABLE 一字不差（slot 換成加長後的定義、多 12/21 的 company_id）、遷移只加表', () => {
     const migration = read('deploy/migrations/2026-10-23-home-media.sql');
@@ -202,6 +209,7 @@ describe('schema 與遷移', () => {
     ['2026-11-07-home-media-cards.sql', ['card_t1', 'card_training']],
     ['2026-12-21-home-media-card-plan.sql', ['card_plan']],
     ['2026-12-22-home-media-card-report.sql', ['card_report']],
+    ['2026-12-24-home-media-card-t2.sql', ['card_t2']],
   ] as const)('%s 接著加、不寫死整串', (file, values) => {
     const sql = read(`deploy/migrations/${file}`).split('\n').filter(l => !l.trim().startsWith('--')).join('\n');
     expect(sql).not.toMatch(/MODIFY\s+`slot`\s+ENUM/i);

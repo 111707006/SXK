@@ -51,6 +51,7 @@ import { isOfflineService, serviceTypeLabel } from '../../utils/serviceTypes';
 import ReportBody from '../../components/ReportBody';
 import { T2ReportSnapshot } from '../../components/T2Report';
 import { useReportLayout } from '../../utils/reportLayout';
+import { nextStepLine } from '../nextStepView';
 import ParentSummaryView from './ParentSummaryView';
 import ServiceRelationBlock from './ServiceRelationBlock';
 import ParentTrainingBlock from './ParentTrainingBlock';
@@ -1087,6 +1088,7 @@ export function ParentReports({ parent }: { parent: AdminParentDetail }) {
           <Section icon={<Layers size={12} />} title="家长看到的深度评估报告">
             <div className="space-y-2">
               <p className="text-[10px] text-brand-charcoal/40">产生时间：{formatDateTime(parent.t2Report.createdAt)}</p>
+              <NextStepRow findings={parent.t2Report.findings} />
               <div className="-mx-2">
                 <T2ReportSnapshot entry={parent.t2Report} childName={parent.childName ?? undefined} />
               </div>
@@ -1095,6 +1097,21 @@ export function ParentReports({ parent }: { parent: AdminParentDetail }) {
         </TabPanel>
       )}
     </>
+  );
+}
+
+/** 報告結尾「接下来可以做什么」算出來的結果與原因（`T2_NEXT_STEPS`）；快照沒有這一欄就不畫。 */
+function NextStepRow({ findings }: { findings: object }) {
+  const line = nextStepLine(findings);
+  if (!line) return null;
+  return (
+    <p id="admin-t2-next-step" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-brand-stone/40 bg-brand-cream/30 px-3 py-2 text-xs text-brand-charcoal">
+      <span>下一步：<b className="text-brand-forest">{line.result}</b></span>
+      {line.reasons.map(r => (
+        <span key={r} className="rounded-full border border-brand-stone/60 bg-white px-2 py-0.5">{r}</span>
+      ))}
+      {line.missing.length > 0 && <span className="text-brand-charcoal/80">未做完：{line.missing.join('、')}</span>}
+    </p>
   );
 }
 

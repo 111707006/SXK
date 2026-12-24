@@ -22,6 +22,8 @@ interface ImportMetaEnv {
   readonly VITE_DESKTOP_LAYOUT?: string;
   /** 後台「后台帐号」併進「合作单位」（`1`／`0`；不設＝關，只在專案 A 開了合作單位時）。見 `src/productConfig.ts` 的 `features.adminUnitsMerged`。 */
   readonly VITE_ADMIN_UNITS_MERGED?: string;
+  /** 新版後台（`1`／`0`；不設＝關，三個系統都適用）。見 `src/productConfig.ts` 的 `features.adminV2`。 */
+  readonly VITE_ADMIN_V2?: string;
   /** 成人篩查：`adhd.` 子網域先選「儿少／成人」（`src/adhd/AdhdShell.tsx`，2026-12-13）。只收 `1`。 */
   readonly VITE_ADHD_AGE_HOME?: string;
 

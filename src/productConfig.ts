@@ -301,6 +301,11 @@ export interface ProductProfile {
      * B 的建置不讀它（永遠 false）。家長端不吃這個開關。
      */
     adminUnitsMerged: boolean;
+    /**
+     * 新版後台（docs/specs/admin-redesign-2026-12-25.md）：**建置期**開關 `VITE_ADMIN_V2`，預設關、只有明講 `1` 才開。
+     * 三個系統都適用（外框同一套，入口照各自有的分頁）。家長端不吃這個開關。
+     */
+    adminV2: boolean;
   };
 }
 
@@ -393,6 +398,7 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
       ui1022: UI_1022_A,
       desktopLayout: import.meta.env.VITE_DESKTOP_LAYOUT === '1',
       adminUnitsMerged: import.meta.env.VITE_ADMIN_UNITS_MERGED === '1',
+      adminV2: import.meta.env.VITE_ADMIN_V2 === '1',
     },
   },
 
@@ -484,6 +490,7 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
       desktopLayout: import.meta.env.VITE_DESKTOP_LAYOUT === '1',
       // B 不讀（合作公司照舊兩個分頁）。
       adminUnitsMerged: false,
+      adminV2: import.meta.env.VITE_ADMIN_V2 === '1',
     },
   },
 
@@ -562,6 +569,7 @@ const PROFILES: Record<ProductMode, ProductProfile> = {
       ui1022: false,
       desktopLayout: false,
       adminUnitsMerged: false,
+      adminV2: import.meta.env.VITE_ADMIN_V2 === '1',
     },
   },
 };

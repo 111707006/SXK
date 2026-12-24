@@ -73,6 +73,8 @@ if (PRODUCT.mode === 'full' && PRODUCT.features.ledo && path === '/') {
  * `index.css` 依它換一套色票；後台不掛，照舊。render 之前就掛，第一格就是對的顏色。
  */
 if (PRODUCT.features.ledo && !isAdmin) document.documentElement.dataset.ui = 'ledo';
+// 深色底改深咖啡色（客戶 12/24，色票在 index.css）：只有專案 A；篩查系統照舊。
+if (PRODUCT.mode === 'full' && PRODUCT.features.ledo && !isAdmin) document.documentElement.dataset.dark = 'coffee';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -157,6 +157,10 @@ const PARENT_FACING_FILES = [
   'src/desktop/DesktopShell.tsx',
   // 2026-10-23（客戶 10/22，issue #78）：1022 的家長端用字表。之後幾張票的畫面都從這裡取字。
   'src/wording1022.ts',
+  // 2026-12-25：跨站免重新登入（成人篩查的落地與同意頁）的字。
+  'src/sso/ssoClient.ts',
+  'src/sso/openSsoLink.ts',
+  'src/adhd/SsoConsent.tsx',
   'src/components/OutOfRangeCard.tsx',
   'src/components/T1SupplementStep.tsx',
   'src/utils/t1Supplement.ts',

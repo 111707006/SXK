@@ -667,7 +667,9 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
       }
       // 列印頁呼叫的是同一支端點，所以詳情與列印拿到的是同一份快照。
       if (hooks.t2Reports) detail.t2Report = await store.latestT2Findings(condition, id);
-      res.json({ parent: detail });
+      // 訓練狀態（同列表那一格）：新版後台的詳情可以直接用網址打開，不能只靠列表那一列帶。
+      const [parent] = hooks.trainingStatus ? await withTrainingBadges(condition, [detail], hooks.trainingStatus.freeAccess) : [detail];
+      res.json({ parent });
     } catch (err: any) {
       console.error('[Admin] getParentDetail failed:', err.message);
       res.status(500).json({ error: '读取家长资料失败。' });

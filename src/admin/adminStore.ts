@@ -596,9 +596,21 @@ export async function getParentDetail(
 ): Promise<ParentDetail | null> {
   const p = requirePool();
   const scope = companyWhereSql(condition);
+  // 服務關係（同 `listParents`）：詳情可以直接用網址打開（新版後台），不能只靠列表那一列帶。
+  const byService = condition.byService === true;
+  const serviceColumns = byService
+    ? `1 AS service_basis, cur.company_id AS cur_company_id, cur.referrer_id AS cur_referrer_id,
+            sc.name AS service_company_name, sref.name AS service_referrer_name, chn.name AS screening_company_name,`
+    : '';
+  const serviceJoins = byService
+    ? `LEFT JOIN service_relations cur ON cur.user_id = u.id
+       LEFT JOIN companies sc ON sc.id = cur.company_id
+       LEFT JOIN referrers sref ON sref.id = cur.referrer_id
+       LEFT JOIN companies chn ON chn.id = u.company_id`
+    : '';
 
   const [rows] = await p.execute(
-    `SELECT u.id, u.email, u.phone, u.company_id, u.created_at,
+    `SELECT ${serviceColumns} u.id, u.email, u.phone, u.company_id, u.created_at,
             ud.child, ud.completed_scores, ud.report_history, ud.updated_at AS screened_at,
             (SELECT COUNT(*) FROM expert_bookings b WHERE b.user_id = u.id) AS booking_count,
             (SELECT MAX(i.sent_at) FROM handoff_invites i WHERE i.user_id = u.id AND i.status = 'sent') AS last_invited_at,
@@ -608,6 +620,7 @@ export async function getParentDetail(
               ORDER BY h.created_at, h.id LIMIT 1) AS handoff_first_company
        FROM users u
        LEFT JOIN user_data ud ON ud.user_id = u.id
+       ${serviceJoins}
       WHERE ${scope.sql} AND u.id = ?
       LIMIT 1`,
     [...scope.params, parentId]

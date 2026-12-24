@@ -53,12 +53,18 @@ export default function TrainingPanel({
   readOnly = false,
   serviceRelations = false,
   canRemoveRelation = false,
+  refreshKey = 0,
+  onOpenParent,
 }: {
   onError: (view: AdminErrorView) => void;
   /** 推薦人：不能導出、詳情不能刪除與列印（同「我的家长」）。 */
   readOnly?: boolean;
   serviceRelations?: boolean;
   canRemoveRelation?: boolean;
+  /** 新版後台：詳情那一頁改過東西，回到列表要重讀。 */
+  refreshKey?: number;
+  /** 新版後台：點一列到詳情那一頁；沒給就照舊開抽屜。 */
+  onOpenParent?: (userId: number) => void;
 }) {
   const [filter, setFilter] = useState<TrainingFilter>('all');
   const [sort, setSort] = useState<TrainingSort>('follow_up');
@@ -81,8 +87,8 @@ export default function TrainingPanel({
   }, [typed]);
 
   const options: TrainingOptions = { filter, sort, q };
-  const load = useCallback(() => adminApi.trainingStatus(options, page), [filter, sort, q, page]);
-  const { data, loading, failure, reload } = useAsyncData(load, [filter, sort, q, page], onError);
+  const load = useCallback(() => adminApi.trainingStatus(options, page), [filter, sort, q, page, refreshKey]);
+  const { data, loading, failure, reload } = useAsyncData(load, [filter, sort, q, page, refreshKey], onError);
   const pick = (next: TrainingFilter) => {
     setFilter(next);
     setPage(1);
@@ -175,7 +181,7 @@ export default function TrainingPanel({
           <Empty counts={data.counts} filtered={filter !== 'all' || q !== ''} onClear={() => { pick('all'); setTyped(''); setQ(''); }} />
         ) : (
           <div className={loading ? 'opacity-50' : ''} aria-busy={loading}>
-            <Table rows={data.rows} today={data.today} freeAccess={data.freeAccess} showReferrer={showReferrer} onOpen={setOpen} />
+            <Table rows={data.rows} today={data.today} freeAccess={data.freeAccess} showReferrer={showReferrer} onOpen={row => (onOpenParent ? onOpenParent(row.userId) : setOpen(row))} />
             <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-brand-charcoal/60">
               <span>
                 共 {data.total} 位{lastPage > 1 && `，第 ${data.page}／${lastPage} 页`}

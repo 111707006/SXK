@@ -59,6 +59,9 @@ import MyCouponsBlock from './panels/MyCouponsBlock';
 import { ReferrerCouponsBlock, useCouponBatches } from './panels/CouponsPanel';
 import RevenueSplitPanel from './panels/RevenueSplitPanel';
 import ProxyPanel from './panels/ProxyPanel';
+import AdminShellV2 from './v2/AdminShellV2';
+import ParentTab from './v2/ParentTab';
+import { useParentRoute, withoutParent } from './v2/parentRoute';
 // 成人 ADHD 的受評者列表：只有 adhd 的建置用得到，lazy 讓 A、B 的後台不多載一份。
 const AdhdPeoplePanel = lazy(() => import('../adhd/AdhdPeoplePanel'));
 
@@ -125,6 +128,8 @@ export default function AdminApp() {
   return <AdminCenter />;
 }
 
+const V2 = PRODUCT.features.adminV2;
+
 function AdminCenter() {
   const [identity, setIdentity] = useState<AdminIdentityView | null>(null);
   const [companies, setCompanies] = useState<AdminCompany[]>([]);
@@ -135,6 +140,8 @@ function AdminCenter() {
   const [requestedTab, setRequestedTab] = useState(() => tabFromSearch(window.location.search));
   const [switching, setSwitching] = useState(false);
   const [shape, setShape] = useState<AdminCenterShape>(BUILD_SHAPE);
+  // 新版後台（`VITE_ADMIN_V2`）：家長詳情是一頁，寫在網址上（`&parent=12&part=t1`）。
+  const parentRoute = useParentRoute();
 
   const boot = useCallback(async () => {
     if (!getAdminToken()) {
@@ -192,9 +199,10 @@ function AdminCenter() {
   }, [identity, requestedTab, activeTab]);
 
   function selectTab(next: AdminTabId) {
-    if (next !== activeTab) {
-      window.history.pushState(null, '', tabHref(window.location, next));
+    if (next !== activeTab || parentRoute.parentId !== null) {
+      window.history.pushState(null, '', tabHref(withoutParent(window.location), next));
       setRequestedTab(next);
+      if (parentRoute.parentId !== null) parentRoute.leave();
     }
     window.scrollTo(0, 0);
   }
@@ -226,6 +234,7 @@ function AdminCenter() {
     try {
       // token 由 adminApi 自己輪替 —— 這裡拿到的 identity 與新 token 是同一個視野。
       const result = await adminApi.selectCompany(selection);
+      if (parentRoute.parentId !== null) parentRoute.leave();
       setIdentity(result.identity);
     } catch (err) {
       handleError(toErrorView(err));
@@ -248,7 +257,8 @@ function AdminCenter() {
     setCompanies([]);
     setNotice(null);
     // 下一個登入的人從自己的第一頁開始，不接著看上一個人停的那一頁。
-    window.history.replaceState(null, '', tabHref(window.location, null));
+    window.history.replaceState(null, '', tabHref(withoutParent(window.location), null));
+    parentRoute.leave();
     setRequestedTab(null);
   }
 
@@ -311,6 +321,8 @@ function AdminCenter() {
     ? '那些是现在没有由任何合作单位服务的家长'
     : `那些是没有从合作${unitWord}连结进站的${personWord}`;
 
+  const parentTab = V2 && !shape.adhd && (activeTab === 'parents' || activeTab === 'training');
+
   const scope: ScopeSwitch | undefined = showCompanySwitcher(current, shape)
     ? {
         value: scopeValue(current),
@@ -337,6 +349,7 @@ function AdminCenter() {
         onSelect: selectTab,
         onSignOut: signOut,
       }}
+      detailOpen={parentTab && parentRoute.parentId !== null}
     >
       {notice && (
         <div className="mb-4">
@@ -364,7 +377,21 @@ function AdminCenter() {
               <AdhdPeoplePanel onError={handleError} isGlobal={current.role === 'global_admin'} />
             </LazyBoundary>
           )}
-          {activeTab === 'parents' && !shape.adhd && (
+          {parentTab && (
+            <ParentTab
+              key={activeTab}
+              tab={activeTab as 'parents' | 'training'}
+              route={parentRoute}
+              onError={handleError}
+              canInvite={current.role === 'global_admin' && PRODUCT.features.handoff === 'send'}
+              showSource={PRODUCT.features.handoff === 'receive' && current.role !== 'referrer'}
+              readOnly={current.role === 'referrer'}
+              serviceRelations={shape.serviceRelations === true}
+              canRemoveRelation={current.role === 'global_admin'}
+              showTraining={isProjectA(shape) && shape.trainingStatus === true}
+            />
+          )}
+          {activeTab === 'parents' && !shape.adhd && !parentTab && (
             // B→A 交接的邀請簡訊（ADR-0009）只有專案 B 的全域管理員發得了，合作公司帳號看不到。
             <ParentsPanel
               onError={handleError}
@@ -376,7 +403,7 @@ function AdminCenter() {
               showTraining={isProjectA(shape) && shape.trainingStatus === true}
             />
           )}
-          {activeTab === 'training' && (
+          {activeTab === 'training' && !parentTab && (
             <TrainingPanel
               onError={handleError}
               readOnly={current.role === 'referrer'}
@@ -466,7 +493,8 @@ function scopeValue(identity: AdminIdentityView): string {
 }
 
 /** `nav` 給了才有導覽：載入中、不可用、登入這三個畫面沒有。內容上限 1680px：超寬螢幕上一列拉太長會對不到同一行。 */
-function Shell({ nav, children }: { nav?: AdminNavProps; children: React.ReactNode }) {
+function Shell({ nav, detailOpen = false, children }: { nav?: AdminNavProps; detailOpen?: boolean; children: React.ReactNode }) {
+  if (V2 && nav) return <AdminShellV2 nav={nav} detailOpen={detailOpen} footer={<BeianFooter />}>{children}</AdminShellV2>;
   const width = nav ? 'max-w-[1680px]' : 'mx-auto max-w-6xl';
   const page = (
     <div className={`min-w-0 flex-1 px-4 py-6 sm:px-6 ${nav ? '' : 'sm:py-8'}`}>

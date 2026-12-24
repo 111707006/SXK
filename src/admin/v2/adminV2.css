@@ -1,0 +1,30 @@
+/*
+ * 新版後台的字級與灰字（docs/specs/admin-redesign-2026-12-25.md）：內文 14px、最小 12px、灰字夠深。
+ * 舊的各個分頁大量寫死 10–12px 與很淡的灰；在外框改一次，不必每一頁去改，關掉 VITE_ADMIN_V2 就回到原樣。
+ * 報告本體（.admin-report）是家長看到的那一份，照家長端的字級畫，不放大。
+ */
+.admin-v2 {
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.55;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.5;
+}
+.admin-v2 .text-\[10px\] { font-size: 0.75rem; }
+.admin-v2 .text-\[11px\] { font-size: 0.8125rem; }
+.admin-v2 .text-\[13px\] { font-size: 0.875rem; }
+.admin-v2 :is(.text-brand-charcoal\/35, .text-brand-charcoal\/40, .text-brand-charcoal\/45, .text-brand-charcoal\/50, .text-brand-charcoal\/55, .text-brand-charcoal\/60, .text-brand-charcoal\/70) {
+  color: color-mix(in srgb, var(--color-brand-charcoal) 80%, white);
+}
+
+.admin-v2 .admin-report {
+  --text-xs: 0.75rem;
+  --text-xs--line-height: calc(1 / 0.75);
+  --text-sm: 0.875rem;
+  --text-sm--line-height: calc(1.25 / 0.875);
+}
+
+/* 手指按得到：手機上輸入框與按鈕至少 44px；輸入框 16px，iOS 才不會一點就放大畫面。 */
+@media (max-width: 767px) {
+  .admin-v2 main :is(button, select, input:not([type='checkbox'], [type='radio'], [type='file'])):not(.admin-report *) { min-height: 44px; }
+  .admin-v2 :is(input, select, textarea) { font-size: 1rem; }
+}

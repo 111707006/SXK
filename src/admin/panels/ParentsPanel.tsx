@@ -357,7 +357,7 @@ export default function ParentsPanel({
  * 「发送邀请简讯」那一條（ADR-0009；使用者 2026-09-28：後台一次發送）。按下先確認一次（會真的發簡訊、
  * 要付費），確認後把勾選的人切成一批一批送，最後說清楚送了幾位、跳過幾位（為什麼）、失敗幾位。
  */
-function InviteBar({
+export function InviteBar({
   config,
   selectedIds,
   eligibleCount,
@@ -750,13 +750,16 @@ const DETAIL_PANEL = 'min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contai
  * 後台成員的心智模型多半是「刪掉這筆列表項目」。掃碼帶走的報告連結從此 404、
  * 付費解鎖的權益一併消失 —— 這兩件事不寫出來沒有人會想到。
  */
-function DeleteParentModal({
+export function DeleteParentModal({
   parent,
+  typedConfirm = true,
   onCancel,
   onDeleted,
   onError,
 }: {
   parent: AdminParentDetail;
+  /** 新版後台（`VITE_ADMIN_V2`，使用者 2026-12-25）：按一次確認就刪，不用照著打字。 */
+  typedConfirm?: boolean;
   onCancel: () => void;
   onDeleted: () => void;
   onError: (view: AdminErrorView) => void;
@@ -768,7 +771,7 @@ function DeleteParentModal({
 
   const activeBookings = parent.bookings.filter(b => isBookingInProgress(b.status));
   const reportCount = screeningReportCount(parent.reportHistory);
-  const ready = matchesChallenge(challenge, typed);
+  const ready = !typedConfirm || matchesChallenge(challenge, typed);
 
   async function confirm() {
     if (!ready || busy) return;
@@ -845,19 +848,22 @@ function DeleteParentModal({
             </p>
           )}
 
-          <Field label="确认" hint={challenge.prompt}>
-            <TextInput
-              value={typed}
-              onChange={e => setTyped(e.target.value)}
-              placeholder={challenge.kind === 'phone' ? '末四码' : ''}
-              autoFocus
-            />
-          </Field>
+          {typedConfirm && (
+            <Field label="确认" hint={challenge.prompt}>
+              <TextInput
+                value={typed}
+                onChange={e => setTyped(e.target.value)}
+                placeholder={challenge.kind === 'phone' ? '末四码' : ''}
+                autoFocus
+              />
+            </Field>
+          )}
 
           {failure && <ErrorNote message={failure} />}
 
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={onCancel} disabled={busy}>
+            {/* 不用打字時焦點先落在「取消」：一按 Enter 就刪掉的話，等於沒有確認。 */}
+            <Button variant="ghost" onClick={onCancel} disabled={busy} autoFocus={!typedConfirm}>
               取消
             </Button>
             <Button variant="danger" busy={busy} disabled={!ready} onClick={() => void confirm()}>
@@ -870,7 +876,7 @@ function DeleteParentModal({
   );
 }
 
-function ContactSection({ parent }: { parent: AdminParentDetail }) {
+export function ContactSection({ parent }: { parent: AdminParentDetail }) {
   return (
     <Section icon={<Phone size={12} />} title="联络方式">
       <dl className="grid gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2">
@@ -888,7 +894,7 @@ function ContactSection({ parent }: { parent: AdminParentDetail }) {
   );
 }
 
-function BookingsSection({ parent }: { parent: AdminParentDetail }) {
+export function BookingsSection({ parent }: { parent: AdminParentDetail }) {
   return (
     <Section icon={<Calendar size={12} />} title="专家预约">
       {parent.bookings.length === 0 ? (
@@ -938,7 +944,11 @@ function BookingsSection({ parent }: { parent: AdminParentDetail }) {
 type ReportView = 'screening' | 't1' | 't2';
 
 /** 「历史报告」那一頁：兩份報告都很長，一次只看一份。 */
-export function ParentReports({ parent }: { parent: AdminParentDetail }) {
+export function ParentReports({ parent, withDeep = true }: {
+  parent: AdminParentDetail;
+  /** 新版後台把深度評估分到另一顆按鈕，這裡就不再擺那一份。 */
+  withDeep?: boolean;
+}) {
   const { noWeeklyPlan } = useReportLayout();
   const mall = useMall();
   const [view, setView] = useState<ReportView>('screening');
@@ -974,7 +984,7 @@ export function ParentReports({ parent }: { parent: AdminParentDetail }) {
           { id: 'screening', label: '九维筛查结果' },
           { id: 't1', label: '综合发展评估报告' },
           // 沒做過深度評估、或這個系統沒有這一項：不擺，不留空殼
-          ...(parent.t2Report ? [{ id: 't2' as const, label: '深度评估报告' }] : []),
+          ...(withDeep && parent.t2Report ? [{ id: 't2' as const, label: '深度评估报告' }] : []),
         ]}
       />
 
@@ -1063,7 +1073,7 @@ export function ParentReports({ parent }: { parent: AdminParentDetail }) {
                 抽屜比家長的手機窄，而報告本體是照手機排的。`-mx-2` 把它撐回卡片邊緣，
                 讓九宮格在這個寬度下仍排得成三欄。
               */}
-              <div className="-mx-2">
+              <div className="admin-report -mx-2">
                 <ReportBody
                   childName={latestReport.childName}
                   scores={latestReport.scores}
@@ -1086,20 +1096,28 @@ export function ParentReports({ parent }: { parent: AdminParentDetail }) {
         只讀 —— 生成、預約、線上干預是家長的動作，不給 `actions` 就不出。沒做過（`null`）或專案 B
         （沒有這一欄）整段不出，不留空區塊。
       */}
-      {parent.t2Report && (
+      {withDeep && parent.t2Report && (
         <TabPanel idBase="parent-reports" id="t2" active={view === 't2'}>
-          <Section icon={<Layers size={12} />} title="家长看到的深度评估报告">
-            <div className="space-y-2">
-              <p className="text-[10px] text-brand-charcoal/40">产生时间：{formatDateTime(parent.t2Report.createdAt)}</p>
-              <NextStepRow findings={parent.t2Report.findings} />
-              <div className="-mx-2">
-                <T2ReportSnapshot entry={parent.t2Report} childName={parent.childName ?? undefined} />
-              </div>
-            </div>
-          </Section>
+          <DeepReport parent={parent} />
         </TabPanel>
       )}
     </>
+  );
+}
+
+/** 最新一份深度評估報告（只讀）；沒做過就什麼都不畫。 */
+export function DeepReport({ parent }: { parent: AdminParentDetail }) {
+  if (!parent.t2Report) return null;
+  return (
+    <Section icon={<Layers size={12} />} title="家长看到的深度评估报告">
+      <div className="space-y-2">
+        <p className="text-[10px] text-brand-charcoal/40">产生时间：{formatDateTime(parent.t2Report.createdAt)}</p>
+        <NextStepRow findings={parent.t2Report.findings} />
+        <div className="admin-report -mx-2">
+          <T2ReportSnapshot entry={parent.t2Report} childName={parent.childName ?? undefined} />
+        </div>
+      </div>
+    </Section>
   );
 }
 

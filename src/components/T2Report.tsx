@@ -217,7 +217,7 @@ export default function T2Report({ onBack, onBookService, childName, generateOnO
       className={`print:hidden flex items-center gap-1.5 text-xs font-semibold text-brand-charcoal hover:text-brand-forest transition ${busy ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
     >
       <ArrowLeft size={16} />
-      返回问卷清单
+      {reportId === null ? '返回问卷清单' : '返回评估报告'}
     </button>
   );
 

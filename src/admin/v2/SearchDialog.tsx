@@ -15,8 +15,8 @@ export interface SearchDialogProps {
   /** 現在的視野叫什麼、換了就重找。 */
   scopeLabel: string;
   scopeId: string;
-  /** 能找單位的（全域管理員）才給。 */
-  withUnits: boolean;
+  /** 能找單位的（全域管理員）才給：這個系統叫「单位」還是「公司」。 */
+  unitNoun?: string;
   /** 看單一單位的全域管理員才給：改到全部单位找。 */
   searchAll?: { label: string; onClick: () => void };
   unitName?: (companyId: number | null) => string;
@@ -26,7 +26,7 @@ export interface SearchDialogProps {
   onClose: () => void;
 }
 
-export default function SearchDialog({ scopeLabel, scopeId, withUnits, searchAll, unitName, onOpenParent, onOpenUnit, onError, onClose }: SearchDialogProps) {
+export default function SearchDialog({ scopeLabel, scopeId, unitNoun, searchAll, unitName, onOpenParent, onOpenUnit, onError, onClose }: SearchDialogProps) {
   const input = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState('');
   const [result, setResult] = useState<AdminSearchResult | null>(null);
@@ -73,7 +73,7 @@ export default function SearchDialog({ scopeLabel, scopeId, withUnits, searchAll
         <label className="relative block">
           <span className="sr-only">搜索</span>
           <Search size={16} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand-charcoal/80" />
-          <TextInput ref={input} type="search" value={typed} maxLength={SEARCH_MAX} onChange={e => setTyped(e.target.value)} placeholder={withUnits ? '孩子姓名、手机号、单位' : '孩子姓名、手机号'} className="min-h-11 pl-9 pr-9" />
+          <TextInput ref={input} type="search" value={typed} maxLength={SEARCH_MAX} onChange={e => setTyped(e.target.value)} placeholder={['孩子姓名', '手机号', unitNoun].filter(Boolean).join('、')} className="min-h-11 pl-9 pr-9" />
           {busy && <Loader2 size={16} aria-label="搜索中" className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-brand-charcoal/80" />}
         </label>
         <p className="mt-2 text-[13px] text-brand-charcoal/80">手机号至少打 {PHONE_SEARCH_MIN} 位，后 {PHONE_SEARCH_MIN} 位也可以。</p>
@@ -81,8 +81,8 @@ export default function SearchDialog({ scopeLabel, scopeId, withUnits, searchAll
 
       {failure && <ErrorNote message={failure} />}
       {result && result.units.length > 0 && (
-        <Group title="单位">
-          {result.units.map(u => <Row key={u.id} title={u.name} note={u.active ? '看这个单位' : '已停用'} onClick={() => onOpenUnit(u.id)} />)}
+        <Group title={unitNoun ?? '单位'}>
+          {result.units.map(u => <Row key={u.id} title={u.name} note={u.active ? `看这个${unitNoun}` : '已停用'} onClick={() => onOpenUnit(u.id)} />)}
         </Group>
       )}
       {result && result.parents.length > 0 && (

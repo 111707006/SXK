@@ -34,11 +34,13 @@ export interface ParentsListProps {
   showTraining: boolean;
   /** 「全部单位」（ADR-0025）：每一位寫出單位；匯總、導出、邀請要先選一個單位。看單一單位時不給。 */
   unitName?: (companyId: number | null) => string;
+  /** 這個系統叫「单位」還是「公司」。 */
+  unitNoun: string;
   /** 从总览点「看全部」来的：一進來就篩好。 */
   show?: OverviewTodoKey | null;
 }
 
-export default function ParentsListV2({ onError, onOpenParent, refreshKey, canInvite, showSource, readOnly, serviceRelations, showTraining, unitName, show }: ParentsListProps) {
+export default function ParentsListV2({ onError, onOpenParent, refreshKey, canInvite, showSource, readOnly, serviceRelations, showTraining, unitName, unitNoun, show }: ParentsListProps) {
   const [sort, setSort] = useState<Sort>('newest');
   const [booked, setBooked] = useState<Booked>(show === 'contact' ? 'not_booked' : 'all');
   const [assigned, setAssigned] = useState<'all' | 'unassigned'>(show === 'unassigned' ? 'unassigned' : 'all');
@@ -96,7 +98,7 @@ export default function ParentsListV2({ onError, onOpenParent, refreshKey, canIn
         )}
       </div>
 
-      {unitName && <p className="-mt-2 mb-4 text-[13px] text-brand-charcoal/80">手机号只显示头尾，打开那一位才看得到完整的，每次打开会留纪录。汇总与导出要先选一个单位。</p>}
+      {unitName && <p className="-mt-2 mb-4 text-[13px] text-brand-charcoal/80">打开一位才看得到手机号，每次打开会留纪录。汇总与导出要先选一个{unitNoun}。</p>}
 
       <div className="mb-3 grid grid-cols-2 gap-2 md:flex md:flex-wrap">
         {view === 'list' && (
@@ -168,7 +170,7 @@ export default function ParentsListV2({ onError, onOpenParent, refreshKey, canIn
                       <Th>孩子</Th>
                       <Th>筛查结果</Th>
                       {showTraining && <Th>居家训练</Th>}
-                      {serviceRelations ? <Th>{readOnly ? '筛查渠道' : unitName ? '单位与推荐人' : '推荐人'}</Th> : unitName && <Th>单位</Th>}
+                      {serviceRelations ? <Th>{readOnly ? '筛查渠道' : unitName ? '单位与推荐人' : '推荐人'}</Th> : unitName && <Th>{unitNoun}</Th>}
                       <Th>最近筛查</Th>
                       <Th>预约</Th>
                       {inviting && <Th>深度评估邀请</Th>}

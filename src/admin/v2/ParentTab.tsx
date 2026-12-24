@@ -21,10 +21,11 @@ export interface ParentTabProps {
   showTraining: boolean;
   /** 「全部单位」才給（ADR-0025）。 */
   unitName?: (companyId: number | null) => string;
+  unitNoun: string;
   show: OverviewTodoKey | null;
 }
 
-export default function ParentTab({ tab, route, onError, canInvite, showSource, readOnly, serviceRelations, canRemoveRelation, showTraining, unitName, show }: ParentTabProps) {
+export default function ParentTab({ tab, route, onError, canInvite, showSource, readOnly, serviceRelations, canRemoveRelation, showTraining, unitName, unitNoun, show }: ParentTabProps) {
   const { parentId, part, openParent, openPart, closePart, closeParent, leave } = route;
   const [refreshKey, setRefreshKey] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
@@ -55,7 +56,7 @@ export default function ParentTab({ tab, route, onError, canInvite, showSource, 
       <div hidden={showing}>
         {notice && <p role="status" className="mb-4 rounded-xl border border-brand-moss/40 bg-white px-4 py-3 text-xs text-brand-forest">{notice}</p>}
         {tab === 'parents' ? (
-          <ParentsListV2 onError={onError} onOpenParent={open} refreshKey={refreshKey} canInvite={canInvite} showSource={showSource} readOnly={readOnly} serviceRelations={serviceRelations} showTraining={showTraining} unitName={unitName} show={show} />
+          <ParentsListV2 onError={onError} onOpenParent={open} refreshKey={refreshKey} canInvite={canInvite} showSource={showSource} readOnly={readOnly} serviceRelations={serviceRelations} showTraining={showTraining} unitName={unitName} unitNoun={unitNoun} show={show} />
         ) : (
           <TrainingPanel onError={onError} readOnly={readOnly} unitName={unitName} initialFilter={show === 'silent' || show === 'not_started' || show === 'expiring' ? show : undefined} serviceRelations={serviceRelations} canRemoveRelation={canRemoveRelation} refreshKey={refreshKey} onOpenParent={open} />
         )}

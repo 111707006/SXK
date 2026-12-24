@@ -31,6 +31,7 @@ import {
   tabNeedsCompany,
   tabNeedsOneUnit,
   unassignedLabel,
+  unitNoun,
   unitsMergedView,
   visibleTabs,
   type AdminErrorView,
@@ -391,7 +392,7 @@ function AdminCenter() {
         <SearchDialog
           scopeLabel={selectionLabel(current, companies, shape)}
           scopeId={scopeKey(current, shape)}
-          withUnits={showCompanySwitcher(current, shape)}
+          unitNoun={showCompanySwitcher(current, shape) ? unitNoun(shape) : undefined}
           searchAll={scope && !allUnits ? { label: `在${allUnitsLabel(shape)}里找`, onClick: () => void switchScope('all') } : undefined}
           unitName={unitName}
           onOpenParent={id => openParentIn('parents', id)}
@@ -452,6 +453,7 @@ function AdminCenter() {
               canRemoveRelation={current.role === 'global_admin'}
               showTraining={isProjectA(shape) && shape.trainingStatus === true}
               unitName={unitName}
+              unitNoun={unitNoun(shape)}
               show={readShow(window.location.search)}
             />
           )}

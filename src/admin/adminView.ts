@@ -43,7 +43,8 @@ export type AdminScreen =
 
 /** 「全部單位」（ADR-0025）在選單與畫面上叫什麼。 */
 const ALL_VALUE = 'all';
-export const allUnitsLabel = (shape: AdminCenterShape) => (unitsEnabled(shape) ? '全部单位' : '全部公司');
+export const unitNoun = (shape: AdminCenterShape): '单位' | '公司' => (unitsEnabled(shape) ? '单位' : '公司');
+export const allUnitsLabel = (shape: AdminCenterShape) => `全部${unitNoun(shape)}`;
 export const isAllUnitsView = (identity: AdminIdentityView) => identity.role === 'global_admin' && identity.selection?.kind === 'all';
 
 /**

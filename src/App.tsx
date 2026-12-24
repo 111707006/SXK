@@ -26,6 +26,7 @@ import PromoBanner from './components/PromoBanner';
  */
 const AssessmentPanel = lazy(() => import('./components/AssessmentPanel'));
 const WearablesMall = lazy(() => import('./components/WearablesMall'));
+const MallPage = lazy(() => import('./mall/MallPage'));
 const LanguageSpecialAssessment = lazy(() => import('./components/LanguageSpecialAssessment'));
 const SpecializedReportView = lazy(() => import('./components/SpecializedReportView'));
 const Paywall = lazy(() => import('./components/Paywall'));
@@ -67,6 +68,7 @@ import { isInT1Range } from './t1Data';
 import LedoReportLibrary from './components/ledo/LedoReportLibrary';
 
 import LazyBoundary from './components/LazyBoundary';
+import { useMall } from './mall/useMall';
 import { generateSpecializedReportRecord } from './utils/reportUtils';
 import { formatAge, refreshChildAge } from './utils/dateUtils';
 import { ageBandDrift, latestAssessedAgeMonth } from './utils/ageBandDrift';
@@ -143,6 +145,8 @@ export default function App() {
   /** 家長在首頁開關問到之前自己按過「评估面板」：問到之後不把他換回首頁。 */
   const dashboardChosenRef = useRef(false);
   const homeV2 = PRODUCT.features.home && homeConfigOn;
+  /** 商城商品（`MALL_V2`）：開著時原來的商城、假訂單都不出現；有啟用中的商品，導覽列才有「商城」。 */
+  const mall = useMall();
   /** A 開了合作公司（`A_COMPANIES`，#90）：頁首要畫家長歸屬那家的徽章。由同一支 `/api/home/config` 帶回來。 */
   const [companiesOn, setCompaniesOn] = useState(false);
   /** 未登入時：開關開著先給首頁；點了卡或「登录／注册」才是登入頁。 */
@@ -1165,7 +1169,7 @@ export default function App() {
           onClick: () => { setCurrentView('training'); setSelectedDimensionId(null); },
         }]
       : []),
-    ...(PRODUCT.features.mall
+    ...(PRODUCT.features.mall && !mall.on || mall.products.length > 0
       ? [{
           key: 'mall', id: 'nav-mall-btn', label: '商城', short: '商城', icon: ShoppingBag,
           active: currentView === 'mall',
@@ -1333,7 +1337,7 @@ export default function App() {
             </div>
           </div>
 
-          {!PRODUCT.features.ui1022 && mallOrdersSection}
+          {!PRODUCT.features.ui1022 && !mall.on && mallOrdersSection}
 
           {/*
             兌換碼（使用者 2026-11-03：「加入口」）：免費期間家長登入就進得了居家訓練、不會被帶到訓練計劃頁，
@@ -1407,7 +1411,7 @@ export default function App() {
             )}
           </div>
 
-          {PRODUCT.features.ui1022 && mallOrdersSection}
+          {PRODUCT.features.ui1022 && !mall.on && mallOrdersSection}
 
           {/* 登录方式：綁定邮箱／手機號（ADR-0023，開關開著、已登入才畫） */}
           {emailLoginOn && authToken && <AccountBinding token={authToken} />}
@@ -2070,7 +2074,7 @@ export default function App() {
                         setCurrentView('report');
                         setActiveSpecializedRecordId(null);
                       }}
-                      onGoToMall={PRODUCT.features.mall ? () => {
+                      onGoToMall={PRODUCT.features.mall && !mall.on ? () => {
                         setCurrentView('mall');
                         setActiveSpecializedRecordId(null);
                       } : undefined}
@@ -2225,6 +2229,13 @@ export default function App() {
                     child={child}
                     onBack={() => setCurrentView('report')}
                   />
+                </LazyBoundary>
+              </div>
+            ) : currentView === 'mall' && (mall.on || !mall.ready) ? (
+              /* 商城商品（`MALL_V2`）。還沒問完先畫它的「正在读取」，不先露出原來那個付款是假的商城。 */
+              <div className="animate-fade-in">
+                <LazyBoundary>
+                  <MallPage />
                 </LazyBoundary>
               </div>
             ) : currentView === 'mall' && PRODUCT.features.mall ? (

@@ -100,9 +100,9 @@ describe('商城開關', () => {
 describe('個人中心', () => {
   it('1022：「已完成的评估成绩」排在商城訂單前面', () => {
     const app = readFileSync('src/App.tsx', 'utf8');
-    const before = app.indexOf('{!PRODUCT.features.ui1022 && mallOrdersSection}');
+    const before = app.indexOf('{!PRODUCT.features.ui1022 && !mall.on && mallOrdersSection}');
     const scoresAt = app.indexOf('已完成的评估成绩', before);
-    const after = app.indexOf('{PRODUCT.features.ui1022 && mallOrdersSection}');
+    const after = app.indexOf('{PRODUCT.features.ui1022 && !mall.on && mallOrdersSection}');
     expect(before).toBeGreaterThan(-1);
     expect(scoresAt).toBeGreaterThan(before);
     expect(after).toBeGreaterThan(scoresAt);

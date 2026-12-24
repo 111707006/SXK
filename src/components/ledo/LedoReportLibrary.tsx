@@ -1,6 +1,7 @@
+import { ArrowRight } from 'lucide-react';
 import type { AssessmentRecord } from '../../types';
 import { STATUS_WORDING } from '../../utils/statusWording';
-import { Avatar, Chip, Greeting, LEDO_ART, ListRow, PlayButton, SectionHead } from './ui';
+import { Avatar, Greeting, LEDO_ART, ListRow, SectionHead } from './ui';
 import { PRODUCT } from '../../productConfig';
 import { WORDING_1022 } from '../../wording1022';
 import { useDesktopLayout } from '../../desktop/useDesktopLayout';
@@ -9,15 +10,15 @@ import { statusWordingIn } from '../../i18n/common';
 import { replaceableArt, useHomeMedia } from '../../home/homeMediaClient';
 
 /**
- * Ledo 版報告庫（設計稿第 5 頁）：「这次的报告」插畫大卡（打開即時報告），下面一行一份歸檔報告。
+ * Ledo 版報告庫（設計稿第 5 頁）：「查看最新评估报告」插畫大卡（打開即時報告），下面一行一份歸檔報告。
  * 舊版的資料庫說明文字拿掉。設計稿的分類膠囊（筛查／深度评估／历次对照）先不做：這一頁只有篩查報告，
  * 深度評估的報告在 T2 那一頁 —— 放一排只有一顆能按的膠囊沒有意義。
  */
-export default function LedoReportLibrary({ childName, t1Count, history, onOpenLive, onOpenRecord }: {
+export default function LedoReportLibrary({ childName, t1Count, history: stored, onOpenLive, onOpenRecord }: {
   childName: string;
   /** 目前做了幾個方面的 T1（0＝還沒做，大卡不出） */
   t1Count: number;
-  /** 歸檔的 T1 報告（新的在前） */
+  /** 歸檔的 T1 報告（存的順序是舊的在前；這裡排成新的在前） */
   history: AssessmentRecord[];
   onOpenLive: () => void;
   onOpenRecord: (record: AssessmentRecord) => void;
@@ -26,11 +27,13 @@ export default function LedoReportLibrary({ childName, t1Count, history, onOpenL
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}/${d.getDate()}`;
   };
-  const latest = history[0];
+  // 新的在前；時間讀不出來的排最後（雲端同步回來的舊紀錄可能沒有這一欄）。
+  const timeOf = (r: AssessmentRecord) => Date.parse(r.createdAt) || 0;
+  const history = [...stored].sort((a, b) => timeOf(b) - timeOf(a));
   const desk = useDesktopLayout();
   const lang = useLang();
   const tr = trFor(lang);
-  // 「这次的报告」大卡的圖可以在後台換（客戶 2026-12-21，槽位 card_report）；沒設用內建的插畫。
+  // 「查看最新评估报告」大卡的圖可以在後台換（客戶 2026-12-21，槽位 card_report）；沒設用內建的插畫。
   const media = useHomeMedia();
   const reportArt = replaceableArt(media, m => m.cards.report, LEDO_ART.report);
 
@@ -42,9 +45,9 @@ export default function LedoReportLibrary({ childName, t1Count, history, onOpenL
           className={desk ? 'relative block aspect-[4/3] w-full overflow-hidden rounded-[32px] bg-ledo-ok text-left cursor-pointer transition hover:brightness-[0.98]' : 'relative block aspect-[4/3] w-full overflow-hidden rounded-[28px] bg-ledo-ok text-left cursor-pointer active:scale-[0.99] transition'}
         >
           {reportArt && <img src={reportArt} alt="" className="absolute inset-0 h-full w-full object-cover" />}
-          <span className="absolute inset-x-3 bottom-3 flex items-end justify-between gap-2">
-            <Chip tone="white">{tr('这次的报告', 'Latest report')}{latest ? ` · ${md(latest.createdAt)}` : ''} · {tr(`${t1Count}/9 个方面`, `${t1Count}/9 areas`)}</Chip>
-            <PlayButton />
+          {/* 客戶 12/24：拿掉「这次的报告 · 日期 · 9/9」與播放鈕，改成一顆大一點的白底按鈕（整張卡都能按，這裡只是樣子） */}
+          <span className={`absolute inline-flex items-center gap-2 rounded-full bg-white font-black text-ledo-ink shadow-[0_10px_24px_-12px_rgba(36,51,44,0.6)] ${desk ? 'bottom-5 right-5 px-7 py-4 text-lg' : 'bottom-3 right-3 px-5 py-3 text-base'}`}>
+            {tr('查看最新评估报告', 'View latest report')} <ArrowRight size={desk ? 20 : 18} strokeWidth={2.4} />
           </span>
         </button>
   );
@@ -79,7 +82,7 @@ export default function LedoReportLibrary({ childName, t1Count, history, onOpenL
   );
 
   if (desk) {
-    // 電腦版：左邊「这次的报告」大卡，右邊歷次報告清單。
+    // 電腦版：左邊「查看最新评估报告」大卡，右邊歷次報告清單。
     return (
       <div id="ledo-report-library" className="mx-auto w-full max-w-6xl space-y-5 text-left animate-fade-in">
         <div className="px-1"><Greeting small={tr(`${childName}的报告`, `${childName}'s reports`)} title={tr('评估报告', 'Reports')} /></div>

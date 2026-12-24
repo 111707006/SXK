@@ -66,7 +66,7 @@ describe('列與公開那一份', () => {
       row({ id: 5, slot: 'banner', sort_order: 1 }),
       // 訓練頁的計劃大卡（2026-12-21）：自己的一格，不跟 card_training 共用
       row({ id: 6, slot: 'card_plan', sort_order: 3 }), row({ id: 7, slot: 'card_plan', sort_order: 1, active: 0 }),
-      // 報告頁「这次的报告」大卡（2026-12-21）：自己的一格
+      // 報告頁「查看最新评估报告」大卡（2026-12-21）：自己的一格
       row({ id: 8, slot: 'card_report', sort_order: 2 }), row({ id: 9, slot: 'card_report', sort_order: 1, active: 0 }),
     ].map(r => homeMediaFromRow(r)!) as HomeMediaItem[];
     const pub = publicHomeMedia(items);

@@ -10,7 +10,7 @@
  * `card_plan`（客戶 2026-12-21）：線上家庭訓練頁入口那張計劃大卡（「查看{孩子名}的活动计划」）的圖，規則同上兩張；
  * 不在首頁上，但與它們同一張表、同一個公開端點（`cards.plan`）。與 `card_training` 分開上傳：兩處各換各的。
  *
- * `card_report`（客戶 2026-12-21）：「评估报告」頁「这次的报告」那張插畫大卡的圖（A、B 都有），規則同上；公開端點 `cards.report`。
+ * `card_report`（客戶 2026-12-21）：「评估报告」頁「查看最新评估报告」那張插畫大卡的圖（A、B 都有），規則同上；公開端點 `cards.report`。
  */
 export type HomeMediaSlot = 'splash' | 'banner' | 'card_t1' | 'card_training' | 'card_plan' | 'card_report' | 'login' | 'ad';
 /**
@@ -61,7 +61,7 @@ export interface HomeCardMedia {
   training: HomeMediaItem | null;
   /** 線上家庭訓練頁入口的計劃大卡（`card_plan`）。 */
   plan: HomeMediaItem | null;
-  /** 「评估报告」頁「这次的报告」大卡（`card_report`）。 */
+  /** 「评估报告」頁「查看最新评估报告」大卡（`card_report`）。 */
   report: HomeMediaItem | null;
 }
 

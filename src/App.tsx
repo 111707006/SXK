@@ -1610,7 +1610,7 @@ export default function App() {
             childName={child.name}
             childAge={formatAgeIn(lang, child.ageMonth)}
             childGender={child.gender}
-            scores={panelScores}
+            scores={completedScores}
             showStatus={currentView !== 'home' && currentView !== 'dashboard'}
             next={desktopNextStep}
             onOpenStatus={PRODUCT.features.ui1022 && PRODUCT.features.tier2And3 ? goToT2Entrance : undefined}

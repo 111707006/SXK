@@ -89,7 +89,8 @@ describe('畫面：只在 A 的新版、有商城時，放在最底下', () => {
 
   it('條件是新版＋商城', () => {
     // 雙語：英文報告不出（商城只有中文）
-    expect(body).toMatch(/\{real && PRODUCT\.features\.mall && rl === 'zh' && <RelatedProducts scores=\{scores\} \/>\}/);
+    // `MALL_V2`：呼叫端給了商城商品就用那一份；沒給照舊看 `PRODUCT.features.mall`。
+    expect(body).toContain("{real && (mallProducts || PRODUCT.features.mall) && rl === 'zh' && <RelatedProducts scores={scores} products={mallProducts ?? undefined} />}");
     expect(body.match(/<RelatedProducts/g)).toHaveLength(1);
   });
 

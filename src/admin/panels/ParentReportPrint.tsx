@@ -19,6 +19,7 @@ import { latestReportOf } from '../../utils/reportHistory';
 import ReportBody from '../../components/ReportBody';
 import { T2ReportSnapshot } from '../../components/T2Report';
 import { useReportLayout } from '../../utils/reportLayout';
+import { reportProducts, useMall } from '../../mall/useMall';
 
 export default function ParentReportPrint({ id }: { id: number }) {
   const load = useCallback(() => adminApi.parent(id), [id]);
@@ -33,7 +34,9 @@ export default function ParentReportPrint({ id }: { id: number }) {
   const onT2Ready = useCallback(() => setT2Ready(true), []);
   // 報告版面的開關（#71）問完才印：不然紙上可能是換版前那一份（還有週計劃圖）。
   const layout = useReportLayout();
-  const readyToPrint = !!report && (!t2Report || t2Ready) && layout.ready;
+  // 商城商品也一樣：問完才知道底下那一塊「相关产品」有哪幾件。
+  const mall = useMall();
+  const readyToPrint = !!report && (!t2Report || t2Ready) && layout.ready && mall.ready;
 
   useEffect(() => {
     document.title = data?.parent.childName
@@ -79,6 +82,7 @@ export default function ParentReportPrint({ id }: { id: number }) {
         history={data.parent.reportHistory}
         reportCreatedAt={report.createdAt}
         noWeeklyPlan={layout.noWeeklyPlan}
+        mallProducts={reportProducts(mall)}
       />
       {/*
         T2 報告（#67）接在 T1 後面、另起一頁。只讀（不給 `actions`）；沒做過或專案 B（沒有這一欄）就不出。

@@ -6,7 +6,8 @@ import {
   ANSWER_LABEL, flaggedDimensions, itemsAnswered, screeningSeries, t1AnswersOf, type ScreeningPoint,
 } from '../t1report/answers';
 import type { T1DimensionNote } from '../t1report/shape';
-import { RELATED_PRODUCTS_COPY, pickRelatedProducts } from '../t1report/relatedProducts';
+import type { PublicProduct } from '../mall/shape';
+import { RELATED_PRODUCTS_COPY, pickRelatedProducts, relatedFromMall } from '../t1report/relatedProducts';
 import { STATUS_CLASS } from './reportStatusClass';
 import { trFor, type Lang } from '../i18n/lang';
 import { statusWordingIn } from '../i18n/common';
@@ -280,8 +281,12 @@ export function ScreeningHistory({ history, current, lang = 'zh' }: {
  * `src/t1report/relatedProducts.ts`：對得上被標記的方面才列，全綠整塊不出現。與評估內容分開：另一個底色、
  * 明說上面的練習不必買東西；沒有按鈕（報告本體不做動作，後台也看這一頁）。
  */
-export function RelatedProducts({ scores }: { scores: DimensionScore[] }) {
-  const picks = pickRelatedProducts(scores);
+export function RelatedProducts({ scores, products }: {
+  scores: DimensionScore[];
+  /** 商城商品（`MALL_V2`）。沒給＝原來的示範清單。 */
+  products?: ReadonlyArray<PublicProduct>;
+}) {
+  const picks = products ? pickRelatedProducts(scores, products.map(relatedFromMall)) : pickRelatedProducts(scores);
   if (picks.length === 0) return null;
   return (
     <section aria-label={RELATED_PRODUCTS_COPY.title} className="rounded-2xl border border-dashed border-brand-stone bg-brand-cream/30 p-4 space-y-3 text-left">
@@ -299,13 +304,13 @@ export function RelatedProducts({ scores }: { scores: DimensionScore[] }) {
               className="w-16 h-16 rounded-lg object-cover border border-brand-stone/40 shrink-0" />
             <div className="min-w-0 space-y-1">
               <p className="text-xs font-bold text-brand-forest">{product.name}</p>
-              <p className="text-xs text-brand-charcoal/80 leading-relaxed">{product.desc}</p>
-              <p className="text-xs text-brand-charcoal/80">{RELATED_PRODUCTS_COPY.matched(matched)} · ¥{product.price}</p>
+              {product.desc && <p className="text-xs text-brand-charcoal/80 leading-relaxed">{product.desc}</p>}
+              <p className="text-xs text-brand-charcoal/80">{RELATED_PRODUCTS_COPY.matched(matched)} · {product.price === null ? RELATED_PRODUCTS_COPY.noPrice : `¥${product.price}`}</p>
             </div>
           </li>
         ))}
       </ul>
-      <p className="text-xs text-brand-charcoal/80">{RELATED_PRODUCTS_COPY.where}</p>
+      <p className="text-xs text-brand-charcoal/80">{products ? RELATED_PRODUCTS_COPY.whereMall : RELATED_PRODUCTS_COPY.where}</p>
     </section>
   );
 }

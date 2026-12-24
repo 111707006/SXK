@@ -22,6 +22,7 @@ import { isRealT1Report, reportLangOf } from '../t1report/shape';
 import { trFor, type Lang } from '../i18n/lang';
 import { ALL_CLEAR_SUMMARY_EN, STATUS_WORDING_EN, listEn, statusWordingIn } from '../i18n/common';
 import { DIMENSION_SHORT_EN, dimensionNameIn } from '../i18n/t1En';
+import type { PublicProduct } from '../mall/shape';
 import { useDesktopLayout } from '../desktop/useDesktopLayout';
 
 /**
@@ -156,6 +157,11 @@ export interface ReportBodyProps {
    */
   noWeeklyPlan?: boolean;
   /**
+   * 「相关产品」用哪一份商品（`MALL_V2`，呼叫端從 `useMall()` 拿）：陣列＝商城商品（空的就整塊不出現）；
+   * 沒給或 null＝照舊（有商城時用原來的示範清單）。
+   */
+  mallProducts?: ReadonlyArray<PublicProduct> | null;
+  /**
    * 這位家長的報告歷史（原樣，當 unknown 收）。新版報告的「历次筛查对照」用它；舊版不看。
    * 沒給就只畫這一份。
    */
@@ -188,6 +194,7 @@ export default function ReportBody({
   reportCreatedAt,
   historyUnavailable,
   noWeeklyPlan,
+  mallProducts,
   ledoSummary,
 }: ReportBodyProps) {
   /** 舊快照裡寫著「T2 深度评估」的，顯示時拿掉代號（客戶 2026-12-21，`src/utils/tierWords.ts`）。 */
@@ -496,7 +503,7 @@ export default function ReportBody({
         與評估內容分開 —— 產品不進提示、不進模型或模板寫的字。全綠不出現。B 沒有商城、也不會是新版。
       */}
       {/* 英文報告不出：商城的產品名與說明只有中文。 */}
-      {real && PRODUCT.features.mall && rl === 'zh' && <RelatedProducts scores={scores} />}
+      {real && (mallProducts || PRODUCT.features.mall) && rl === 'zh' && <RelatedProducts scores={scores} products={mallProducts ?? undefined} />}
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { BeianFooter } from './BeianFooter';
 import { formatAge } from '../utils/dateUtils';
 import type { RenderableReport } from '../utils/reportHistory';
 import { useReportLayout } from '../utils/reportLayout';
+import { reportProducts, useMall } from '../mall/useMall';
 
 /**
  * 掃碼報告頁（客戶 10/17 第 1 項，規格 docs/specs/client-changes-2026-10-17.md §2.2）。
@@ -39,6 +40,7 @@ const UNAVAILABLE = '报告暂时读取不了，请稍后再扫一次。';
 export default function ScanReportPage({ token }: { token: string }) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const { noWeeklyPlan } = useReportLayout();
+  const mall = useMall();
 
   useEffect(() => {
     let alive = true;
@@ -117,6 +119,7 @@ export default function ScanReportPage({ token }: { token: string }) {
           reportCreatedAt={record.createdAt || null}
           historyUnavailable
           noWeeklyPlan={noWeeklyPlan}
+          mallProducts={reportProducts(mall)}
         />
         <p className="text-xs text-brand-charcoal/80 text-center print:hidden">
           {tr('这一页是您扫码带走的报告，网址可以收藏起来，之后随时打开。', 'This is the report you scanned. Bookmark this page to open it again any time.')}

@@ -31,7 +31,7 @@ describe('換版：看快照（A、B 都是）', () => {
 
   it('「相关产品」要有商城（B 沒有）', () => {
     // 雙語：英文報告不出（商城只有中文）
-    expect(body).toContain("{real && PRODUCT.features.mall && rl === 'zh' && <RelatedProducts");
+    expect(body).toContain("{real && (mallProducts || PRODUCT.features.mall) && rl === 'zh' && <RelatedProducts");
     const profile = read('src/productConfig.ts');
     const t1only = profile.slice(profile.indexOf('t1only: {'));
     expect(t1only).toMatch(/mall:\s*false/);

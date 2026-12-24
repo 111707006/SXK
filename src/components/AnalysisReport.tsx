@@ -31,6 +31,7 @@ import ReportBody from './ReportBody';
 import PrintButton from './PrintButton';
 import { WORDING_1022 } from '../wording1022';
 import { useReportLayout } from '../utils/reportLayout';
+import { reportProducts, useMall } from '../mall/useMall';
 import T2Entrance from './T2Entrance';
 import { WecomQrBlock, WecomQrModal, expertBookingIsQr } from './WecomQr';
 import { useWecomQrSrc } from './useWecomQrSrc';
@@ -333,6 +334,7 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
   const t2SlotRef = useRef<HTMLDivElement>(null);
   // 報告版面的開關（#71）：開著時 T2 卡在專家預約上面，關著在二維碼卡上面。
   const layout = useReportLayout();
+  const mall = useMall();
 
   // 付費回來：報告在（接續上一份）、入口卡在，就捲到那張卡。只捲一次。
   const t2AutoScrolledRef = useRef(false);
@@ -986,6 +988,7 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
           history={reportHistory}
           reportCreatedAt={reportCreatedAt}
           noWeeklyPlan={layout.noWeeklyPlan}
+          mallProducts={reportProducts(mall)}
         />
       )}
 

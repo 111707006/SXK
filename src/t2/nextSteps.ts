@@ -50,8 +50,13 @@ export interface NextSteps {
  */
 export const CONSULT_FLAGS: ReadonlyArray<string> = ['refer', 'priority', 'regression', 'impact_high'];
 
-/** 同上，T1 帶來的提示。`PREREQ`（先確認聽力檢查結果）是請家長去看一份既有的結果，不是面談，不算。 */
-export const CONSULT_NOTICE_KINDS: ReadonlyArray<string> = ['SAFETY', 'MEDICAL', 'SOC_SIGNAL', 'TIC'];
+/**
+ * 同上，T1 帶來的提示。`PREREQ`（先確認聽力檢查結果）是請家長去看一份既有的結果，不是面談，不算。
+ * `TIC`（T1 抽動那一題）也不算：客戶寫的是「能力倒退、安全疑慮等」，而它只是一題初篩 —— 2026-12-25 拿正式站
+ * 14 份報告試算，算進去有 12 份都變成諮詢（9 份是它）。報告最上方那一句照舊；抽動量表自己勾到要緊的項目
+ * （旗標 `refer`／`priority`）仍然算。
+ */
+export const CONSULT_NOTICE_KINDS: ReadonlyArray<string> = ['SAFETY', 'MEDICAL', 'SOC_SIGNAL'];
 
 export function nextStepsOf(findings: Pick<T2FindingsV3, 'dimensions' | 'notices' | 't1Notices'>): NextSteps {
   const pick = (bands: ReadonlyArray<string>, core: boolean) =>

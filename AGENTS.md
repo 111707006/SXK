@@ -38,6 +38,7 @@
 │   │   ├── T2CouponField.tsx        # T2 价钱下面的「优惠码兑换」（`T2_COUPON`，客户 11/03）：独立一块，T2 卡与解锁页共用；`GET /api/coupon` 404 就不画
 │   │   ├── T2EntranceV3.tsx         # T2 v3 入口（`T2_RECOMMEND_V3`）：plan 是 `version: 'v3'` 时 T2Entrance 改画它；只画 parentPlanV3 组好的字
 │   │   ├── T2AssessmentV3.tsx       # T2 v3 逐支作答：推荐清单（第一次／第二次＋近 90 天做过的）、题库打开才载、formV3、交卷带 toolkitVersion
+│   │   ├── T2LevelOptions.tsx       # 生活自理七级选项一行一个（2026-12-24）：缩短的说明放这里（题库不改），点下去送的仍是题库的 value
 │   │   ├── T2ReportV3.tsx           # T2 v3 报告页：快照是 kit-20260923 时 T2Report 改画它；提示、九宫格、各方面段落（伺服器存的 prose）、生活品质、气质偏向、作答回顾；页面本身不叫模型
 │   │   ├── T2Report.tsx             # T2 报告页：按「生成」打 POST /api/t2/findings；§6.3 段落顺序、no_tool 专属段、第六段只留一行连到「线上干预」页（2026-09-28 起线上干预不在报告里）、可摺叠作答回顾（#61）；`T2ReportSnapshot` 不给 actions＝只读（后台家长详情与列印画最新一份快照，#67）
 │   │   ├── training/                # 线上干预（Keep 式，Keep 规格 K11 起）：导览列「线上干预」那一页（2026-09-28 使用者：不放在报告里）＋盖在上面的计划页、详情、抽屉
@@ -49,7 +50,7 @@
 │   │   │   ├── ReportEntry.tsx      # 报告入口（§3.1）；PlanScreen.tsx 计划页（§3.2）
 │   │   │   ├── PlanHeroArt.tsx      # 入口（LedoEntry，1022 与旧 Ledo 版、手机与电脑版共用）那张计划大卡的图：首页素材的 `card_plan`（`cards.plan`，自己的一格；与首页同一次读取 `useHomeMedia`），没有／载不下来就是内建插画（客户 2026-12-21）
 │   │   │   ├── DetailScreen.tsx     # 活动详情（§3.3，票 7）：大图进画面才载片、系列列、年龄提醒、四个图示；脚本那几区有脚本才出（客户总册 300 支都有）
-│   │   │   ├── PlayerScreen.tsx     # 按 GO 之后（§3.4、§3.5）：样式 A（先带声音→静音→播放钮）与图文模式；最后一步打卡
+│   │   │   ├── PlayerScreen.tsx     # 按 GO 之后（§3.4、§3.5）：样式 A（放大的示范片＋旁白＋一颗打卡，不列步骤；先带声音→静音→播放钮）与图文模式（最后一步打卡）
 │   │   │   ├── CheckinScreen.tsx    # 打卡成功（§3.6）：第 N 次、本周次数、x/4、七天格、心情与进步（PATCH，依序送）
 │   │   │   ├── DetailSheets.tsx     # 抽屉：动作列表、要准备、跟练方式、投屏说明；ReminderSheet.tsx 加到日历（PUT prefs＋.ics 短时效连结）
 │   │   │   ├── useActivity.ts       # 这一支活动：先找每周活动那一份，找不到读 /api/t2/activities/:id（留快取）；片库清单
@@ -82,7 +83,7 @@
 │   │                      # units.ts：A 的合作单位（#117，ADR-0020，`A_COMPANIES` 开着才有）——类型（机构／个人治疗师）、推荐人代号、个人连结 `?c=<单位>&t=<代号>`；个人治疗师单位的帐号是 company_member＋一列 referrers（同时有兑换码与代填）
 │   ├── developmentIndex/  # 发育指数（#68）：passRates.ts 180 题通过率表（丹佛 II-Jimma／CDC／AI）＋ developmentIndex.ts（同龄估算）＋ attainment.ts（达成率）＋ basis.ts（开关 `DEV_INDEX_BASIS`）；**只给伺服器**，家长端 import 不到（结构测试）
 │   ├── home/              # 专案 A 新版首页（`HOME_V2`，#72）：HomePage、OfflineServicePage、homeNav（去向与字的纯函式）；bannerVideo.ts 大图短片先只画封面，页面与图都载完才下载（2026-12-22；省流量／2G 不载）
-│   ├── home/              # 新版首页（`HOME_V2`，#72，只在专案 A）：homeNav.ts 三张卡的去向、登入后停哪（纯函式）；HomePage.tsx banner＋三张卡；OfflineServicePage.tsx 线下服务点（医院名称、占位照、「即将开放」）
+│   ├── home/              # 新版首页（`HOME_V2`，#72，只在专案 A）：homeNav.ts 卡的去向（1022：T1 大卡＋心理情绪／训练／体适能三格，外站网址 HOME_PSYCH_LINKS、HOME_FITNESS_URL）、登入后停哪（纯函式）；HomePage.tsx banner＋三张卡；OfflineServicePage.tsx 线下服务点（医院名称、占位照、「即将开放」）
 │   ├── i18n/              # T1 中英双语（`T1_BILINGUAL`，docs/specs/t1-bilingual.md）：lang.ts 语言（localStorage、开关关着一律中文）、LangToggle.tsx 切换钮、common.ts 判定用语／年龄英文、t1En.ts 180 题英文（取自客户英文版 App）与方面名
 │   ├── t1report/          # 新版 T1 报告（`T1_REPORT_REAL`，只在专案 A）；en.ts 英文报告（模板、验证器、提示，快照带 `lang: 'en'`）
 │   │   ├── answers.ts     # 逐题作答对到题目、三种作答各几题、历次报告的关注分（前端与伺服器共用；读不到回 null，不补数字）

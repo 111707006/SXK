@@ -7,6 +7,7 @@ import { authFetch } from '../utils/api';
 import { formatAge } from '../utils/dateUtils';
 import { raterOptions, raterPayload } from '../t2/raterV2';
 import T2RaterNoteInput from './T2RaterNoteInput';
+import T2LevelOptions, { usesLevelRows } from './T2LevelOptions';
 import { GRADE_LABELS, formV3, isNa, keepAnswersFor, missingV3, setNa, type V3Answers } from '../t2/answeringV3';
 import { KITV3_LOADERS } from '../t2/kitv3/lazy';
 import { clearDraft, loadDraft, ownerOf, saveDraft } from '../t2/draftV3';
@@ -355,30 +356,42 @@ export default function T2AssessmentV3({ plan, onBack, onOpenReport }: T2Assessm
                           {item.hint && <p className="text-xs text-brand-charcoal/80 leading-relaxed">{item.hint}</p>}
                         </div>
                       </div>
-                      <div className={desk
-                        // 電腦版：選項並排（附說明的兩兩一排，短的一排放完）
-                        // 只是每個選項多一行說明、不超過四個的，寬螢幕（≥1280）一排放完：一份問卷的長度少一半（2026-12-14）。
-                        ? `grid gap-2 pl-8 ${wide ? (!item.anchors && section.options.length <= 4 ? 'grid-cols-2 xl:grid-cols-4' : 'grid-cols-2') : section.options.length <= 3 ? 'grid-cols-3' : 'grid-cols-4'}`
-                        : `grid grid-cols-1 gap-2 pl-8 ${wide ? '' : section.options.length <= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-4'}`}>
-                        {section.options.map((opt, oi) => {
-                          const anchor = item.anchors?.[oi];
-                          const on = chosen === opt.value && item.key in answers;
-                          return (
-                            <button
-                              key={String(opt.value)}
-                              type="button"
-                              id={`t2v3-opt-${item.key}-${opt.value ?? 'na'}`}
-                              disabled={submitting}
-                              onClick={() => setAnswers(a => ({ ...a, [item.key]: opt.value }))}
-                              className={`py-2.5 px-3 rounded-xl border text-xs transition cursor-pointer ${wide ? 'text-left' : 'text-center'} ${choice(on)}`}
-                            >
-                              <span className="block leading-relaxed">{anchor ?? opt.label}</span>
-                              {anchor && <span className="block text-xs text-brand-charcoal/80 mt-0.5">{opt.label}</span>}
-                              {!anchor && opt.hint && <span className="block text-xs text-brand-charcoal/80 font-normal leading-relaxed mt-0.5">{opt.hint}</span>}
-                            </button>
-                          );
-                        })}
-                      </div>
+                      {!item.anchors && usesLevelRows(section.options) ? (
+                        <T2LevelOptions
+                          code={selected.code}
+                          itemKey={item.key}
+                          options={section.options}
+                          chosen={chosen}
+                          ledo={ledo}
+                          disabled={submitting}
+                          onChoose={value => setAnswers(a => ({ ...a, [item.key]: value }))}
+                        />
+                      ) : (
+                        <div className={desk
+                          // 電腦版：選項並排（附說明的兩兩一排，短的一排放完）
+                          // 只是每個選項多一行說明、不超過四個的，寬螢幕（≥1280）一排放完：一份問卷的長度少一半（2026-12-14）。
+                          ? `grid gap-2 pl-8 ${wide ? (!item.anchors && section.options.length <= 4 ? 'grid-cols-2 xl:grid-cols-4' : 'grid-cols-2') : section.options.length <= 3 ? 'grid-cols-3' : 'grid-cols-4'}`
+                          : `grid grid-cols-1 gap-2 pl-8 ${wide ? '' : section.options.length <= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-4'}`}>
+                          {section.options.map((opt, oi) => {
+                            const anchor = item.anchors?.[oi];
+                            const on = chosen === opt.value && item.key in answers;
+                            return (
+                              <button
+                                key={String(opt.value)}
+                                type="button"
+                                id={`t2v3-opt-${item.key}-${opt.value ?? 'na'}`}
+                                disabled={submitting}
+                                onClick={() => setAnswers(a => ({ ...a, [item.key]: opt.value }))}
+                                className={`py-2.5 px-3 rounded-xl border text-xs transition cursor-pointer ${wide ? 'text-left' : 'text-center'} ${choice(on)}`}
+                              >
+                                <span className="block leading-relaxed">{anchor ?? opt.label}</span>
+                                {anchor && <span className="block text-xs text-brand-charcoal/80 mt-0.5">{opt.label}</span>}
+                                {!anchor && opt.hint && <span className="block text-xs text-brand-charcoal/80 font-normal leading-relaxed mt-0.5">{opt.hint}</span>}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   );
                 })

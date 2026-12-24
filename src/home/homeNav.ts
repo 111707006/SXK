@@ -42,6 +42,17 @@ export const HOME_CARDS_1022: ReadonlyArray<HomeCard & { sub: string }> = [
   HOME_TRAINING_CARD_1022,
 ];
 
+/**
+ * 首頁通到別的網站的格子（客戶 2026-12-24）：網址只寫在這裡。成人篩查平台的兩個網域，帳號與這裡不通，
+ * 所以是純連結（新分頁、不帶任何參數），不經過 `onOpen`、不必先登入。
+ */
+export const HOME_PSYCH_LINKS: ReadonlyArray<{ id: string; label: string; url: string }> = [
+  { id: 'attention', label: WORDING_1022.home.psychCard.attention, url: 'https://adhd.arscreen.cn/' },
+  { id: 'emotion', label: WORDING_1022.home.psychCard.emotion, url: 'https://psy.arscreen.cn/' },
+];
+/** 「体适能」對方的網址還沒拿到：`null` 畫「即将开放」；填上 https 網址，那一格就變成可以點的連結。 */
+export const HOME_FITNESS_URL: string | null = null;
+
 export const HOME_COPY = {
   /** 頁首中間那一行（客戶示意圖原字）。 */
   siteTitle: '儿少综合发展评估网',

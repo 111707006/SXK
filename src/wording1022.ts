@@ -33,9 +33,17 @@ export const WORDING_1022 = {
     heroTitle: '今天也陪孩子训练一下',
     heroButton: '居家训练',
     login: '登录／注册',
-    /** 首頁兩張卡，T1 在前。 */
+    /** 首頁：T1 一張大卡，下面三格（心理情绪、訓練、体适能；客戶 2026-12-24）。 */
     t1Card: { title: '儿少综合发展评估', subtitle: '读懂成长信号，定制适合孩子的成长支持方案' },
     trainingCard: { title: '线上家庭个性化训练', subtitle: '跟着练！科学助力孩子能力提升' },
+    /** 「心理情绪」：另外兩個網站，帳號不通。 */
+    psychCard: {
+      title: '心理情绪',
+      attention: '注意力与执行功能',
+      emotion: '情绪行为',
+      note: '在新页面打开，需要另外登录',
+    },
+    fitnessCard: { title: '体适能', soon: '即将开放' },
     /** 第三排 T2 卡（簡報 11/03 第 13 頁）。 */
     t2Card: { title: '深度评估', subtitle: '针对需要支持的方面，做更细的单项评估' },
     /** 還沒做 T1 時 T2 卡的副標：先做 T1。 */

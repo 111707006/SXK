@@ -326,11 +326,15 @@ export default function T2ReportV3({ entry, actions, onReady, formatDay }: T2Rep
       )}
 
       {desk ? (
-        // 電腦版（VITE_DESKTOP_LAYOUT）：左邊總覽與不進九宮格的幾段，右邊逐方面的說明。
-        <div className="grid grid-cols-2 items-start gap-8">
-          <div className="min-w-0 space-y-7">{secOverview}{secNoTool}{secQol}{secTemp}</div>
-          <div className="min-w-0 space-y-7">{secPerDim}{secScale}</div>
-        </div>
+        // 電腦版（VITE_DESKTOP_LAYOUT）：左邊總覽與不進九宮格的幾段，右邊逐方面的說明；
+        // 量表详解一份就好幾屏，放在兩欄下面用整個寬度 —— 以前擠在右欄，往下捲左半邊整片是空的（客戶 12/24）。
+        <>
+          <div className={flagged.length > 0 ? 'grid grid-cols-2 items-start gap-8' : ''}>
+            <div className="min-w-0 space-y-7">{secOverview}{secNoTool}{secQol}{secTemp}</div>
+            {flagged.length > 0 && <div className="min-w-0 space-y-7">{secPerDim}</div>}
+          </div>
+          {secScale}
+        </>
       ) : (
         <>{secOverview}{secPerDim}{secScale}{secNoTool}{secQol}{secTemp}</>
       )}

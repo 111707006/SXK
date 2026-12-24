@@ -339,8 +339,9 @@ export default function T2ReportV3({ entry, actions, onReady, formatDay }: T2Rep
       ) : (
         <>{secOverview}{secPerDim}{secScale}{secNoTool}{secQol}{secTemp}</>
       )}
-      {/* 6. 線上干預。1022（使用者 2026-11-11：T2 報告缺這一塊）：放首頁那張「线上家庭个性化训练」卡（圖、價錢、选方案），點了到方案頁。 */}
-      {actions?.onOpenTraining && PRODUCT.features.ui1022 && (
+      {/* 6. 線上干預。1022（使用者 2026-11-11：T2 報告缺這一塊）：放首頁那張「线上家庭个性化训练」卡（圖、價錢、选方案），點了到方案頁。
+          報告結尾有「接下来怎么做」（`T2_NEXT_STEPS`）時不畫：那裡已經有同一個入口，同一頁不放兩次。 */}
+      {actions?.onOpenTraining && PRODUCT.features.ui1022 && !findings.nextSteps && (
         <section id="t2v3-weekly" className="print:hidden">
           <div className="max-w-2xl"><TrainingPromoCard id="t2v3-training-card" desk={desk} active={actions.trainingActive ?? null} onOpen={actions.onOpenTraining} /></div>
         </section>

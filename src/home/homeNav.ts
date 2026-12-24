@@ -50,8 +50,6 @@ export const HOME_PSYCH_LINKS: ReadonlyArray<{ id: string; label: string; url: s
   { id: 'attention', label: WORDING_1022.home.psychCard.attention, url: 'https://adhd.arscreen.cn/' },
   { id: 'emotion', label: WORDING_1022.home.psychCard.emotion, url: 'https://psy.arscreen.cn/' },
 ];
-/** 「体适能」對方的網址還沒拿到：`null` 畫「即将开放」；填上 https 網址，那一格就變成可以點的連結。 */
-export const HOME_FITNESS_URL: string | null = null;
 
 export const HOME_COPY = {
   /** 頁首中間那一行（客戶示意圖原字）。 */

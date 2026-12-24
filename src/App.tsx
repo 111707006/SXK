@@ -56,6 +56,7 @@ import SplashScreen from './home/SplashScreen';
 import ServiceSwitchPrompt from './components/ServiceSwitchPrompt';
 import { forgetServiceSwitch } from './serviceRelations/promptStore';
 import CompanyBadge from './components/CompanyBadge';
+import { openFitness, resumeFitness, setFitnessLoginHandler } from './fitness/launcher';
 import TrainingPlanPage from './components/training/TrainingPlanPage';
 import RedeemCodeForm from './components/training/RedeemCodeForm';
 import AccountBinding from './components/AccountBinding';
@@ -489,6 +490,15 @@ export default function App() {
     setPendingHomeTarget(null);
     setHomeLoginOpen(true);
   };
+
+  // 線上體適能（只在專案 A，`src/fitness/launcher.ts`）：沒登入按「开通」就到登入頁；登入好了接著打開方案。
+  useEffect(() => {
+    setFitnessLoginHandler(openHomeLogin);
+    return () => setFitnessLoginHandler(null);
+  }, []);
+  useEffect(() => {
+    if (userIdentity) resumeFitness();
+  }, [userIdentity]);
 
   // Load from local storage and sync with Cloud Database on mount
   useEffect(() => {
@@ -1449,6 +1459,7 @@ export default function App() {
               setUnlocksNonce(n => n + 1);
               if (scope === 'plan') setCurrentView('training');
               else if (scope === 't2') { setT2Unlocked(true); goToT2Entrance(); }
+              else if (scope === 'fitness') void openFitness({ stay: true });
             }}
           />
         </Suspense>

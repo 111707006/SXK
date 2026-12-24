@@ -636,8 +636,8 @@ export function ParentDetailModal({
           className="flex max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-brand-stone bg-white"
           onClick={e => e.stopPropagation()}
         >
-          <header className="flex shrink-0 flex-wrap items-start justify-between gap-3 px-4 pb-3 pt-4 sm:px-5">
-            <div>
+          <header className="relative flex shrink-0 flex-wrap items-start justify-between gap-3 px-4 pb-3 pt-4 sm:px-5">
+            <div className="pr-10 sm:pr-0">
               <h3 className="text-sm font-bold text-brand-forest">
                 {data?.parent.childName || (loading ? '载入中…' : '家长资料')}
               </h3>
@@ -674,7 +674,8 @@ export function ParentDetailModal({
               <button
                 onClick={onClose}
                 aria-label="关闭"
-                className="rounded-lg p-1.5 text-brand-charcoal/50 transition hover:bg-brand-sage"
+                // 手機上頁首會換行，✕ 固定在右上角，不跟著按鈕落到第二行
+                className="absolute right-2 top-2 rounded-lg p-2.5 text-brand-charcoal/50 transition hover:bg-brand-sage sm:static sm:p-1.5"
               >
                 <X size={14} />
               </button>

@@ -15,6 +15,7 @@ import { judgeDimensionsV3, type DimensionFindingV3 } from './judgeV3';
 import type { ToolResultV3 } from './kitv3/submit';
 // 只取型別：這一檔前端也會載（`isFindingsV3`），量表详解要用整套題庫，算的那一支在 `scaleDetailEntries.ts`（只有伺服器載）。
 import type { ScaleDetail } from './scaleDetail';
+import { nextStepsOf, type NextSteps } from './nextSteps';
 import { TOOLKIT_VERSION_V3, type ToolkitVersionV3 } from './kitv3/types';
 import type { DimensionCode, T1Flag } from './types';
 
@@ -45,6 +46,11 @@ export interface T2FindingsV3 {
    * 生成當下算好存下來，之後照存的樣子讀（題庫說明或講法改了，舊報告不變）。沒開開關、或 2026-10-15 之前的快照沒有這一欄。
    */
   scaleDetails?: ScaleDetailEntry[];
+  /**
+   * 「接下来可以做什么」的結果（`nextSteps.ts`，開關 `T2_NEXT_STEPS`）：生成當下算一次，之後照存的讀。
+   * 沒開開關、或 2026-12-25 之前的快照沒有這一欄，報告就不畫那一塊，不補算。
+   */
+  nextSteps?: NextSteps;
   /** 見 `T2Findings.raterV2`（#70）。 */
   raterV2?: true;
   computedAt: string;
@@ -84,12 +90,14 @@ export interface BuildFindingsV3Input {
   now: Date;
   /** 量表详解（`T2_SCALE_DETAIL` 開著時由伺服器用 `scaleDetailEntries.ts` 算好傳進來）；沒傳就不存這一欄。 */
   scaleDetails?: ScaleDetailEntry[];
+  /** `T2_NEXT_STEPS` 開著：順便算「接下来可以做什么」存進快照；沒傳就不存這一欄。 */
+  nextSteps?: boolean;
 }
 
 export function buildFindingsV3(input: BuildFindingsV3Input): T2FindingsV3 {
   const picked = recentResultsV3(input.records, input.now).map(r => r.result);
   const assessedAgeMonth = picked.length ? picked[picked.length - 1].assessedAgeMonth : input.fallbackAgeMonth;
-  return {
+  const findings: T2FindingsV3 = {
     version: 4,
     toolkitVersion: TOOLKIT_VERSION_V3,
     rulesVersion: RULES_VERSION_V3,
@@ -103,6 +111,7 @@ export function buildFindingsV3(input: BuildFindingsV3Input): T2FindingsV3 {
     ...(input.scaleDetails ? { scaleDetails: input.scaleDetails } : {}),
     computedAt: input.now.toISOString(),
   };
+  return input.nextSteps ? { ...findings, nextSteps: nextStepsOf(findings) } : findings;
 }
 
 /**

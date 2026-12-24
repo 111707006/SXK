@@ -132,6 +132,9 @@ const PARENT_FACING_FILES = [
   'src/components/T2LevelOptions.tsx',
   'src/components/T2EntranceV3.tsx',
   'src/components/T2ReportV3.tsx',
+  // 2026-12-25：報告結尾「接下来可以做什么」。
+  'src/t2/nextStepsCopy.ts',
+  'src/components/NextStepsCard.tsx',
   'src/components/PrintButton.tsx',
   'src/t2/reportCopyV3.ts',
   // 2026-10-08：v3 報告的模板退路（提示 promptV3.ts 含禁止清單，同 prompt.ts 不掃）

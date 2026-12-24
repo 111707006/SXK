@@ -2158,6 +2158,7 @@ export default function App() {
                     // 1022：報告裡那張「线上家庭个性化训练」卡與首頁同一個去處（方案頁；已開通的在那裡直接進去，2026-11-11）
                     onOpenTraining={PRODUCT.features.ui1022 ? () => openHomeTarget('training') : () => setCurrentView('training')}
                     trainingActive={trainingPass?.active ? { endsOn: trainingPass.endsOn } : null}
+                    onOpenForms={enterT2}
                   />
                 </LazyBoundary>
               </div>

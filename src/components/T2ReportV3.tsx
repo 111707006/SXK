@@ -24,6 +24,7 @@ import { STATUS_CLASS } from './reportStatusClass';
 import { STATUS_TONE, TONE, isLedoPage } from './ledo/ui';
 import PrintButton from './PrintButton';
 import ScaleDetailCard from './ScaleDetailCard';
+import NextStepsCard from './NextStepsCard';
 import type { T2ReportActions } from './T2Report';
 import { SCALE_DETAIL_FOOTER, SCALE_DETAIL_LEAD, SCALE_DETAIL_TITLE } from '../t2/scaleDetailCopy';
 import { useDesktopLayout } from '../desktop/useDesktopLayout';
@@ -408,6 +409,17 @@ export default function T2ReportV3({ entry, actions, onReady, formatDay }: T2Rep
           )
         )}
       </section>
+
+      {/* 8. 接下来可以做什么（T2_NEXT_STEPS）：快照有這一欄才畫；只讀（後台、列印）不畫，裡面全是家長的動作。 */}
+      {actions && findings.nextSteps && (
+        <NextStepsCard
+          next={findings.nextSteps}
+          dimensions={findings.dimensions}
+          onOpenTraining={actions.onOpenTraining}
+          onBookConsult={actions.onBookConsult}
+          onOpenForms={actions.onOpenForms}
+        />
+      )}
 
       {/* 「重新生成」放到最後：放在標題下會比報告本身還顯眼（2026-11-10 清單第 16 條） */}
       {actions?.regenerate && <div className="print:hidden pt-2">{actions.regenerate}</div>}

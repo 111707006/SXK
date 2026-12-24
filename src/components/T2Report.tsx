@@ -79,6 +79,10 @@ export interface T2ReportActions {
   onOpenTraining?: () => void;
   /** 已經有有效的居家訓練使用權：報告裡那張訓練卡改寫「已开通」。 */
   trainingActive?: { endsOn: string | null } | null;
+  /** 報告結尾「接下来可以做什么」的「1 对 1 专家咨询」：四種服務裡開預約（或企業微信二維碼）的那一種。 */
+  onBookConsult?: () => void;
+  /** 同上，結果是「先補齊」時回問卷清單。 */
+  onOpenForms?: () => void;
 }
 
 interface T2ReportProps {
@@ -95,6 +99,8 @@ interface T2ReportProps {
   onOpenTraining?: () => void;
   /** 已經有有效的居家訓練使用權（`/api/unlocks` 的 `trainingPass`）。 */
   trainingActive?: { endsOn: string | null } | null;
+  /** 回問卷清單。與 `onBack` 分開：看歷次清單裡的某一份時，返回鍵是回報告頁。 */
+  onOpenForms?: () => void;
 }
 
 /** 「9 月 12 日」。 */
@@ -145,7 +151,7 @@ function formatDay(iso: string): string {
  * band 只走 `statusWording.ts`（經 `reportCopy.ts`）；tier 的內部名稱一個都不出現（快照裡有，
  * 畫面不讀它）。題目原文只在回顧那一段（`reviewGroups`），敘述段不引用。
  */
-export default function T2Report({ onBack, onBookService, childName, generateOnOpen, reportId = null, onOpenTraining, trainingActive = null }: T2ReportProps) {
+export default function T2Report({ onBack, onBookService, childName, generateOnOpen, reportId = null, onOpenTraining, trainingActive = null, onOpenForms }: T2ReportProps) {
   // 電腦版（VITE_DESKTOP_LAYOUT）：外框放寬，T2ReportV3 裡分兩欄。
   const desk = useDesktopLayout();
   const [entry, setEntry] = useState<FindingsEntry | null>(null);
@@ -302,9 +308,10 @@ export default function T2Report({ onBack, onBookService, childName, generateOnO
   }
 
   // status === 'ready'（或正在重新生成、畫面上還留著上一份）
+  const choices = serviceChoices({ book: onBookService, openTraining: onOpenTraining });
   const serviceButtons = (
     <div className="flex flex-wrap gap-2 pt-1">
-      {serviceChoices({ book: onBookService, openTraining: onOpenTraining }).map(c => (
+      {choices.map(c => (
         <button
           key={c.descriptor.type}
           type="button"
@@ -332,7 +339,15 @@ export default function T2Report({ onBack, onBookService, childName, generateOnO
       key={entry!.id}
       entry={entry!}
       childName={childName}
-      actions={{ regenerate: reportId === null ? regenerate : null, errorLine, serviceButtons, onOpenTraining, trainingActive }}
+      actions={{
+        regenerate: reportId === null ? regenerate : null,
+        errorLine,
+        serviceButtons,
+        onOpenTraining,
+        trainingActive,
+        onBookConsult: choices.find(c => c.state === 'book')?.onSelect ?? undefined,
+        onOpenForms,
+      }}
     />,
   );
 }

@@ -300,6 +300,11 @@ function comparator(sort: TrainingSort, today: string): (a: TrainingRow, b: Trai
   }
 }
 
+/** 照總覽頁那幾種排法排（回新的陣列）。 */
+export function sortTrainingRows(rows: ReadonlyArray<TrainingRow>, sort: TrainingSort, today: string): TrainingRow[] {
+  return [...rows].sort(comparator(sort, today));
+}
+
 export type TrainingCounts = Record<TrainingFilter, number>;
 
 export function matchesTrainingFilter(row: TrainingRow, filter: TrainingFilter): boolean {

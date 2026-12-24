@@ -17,7 +17,7 @@ import type { CouponDiscount } from '../t2/coupon';
 import { SPLIT_ORDERS_MAX, SPLIT_TOO_MANY } from '../revenueSplit/ledger';
 import type { Pool, ResultSetHeader } from 'mysql2/promise';
 import { getPool, isConfigured } from '../db/mysql';
-import { companyWhereSql, type CompanyCondition } from './companyScope';
+import { companyWhereSql, listWhereSql, type CompanyCondition, type ListScope } from './companyScope';
 import type { AssessmentRecord, DimensionScore } from '../types';
 import { calculateAgeMonth } from '../utils/dateUtils';
 import { screeningTotal, type ScreeningTotal } from './adminView';
@@ -528,11 +528,11 @@ export async function setAdminAdultModules(adminUserId: number, value: string | 
 }
 
 export async function listParents(
-  condition: CompanyCondition,
+  condition: ListScope,
   options: ParentListOptions
 ): Promise<ParentListItem[]> {
   const p = requirePool();
-  const scope = companyWhereSql(condition);
+  const scope = listWhereSql(condition);
   // 排序與篩選是列舉值對映到常數字串，不是把使用者輸入接進 SQL。
   const order = options.sort === 'oldest' ? 'ASC' : 'DESC';
   const bookedFilter =
@@ -578,6 +578,97 @@ export async function listParents(
   const key = (x: ParentListItem) => x.screenedAt ?? x.registeredAt ?? '';
   const sign = options.sort === 'oldest' ? 1 : -1;
   return (rows as any[]).map(rowToListItem).sort((a, b) => (key(a) < key(b) ? -sign : key(a) > key(b) ? sign : 0));
+}
+
+/** 全站搜尋的一筆家長。手機是完整的，**由路由層遮碼**才送出去。 */
+export interface ParentSearchHit {
+  id: number;
+  childName: string | null;
+  childAgeMonth: number | null;
+  phone: string | null;
+  companyId: number | null;
+  service?: NonNullable<ParentListItem['service']> | null;
+}
+
+/**
+ * 全站搜尋（2026-12-25）：孩子姓名的片段，或手機號的片段（`digits` 是 null 就不比手機；至少幾碼由路由層管）。
+ * 不受家長列表 500 位的上限；最多回 `limit` 筆，新註冊的在前。
+ */
+export async function searchParents(
+  condition: ListScope,
+  query: { text: string; digits: string | null },
+  limit: number
+): Promise<ParentSearchHit[]> {
+  const p = requirePool();
+  const scope = listWhereSql(condition);
+  const byService = condition.byService === true;
+  const serviceColumns = byService
+    ? `, cur.company_id AS cur_company_id, cur.referrer_id AS cur_referrer_id, sc.name AS service_company_name, sref.name AS service_referrer_name`
+    : '';
+  const serviceJoins = byService
+    ? `LEFT JOIN service_relations cur ON cur.user_id = u.id
+       LEFT JOIN companies sc ON sc.id = cur.company_id
+       LEFT JOIN referrers sref ON sref.id = cur.referrer_id`
+    : '';
+  // `%`、`_` 是使用者打的字，不是萬用字元。
+  const like = (text: string) => `%${text.replace(/[!%_]/g, '!$&')}%`;
+  const [rows] = await p.execute(
+    `SELECT u.id, u.phone, u.company_id, ud.child ${serviceColumns}
+       FROM users u
+       LEFT JOIN user_data ud ON ud.user_id = u.id
+       ${serviceJoins}
+      WHERE ${scope.sql}
+        AND (LOWER(JSON_UNQUOTE(JSON_EXTRACT(ud.child, '$.name'))) LIKE LOWER(?) ESCAPE '!' ${query.digits === null ? '' : "OR u.phone LIKE ? ESCAPE '!'"})
+      ORDER BY u.id DESC
+      LIMIT ${Math.max(1, Math.trunc(limit))}`,
+    [...scope.params, like(query.text), ...(query.digits === null ? [] : [like(query.digits)])]
+  );
+  return (rows as any[]).map(row => {
+    const child = parseJson<any>(row.child, null);
+    return {
+      id: Number(row.id),
+      childName: child?.name ?? null,
+      childAgeMonth: currentAgeMonth(child),
+      phone: row.phone ?? null,
+      companyId: row.company_id === null || row.company_id === undefined ? null : Number(row.company_id),
+      ...(byService ? { service: serviceViewOf(row) } : {}),
+    };
+  });
+}
+
+/**
+ * 這位家長現在屬於哪一個單位（ADR-0025：從「全部單位」打開一位時，先收窄到他的單位再讀、再改）。
+ * `byService`＝看服務關係，否則看帳號歸屬。沒有單位是直屬；沒有這位家長回 null。
+ */
+export async function findParentUnit(parentId: number, byService: boolean): Promise<CompanyCondition | null> {
+  const p = requirePool();
+  const [rows] = await p.execute(
+    byService
+      ? 'SELECT cur.company_id FROM users u LEFT JOIN service_relations cur ON cur.user_id = u.id WHERE u.id = ? LIMIT 1'
+      : 'SELECT u.company_id FROM users u WHERE u.id = ? LIMIT 1',
+    [parentId]
+  );
+  const row = (rows as any[])[0];
+  if (!row) return null;
+  const basis = byService ? { byService: true as const } : {};
+  return row.company_id === null || row.company_id === undefined
+    ? { kind: 'unassigned', ...basis }
+    : { kind: 'company', companyId: Number(row.company_id), ...basis };
+}
+
+/** 從「全部單位」打開一位家長的紀錄（`admin_parent_views`，ADR-0025）。單位取自條件本身，不取自請求。 */
+export async function recordParentView(entry: {
+  adminUserId: number;
+  userId: number;
+  condition: CompanyCondition;
+  part: 'detail' | 'training';
+  requestIp: string | null;
+}): Promise<void> {
+  const p = requirePool();
+  await p.execute(
+    'INSERT INTO admin_parent_views (admin_user_id, user_id, company_id, part, request_ip) VALUES (?, ?, ?, ?, ?)',
+    [entry.adminUserId, entry.userId, entry.condition.kind === 'company' ? entry.condition.companyId : null, entry.part, entry.requestIp]
+  );
 }
 
 /**
@@ -796,9 +887,9 @@ const ofThisChild = (createdAt: unknown, since: number | null) => {
  * 視野裡「有使用權、曾經有、或打過卡」的每一位家長（免費期間沒有使用權也能練，所以打過卡的也算）。
  * 使用權、打卡合計、最近一期、最近打開的那一週各一句聚合，回來再照家長編號拼。`today` 是上海的日曆日。
  */
-export async function listTrainingSources(condition: CompanyCondition, today: string): Promise<TrainingSource[]> {
+export async function listTrainingSources(condition: ListScope, today: string): Promise<TrainingSource[]> {
   const p = requirePool();
-  const scope = companyWhereSql(condition);
+  const scope = listWhereSql(condition);
   const byService = condition.byService === true;
   const serviceColumns = byService
     ? `, cur.company_id AS cur_company_id, cur.referrer_id AS cur_referrer_id, sc.name AS service_company_name, sref.name AS service_referrer_name`
@@ -1589,7 +1680,7 @@ export async function updateActivity(id: string, patch: ActivityPatch): Promise<
 export async function recordCompanySwitch(
   adminUserId: number,
   companyId: number | null,
-  selection: 'company' | 'unassigned',
+  selection: 'company' | 'unassigned' | 'all',
   requestIp: string | null
 ): Promise<void> {
   const p = requirePool();

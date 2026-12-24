@@ -136,8 +136,8 @@ export function buildIdentity(
   const selection: CompanySelection | null =
     sel && sel.kind === 'company' && typeof sel.companyId === 'number'
       ? { kind: 'company', companyId: sel.companyId }
-      : sel && sel.kind === 'unassigned'
-        ? { kind: 'unassigned' }
+      : sel && (sel.kind === 'unassigned' || sel.kind === 'all')
+        ? { kind: sel.kind }
         : null;
 
   return { role: 'global_admin', adminUserId: account.id, email: account.email, selection };

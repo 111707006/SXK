@@ -14,8 +14,8 @@
  *
  * 三個型別上的刻意選擇，每一個都擋掉一種寫得出來的錯：
  *
- * 1. `CompanyCondition` **沒有「全部公司」這個值**。想查全部就必須先改這個型別，
- *    而改型別是一個看得見的動作 —— 不像少寫一個 `WHERE` 那樣沒有痕跡。
+ * 1. `CompanyCondition` **沒有「全部公司」這個值**。「全部單位」（ADR-0025）是另一個型別 `ListScope`，
+ *    只有列名單的那幾支吃得下；寫入、匯出、彙總吃的仍是 `CompanyCondition`，傳錯編譯不過。
  * 2. `resolveCompanyCondition` 回傳的是 `ok: true | false` 的判別聯集，不是
  *    `CompanyCondition | null`。忘了處理 `false` 會是型別錯誤，而不是一個
  *    悄悄變成 undefined 的條件。
@@ -36,7 +36,9 @@ export type AdminRole = 'global_admin' | 'company_member' | 'referrer';
  */
 export type CompanySelection =
   | { kind: 'company'; companyId: number }
-  | { kind: 'unassigned' };
+  | { kind: 'unassigned' }
+  /** 一次看全部單位的名單（ADR-0025）。只有列名單的端點認得；其他端點當作還沒選定。 */
+  | { kind: 'all' };
 
 /**
  * 檢視者的身分。**只能來自工作階段**，不可由請求參數拼出來 ——
@@ -84,6 +86,12 @@ export type CompanyCondition =
   | { kind: 'referrer'; referrerId: number; byService?: true };
 // `byService`（#119，ADR-0020）：服務關係開關開著時由 `withServiceBasis`（src/serviceRelations/scope.ts）加上，
 // SQL 與記憶體版也在那一檔。
+
+/**
+ * 列名單用的範圍（ADR-0025）：公司條件，或全域管理員的「全部單位」。只有讀名單的查詢吃得下，
+ * `test/adminScope.structure.test.ts` 點名是哪幾支；手機由路由層遮碼。
+ */
+export type ListScope = CompanyCondition | { kind: 'all'; byService?: true };
 
 export type ScopeDenialReason = 'NO_COMPANY_SELECTED';
 
@@ -173,11 +181,22 @@ export function resolveCompanyCondition(
     return { ok: true, condition: { kind: 'unassigned' } };
   }
 
-  if (identity.selection === null) {
+  // 「全部」不是一個公司條件（ADR-0025）：這裡一律當作還沒選定，要列名單的端點走 `isAllUnits`。
+  if (identity.selection === null || identity.selection.kind === 'all') {
     return { ok: false, reason: 'NO_COMPANY_SELECTED' };
   }
 
   return { ok: true, condition: identity.selection };
+}
+
+/** 現在的視野是不是「全部單位」（ADR-0025）。只有多合作公司的全域管理員有這個視野。 */
+export function isAllUnits(identity: AdminIdentity, shape: AdminCenterShape): boolean {
+  return shape.multiCompany && identity.role === 'global_admin' && identity.selection?.kind === 'all';
+}
+
+/** `ListScope` 的 SQL。「全部」寫成恆真，其他照公司條件。**只給列名單的查詢用。** */
+export function listWhereSql(scope: ListScope): { sql: string; params: Array<string | number> } {
+  return scope.kind === 'all' ? { sql: '1 = 1', params: [] } : companyWhereSql(scope);
 }
 
 /**
@@ -230,6 +249,11 @@ export function matchesCompanyCondition(
     case 'referrer':
       return row.referrerId === condition.referrerId;
   }
+}
+
+/** `listWhereSql` 的記憶體版（測試的資料層替身用）。 */
+export function matchesListScope(scope: ListScope, row: Parameters<typeof matchesCompanyCondition>[1]): boolean {
+  return scope.kind === 'all' || matchesCompanyCondition(scope, row);
 }
 
 /** 給日誌與畫面用的簡短說法。不參與任何授權判斷。 */

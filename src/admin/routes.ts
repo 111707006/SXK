@@ -13,10 +13,13 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import * as store from './adminStore';
 import {
+  isAllUnits,
   resolveCompanyCondition,
   type AdminCenterShape,
   type AdminIdentity,
   type CompanyCondition,
+  type CompanySelection,
+  type ListScope,
 } from './companyScope';
 import { buildIdentity, signAdminToken, verifyAdminToken } from './adminAuth';
 import {
@@ -27,7 +30,7 @@ import {
 } from '../utils/activityAdmin';
 import { SLUG_PATTERN } from '../utils/companySlug';
 import { isAllowedAssetUrl, assetUrlError } from '../utils/assetUrl';
-import { generateHandoffCode } from '../handoff/core';
+import { generateHandoffCode, maskPhone } from '../handoff/core';
 import { entryCodeOf, entryPathOf, type ProxySmsInfo, type ProxySmsStatus } from '../serviceRelations/proxySms';
 import { INVITE_BATCH_MAX, inviteStatus, type InviteStatus } from '../handoff/invite';
 import { referrerMayCall } from './referrerAccess';
@@ -78,6 +81,8 @@ import {
 } from './trainingStatus';
 import { trainingFileName, trainingWorkbook } from './trainingXlsx';
 import { registerAdhdAdminRoutes } from '../adhd/adminRoutes';
+import { buildOverview } from './overview';
+import { SEARCH_MAX, SEARCH_PARENTS_MAX, matchUnits, readSearchQuery } from './search';
 
 const BCRYPT_ROUNDS = 10;
 
@@ -396,9 +401,10 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
     }
 
     const raw = req.body?.selection;
-    let selection: { kind: 'company'; companyId: number } | { kind: 'unassigned' } | null = null;
-    if (raw === 'unassigned') {
-      selection = { kind: 'unassigned' };
+    let selection: CompanySelection | null = null;
+    // 「全部」（ADR-0025）：成人篩查的受評者列表沒有做遮碼與查看紀錄，不開放。
+    if (raw === 'unassigned' || (raw === 'all' && !hooks.adhd)) {
+      selection = { kind: raw };
     } else if (raw && typeof raw === 'object' && Number.isInteger(raw.companyId)) {
       const company = await store.findCompanyById(Number(raw.companyId));
       if (!company) {
@@ -443,11 +449,52 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
     return result.condition;
   }
 
+  /**
+   * 列名單的範圍（ADR-0025）：全域管理員選了「全部單位」就是全部，其他照 `withScope`。**只給列名單的端點用**，
+   * 而且「全部」時送出去的手機要遮（`masked`）。哪幾支能用寫死在 `test/adminScope.structure.test.ts`。
+   */
+  function withListScope(req: AuthedRequest, res: express.Response): ListScope | null {
+    if (isAllUnits(req.admin!, shape)) return { kind: 'all', ...(shape.serviceRelations ? { byService: true as const } : {}) };
+    return withScope(req, res);
+  }
+
+  /** 「全部單位」的名單：手機遮碼，舊帳號的電子郵件不送。 */
+  function masked<T extends { phone: string | null }>(scope: ListScope, row: T): T {
+    if (scope.kind !== 'all') return row;
+    return { ...row, phone: row.phone === null ? null : maskPhone(row.phone), ...('email' in row ? { email: null } : {}) };
+  }
+
+  /**
+   * 單一位家長（`/parents/:id…`）的範圍與編號。從「全部單位」打開時，先收窄到這位家長自己的單位（ADR-0025），
+   * 之後讀、改派、刪除都是平常那個公司條件。編號不對、沒有這個人、不在視野裡：同一個 404。
+   */
+  async function withParentScope(req: AuthedRequest, res: express.Response): Promise<{ condition: CompanyCondition; id: number } | null> {
+    const id = Number(req.params.id);
+    const notFound = () => {
+      res.status(404).json({ error: '找不到该家长。' });
+      return null;
+    };
+    if (!isAllUnits(req.admin!, shape)) {
+      const condition = withScope(req, res);
+      if (!condition) return null;
+      return Number.isInteger(id) ? { condition, id } : notFound();
+    }
+    if (!Number.isInteger(id)) return notFound();
+    const condition = await store.findParentUnit(id, shape.serviceRelations === true);
+    return condition ? { condition, id } : notFound();
+  }
+
+  /** 從「全部單位」打開一位：先記一筆，**記不下來就丟例外、不給資料**（ADR-0025）。 */
+  async function noteParentView(req: AuthedRequest, at: { condition: CompanyCondition; id: number }, part: 'detail' | 'training') {
+    if (!isAllUnits(req.admin!, shape)) return;
+    await store.recordParentView({ adminUserId: req.admin!.adminUserId, userId: at.id, condition: at.condition, part, requestIp: req.ip ?? null });
+  }
+
   if (hooks.adhd) registerAdhdAdminRoutes(router, withScope, requireGlobal);
 
   // ── 家長列表 ──
   router.get('/parents', async (req: AuthedRequest, res) => {
-    const condition = withScope(req, res);
+    const condition = withListScope(req, res);
     if (!condition) return;
     try {
       const sort = req.query.sort === 'oldest' ? 'oldest' : 'newest';
@@ -455,7 +502,7 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
         req.query.booked === 'booked' ? 'booked' : req.query.booked === 'not_booked' ? 'not_booked' : 'all';
       // 服務關係（#119）：開著才看「還沒標注」的篩選、才多一欄篩查渠道（與匯總表同一個 channelOf，改派不變）。
       const unassignedOnly = shape.serviceRelations && req.query.assigned === 'unassigned';
-      const listed = await store.listParents(condition, { sort, booked, ...(unassignedOnly ? { unassignedOnly: true } : {}) });
+      const listed = (await store.listParents(condition, { sort, booked, ...(unassignedOnly ? { unassignedOnly: true } : {}) })).map(p => masked(condition, p));
       const parents = hooks.trainingStatus ? await withTrainingBadges(condition, listed, hooks.trainingStatus.freeAccess) : listed;
       res.json({
         parents: shape.serviceRelations
@@ -551,7 +598,7 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
    * 家長列表每一列多帶訓練狀態：同一次聚合拼上去，不是一位家長查一次。
    * 訓練那幾張表讀不到時列表照給、不帶這一欄（畫面寫「读不到」）——不能因為多一個標籤，整份家長列表打不開。
    */
-  async function withTrainingBadges<T extends { id: number }>(condition: CompanyCondition, parents: T[], free: boolean) {
+  async function withTrainingBadges<T extends { id: number }>(condition: ListScope, parents: T[], free: boolean) {
     try {
       const today = shanghaiToday();
       const badges = new Map(
@@ -565,15 +612,15 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
   }
 
   trainingOnly.get('/training-status', async (req: AuthedRequest, res) => {
-    const condition = withScope(req, res);
+    const condition = withListScope(req, res);
     if (!condition) return;
     try {
       const today = shanghaiToday();
       const options = readTrainingOptions(req.query);
-      const page = trainingPageOf(
-        buildTrainingOverview(await store.listTrainingSources(condition, today), today, options, freeAccess),
-        readSummaryPage(req.query)
-      );
+      const overview = buildTrainingOverview(await store.listTrainingSources(condition, today), today, options, freeAccess);
+      const listed = trainingPageOf(overview, readSummaryPage(req.query));
+      // 搜尋比的是完整手機，遮碼在最後。
+      const page = { ...listed, rows: listed.rows.map(r => masked(condition, r)) };
       // 這一頁也是整批電話，看過記一筆（同家長彙總）；記不下來不擋畫面。推薦人不記：`admin_exports.scope_kind`
       // 沒有推薦人這一種，他看得到的只有自己服務的家長。搜尋的字不記（可能是電話），只記有沒有搜。
       if (condition.kind !== 'referrer') {
@@ -628,16 +675,16 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
   });
 
   trainingOnly.get('/parents/:id/training', async (req: AuthedRequest, res) => {
-    const condition = withScope(req, res);
-    if (!condition) return;
-    const id = Number(req.params.id);
     try {
+      const at = await withParentScope(req, res);
+      if (!at) return;
       const today = shanghaiToday();
-      const source = Number.isInteger(id) ? await store.getTrainingDetailSource(condition, id, today) : null;
+      const source = await store.getTrainingDetailSource(at.condition, at.id, today);
       if (!source) {
         res.status(404).json({ error: '找不到该家长。' });
         return;
       }
+      await noteParentView(req, at, 'training');
       res.json({ training: buildTrainingDetail(source, today, freeAccess) });
     } catch (err: any) {
       console.error('[Admin] parent training failed:', err.message);
@@ -645,16 +692,70 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
     }
   });
 
-  // ── 單筆家長詳情 ──
-  router.get('/parents/:id', async (req: AuthedRequest, res) => {
-    const condition = withScope(req, res);
+  // ── 总览與全站搜尋（新版後台第二批，2026-12-25）──
+  // 成人篩查的後台是另一份列表，不註冊。
+  const familyOnly = hooks.adhd ? express.Router() : router;
+
+  /** 今天要處理的事（`overview.ts`）。只有姓名與一句現況，沒有手機。 */
+  familyOnly.get('/overview', async (req: AuthedRequest, res) => {
+    const condition = withListScope(req, res);
     if (!condition) return;
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id)) {
-      res.status(404).json({ error: '找不到该家长。' });
+    try {
+      const today = shanghaiToday();
+      const training = !hooks.trainingStatus
+        ? null
+        : store.listTrainingSources(condition, today).then(
+            sources => sources.map(s => trainingRowOf(s, today, freeAccess)),
+            (err: any) => {
+              console.error('[Admin] overview training failed:', err.message);
+              return 'failed' as const;
+            }
+          );
+      const [parents, rows] = await Promise.all([store.listParents(condition, { sort: 'newest', booked: 'all' }), training]);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ overview: buildOverview({ parents, training: rows, canAssign: shape.serviceRelations === true && req.admin!.role !== 'referrer', today }) });
+    } catch (err: any) {
+      console.error('[Admin] overview failed:', err.message);
+      res.status(500).json({ error: '读取总览失败。' });
+    }
+  });
+
+  /**
+   * 全站搜尋：孩子姓名、手機（至少 4 碼），全域管理員另外找得到單位。範圍是現在的視野。
+   * POST：手機號不進網址，也就不進伺服器的存取紀錄。結果的手機一律遮碼，完整的要打開那一位。
+   */
+  familyOnly.post('/search', async (req: AuthedRequest, res) => {
+    const condition = withListScope(req, res);
+    if (!condition) return;
+    const query = readSearchQuery(req.body?.q);
+    if (!query) {
+      res.status(400).json({ error: `请输入 1–${SEARCH_MAX} 个字。` });
       return;
     }
     try {
+      const global = shape.multiCompany && req.admin!.role === 'global_admin';
+      const [hits, companies] = await Promise.all([
+        store.searchParents(condition, query, SEARCH_PARENTS_MAX + 1),
+        global ? store.listCompanies() : [],
+      ]);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        parents: hits.slice(0, SEARCH_PARENTS_MAX).map(h => ({ ...h, phone: h.phone === null ? null : maskPhone(h.phone) })),
+        more: hits.length > SEARCH_PARENTS_MAX,
+        units: matchUnits(companies, query.text),
+      });
+    } catch (err: any) {
+      console.error('[Admin] search failed:', err.message);
+      res.status(500).json({ error: '搜索失败，请稍后再试。' });
+    }
+  });
+
+  // ── 單筆家長詳情 ──
+  router.get('/parents/:id', async (req: AuthedRequest, res) => {
+    try {
+      const at = await withParentScope(req, res);
+      if (!at) return;
+      const { condition, id } = at;
       const detail = await store.getParentDetail(condition, id);
       // 不存在與不屬於這個視野回的是**同一個 404**：分開回應等於送出一台
       // 「這個 id 存在嗎」的查詢機，別家公司的家長規模就這樣漏出去。
@@ -662,6 +763,7 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
         res.status(404).json({ error: '找不到该家长。' });
         return;
       }
+      await noteParentView(req, at, 'detail');
       // 列印頁呼叫的是同一支端點，所以詳情與列印拿到的是同一份快照。
       if (hooks.t2Reports) detail.t2Report = await store.latestT2Findings(condition, id);
       // 訓練狀態（同列表那一格）：新版後台的詳情可以直接用網址打開，不能只靠列表那一列帶。
@@ -682,19 +784,15 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
    * 單位要存在且啟用、推薦人要啟用且隸屬那個單位（400）。紀錄的原因是「後台改派」。
    */
   serviceRelationsOnly.put('/parents/:id/service', async (req: AuthedRequest, res) => {
-    const condition = withScope(req, res);
-    if (!condition) return;
-    const id = Number(req.params.id);
-    const to = readRelationTarget(req.body);
-    if (!Number.isInteger(id)) {
-      res.status(404).json({ error: '找不到该家长。' });
-      return;
-    }
-    if (to === undefined) {
-      res.status(400).json({ error: '请指定要改派到的合作单位与推荐人。', code: 'INVALID_TARGET' });
-      return;
-    }
     try {
+      const at = await withParentScope(req, res);
+      if (!at) return;
+      const { condition, id } = at;
+      const to = readRelationTarget(req.body);
+      if (to === undefined) {
+        res.status(400).json({ error: '请指定要改派到的合作单位与推荐人。', code: 'INVALID_TARGET' });
+        return;
+      }
       const found = await store.getServiceRelation(condition, id);
       if (!found) {
         res.status(404).json({ error: '找不到该家长。' });
@@ -766,11 +864,10 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
 
   /** 一位家長的改派紀錄（新的在前）。看得到這位家長才讀得到，否則 404。 */
   serviceRelationsOnly.get('/parents/:id/service-changes', async (req: AuthedRequest, res) => {
-    const condition = withScope(req, res);
-    if (!condition) return;
-    const id = Number(req.params.id);
     try {
-      const changes = Number.isInteger(id) ? await store.listServiceRelationChanges(condition, id) : null;
+      const at = await withParentScope(req, res);
+      if (!at) return;
+      const changes = await store.listServiceRelationChanges(at.condition, at.id);
       if (!changes) {
         res.status(404).json({ error: '找不到该家长。' });
         return;
@@ -800,14 +897,10 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
    * 沒有路可走，而條款承諾的是刪除。ADR-0006 記下了這件事，本次不做匿名化。
    */
   router.delete('/parents/:id', async (req: AuthedRequest, res) => {
-    const condition = withScope(req, res);
-    if (!condition) return;
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id)) {
-      res.status(404).json({ error: '找不到该家长。' });
-      return;
-    }
     try {
+      const at = await withParentScope(req, res);
+      if (!at) return;
+      const { condition, id } = at;
       const result = await store.deleteParent(condition, id);
       if (result === 'not_found') {
         res.status(404).json({ error: '找不到该家长。' });

@@ -317,11 +317,31 @@ CREATE TABLE IF NOT EXISTS `admin_company_switches` (
   `admin_user_id` INT UNSIGNED NOT NULL,
   -- selection = 'unassigned' 时为 NULL（切到「未归属家长」视野）
   `company_id` INT UNSIGNED DEFAULT NULL,
-  `selection` ENUM('company','unassigned') NOT NULL,
+  -- 'all'：一次看全部单位（ADR-0025，2026-12-25-admin-parent-views.sql），company_id 也是 NULL。
+  `selection` ENUM('company','unassigned','all') NOT NULL,
   `request_ip` VARCHAR(45) DEFAULT NULL,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX `idx_admin_created` (`admin_user_id`, `created_at`),
   CONSTRAINT `fk_switches_admin` FOREIGN KEY (`admin_user_id`) REFERENCES `admin_users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 全域管理员从「全部单位」打开一位家长的纪录（ADR-0025，2026-12-25-admin-parent-views.sql）。
+-- 先记下来才给资料；切到某一个单位之后再打开的不记（那条路有上面的切换纪录）。
+CREATE TABLE IF NOT EXISTS `admin_parent_views` (
+  `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `admin_user_id` INT UNSIGNED NOT NULL,
+  -- 被打开的那位家长。帐号删掉，纪录跟着删（ADR-0006：硬删、不留纪录）。
+  `user_id` INT UNSIGNED NOT NULL,
+  -- 打开当时他的单位；直属（未归属）是 NULL。
+  `company_id` INT UNSIGNED DEFAULT NULL,
+  -- 看了哪一块：detail＝详情（含列印），training＝居家训练。
+  `part` VARCHAR(16) NOT NULL,
+  `request_ip` VARCHAR(45) DEFAULT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_parent_views_admin` (`admin_user_id`, `created_at`),
+  INDEX `idx_parent_views_user` (`user_id`, `created_at`),
+  CONSTRAINT `fk_parent_views_admin` FOREIGN KEY (`admin_user_id`) REFERENCES `admin_users` (`id`),
+  CONSTRAINT `fk_parent_views_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 后台的导出纪录（#69，2026-10-18-admin-exports.sql）。

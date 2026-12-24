@@ -10,6 +10,9 @@
  */
 const ALLOWED: ReadonlyArray<{ method: string; pattern: RegExp }> = [
   { method: 'GET', pattern: /^\/me\/?$/ },
+  // 总览與搜尋（2026-12-25）：範圍同下面的家長列表。
+  { method: 'GET', pattern: /^\/overview\/?$/ },
+  { method: 'POST', pattern: /^\/search\/?$/ },
   // 我的家长：列表與詳情（範圍＝綁在我名下，`companyWhereSql` 的 referrer 條件）。
   { method: 'GET', pattern: /^\/parents\/?$/ },
   { method: 'GET', pattern: /^\/parents\/\d+\/?$/ },

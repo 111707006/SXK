@@ -45,7 +45,7 @@ describe('APP_MODE=adhd 的路由', () => {
     expect(body.url === null || String(body.url).startsWith('/media/wecom/')).toBe(true);
   });
 
-  it.each(['/api/report', '/api/db/save', '/api/expert-booking', '/api/handoff/start', '/internal/handoff/redeem'])(
+  it.each(['/api/report', '/api/db/save', '/api/expert-booking', '/api/handoff/start', '/internal/handoff/redeem', '/partner/fitness/redeem'])(
     'POST %s 是 404',
     async path => {
       const res = await client.postJson(path, {});
@@ -144,6 +144,8 @@ describe('adhdRouteVerdict', () => {
     ['/api', 'not_found'],
     ['/r/x', 'not_found'],
     ['/internal/handoff/redeem', 'not_found'],
+    ['/partner/fitness/redeem', 'not_found'],
+    ['/partner', 'not_found'],
     ['/', 'pass'],
     ['/admin', 'pass'],
     ['/assess/', 'pass'],

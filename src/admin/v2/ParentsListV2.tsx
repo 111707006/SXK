@@ -184,7 +184,7 @@ export default function ParentsListV2({ onError, onOpenParent, refreshKey, canIn
                               </label>
                             </td>
                           )}
-                          <Td className="max-md:min-w-0 max-md:flex-1">
+                          <Td className="max-md:min-w-28 max-md:flex-1">
                             <a
                               href={parentRouteHref(window.location, { parentId: p.id, part: null })}
                               onClick={e => {
@@ -201,7 +201,7 @@ export default function ParentsListV2({ onError, onOpenParent, refreshKey, canIn
                           <Td><Result parent={p} /></Td>
                           {showTraining && <Td className={p.training === null ? 'max-md:hidden' : 'max-md:order-1 max-md:basis-full'}><TrainingCell training={p.training} /></Td>}
                           {serviceRelations && (
-                            <Td className="max-md:order-2">
+                            <Td className="max-md:order-2 max-md:basis-[60%]">
                               {!readOnly && <Referrer parent={p} />}
                               {p.screeningChannel && <span className="block text-[13px] text-brand-charcoal/80">{readOnly ? '' : '筛查：'}{p.screeningChannel}</span>}
                               {showSource && p.handoffSource && <span className="block text-[13px] text-brand-charcoal/80">从筛查系统转入</span>}

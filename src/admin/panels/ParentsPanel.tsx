@@ -52,6 +52,7 @@ import ReportBody from '../../components/ReportBody';
 import { T2ReportSnapshot } from '../../components/T2Report';
 import { useReportLayout } from '../../utils/reportLayout';
 import { nextStepLine } from '../nextStepView';
+import { reportProducts, useMall } from '../../mall/useMall';
 import ParentSummaryView from './ParentSummaryView';
 import ServiceRelationBlock from './ServiceRelationBlock';
 import ParentTrainingBlock from './ParentTrainingBlock';
@@ -939,6 +940,7 @@ type ReportView = 'screening' | 't1' | 't2';
 /** 「历史报告」那一頁：兩份報告都很長，一次只看一份。 */
 export function ParentReports({ parent }: { parent: AdminParentDetail }) {
   const { noWeeklyPlan } = useReportLayout();
+  const mall = useMall();
   const [view, setView] = useState<ReportView>('screening');
   const latestReport = latestReportOf(parent.reportHistory);
   // 只算篩查報告：整串 `reportHistory` 還包含深度評估與沒生成過報告的篩查紀錄，
@@ -1071,6 +1073,7 @@ export function ParentReports({ parent }: { parent: AdminParentDetail }) {
                   history={parent.reportHistory}
                   reportCreatedAt={latestReport.createdAt}
                   noWeeklyPlan={noWeeklyPlan}
+                  mallProducts={reportProducts(mall)}
                 />
               </div>
             </div>

@@ -822,6 +822,38 @@ CREATE TABLE IF NOT EXISTS `home_media` (
   INDEX `idx_home_media_slot` (`slot`, `active`, `sort_order`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 商城商品（2026-12-25；迁移 deploy/migrations/2026-12-25-mall-products.sql，只有专案 A、MALL_V2 用）。
+CREATE TABLE IF NOT EXISTS `mall_products` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `name` VARCHAR(60) NOT NULL,
+  -- 一句简介（卡片上）；没有是空字串
+  `summary` VARCHAR(200) NOT NULL DEFAULT '',
+  -- 详细说明，纯文字可换行
+  `details` TEXT NULL,
+  -- 规格，字串阵列，一项一行
+  `specs` JSON NOT NULL,
+  -- /media/mall/<档名>?v=<时间>（档案在 MEDIA_DIR/mall/），或原来商城那四张内建图
+  `image_url` VARCHAR(255) NOT NULL,
+  -- 分；NULL＝价格待定
+  `price_fen` INT UNSIGNED NULL,
+  -- 原价（分）；NULL＝不显示
+  `original_price_fen` INT UNSIGNED NULL,
+  -- 购买连结：站内路径或 https 网址（src/homeMedia/shape.ts 的 isSafeMediaLink）；NULL＝暂未开放购买
+  `link` VARCHAR(500) NULL,
+  -- 居家训练里什么时候出现（src/mall/shape.ts），都是字串阵列：指定的活动编号、方面九码（T1 报告也看它）、拿去比对活动「需要什么」的关键词
+  `activity_ids` JSON NOT NULL,
+  `dimensions` JSON NOT NULL,
+  `keywords` JSON NOT NULL,
+  `sort_order` INT NOT NULL DEFAULT 0,
+  `active` TINYINT(1) NOT NULL DEFAULT 0,
+  -- 从原来商城带入的那一件是哪一件（src/mall/starter.ts）；自己新增的是 NULL。唯一：重按不会带进第二份
+  `starter_key` VARCHAR(40) NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY `uq_mall_products_starter` (`starter_key`),
+  INDEX `idx_mall_products_active` (`active`, `sort_order`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 居家训练使用权（客户 10/22，#91；迁移 deploy/migrations/2026-10-23-training-passes.sql，只有专案 A、TRAINING_PLAN 用）。
 CREATE TABLE IF NOT EXISTS `training_passes` (
   `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

@@ -29,6 +29,7 @@ export const NAV_GROUP_OF: Record<AdminTabId, AdminNavGroupId> = {
   videos: 'content',
   activities: 'content',
   homeMedia: 'content',
+  mallProducts: 'content',
   legal: 'content',
 
   referrers: 'money',

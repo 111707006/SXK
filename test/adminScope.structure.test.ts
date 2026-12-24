@@ -94,6 +94,9 @@ const GLOBAL_TABLES: Record<string, string> = {
     '優惠券本身（客戶 11/03）。同兌換碼：用過的只帶家長編號與時間，不 JOIN users。',
   redeem_codes:
     '兌換碼本身（#110）。同上；用過的碼只帶家長編號與時間，不 JOIN users（家長的手機號另由對帳匯出那一支、只給全域管理員）。',
+  mall_products:
+    '商城商品（2026-12-25，MALL_V2）：全站一套的商品清單與它對應的活動，不屬於任何一家合作公司，' +
+    '也不含任何一位家長的資料；只有全域管理員（src/mall/adminRoutes.ts 每一支都先過 requireGlobal）。',
   home_media:
     '首頁素材（客戶 10/22，#87）：全站一套的開屏與輪播，不屬於任何一家合作公司，' +
     '也不含任何一位家長的資料；路由層限定全域管理員。' +

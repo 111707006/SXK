@@ -17,6 +17,8 @@ export interface ReportLayout {
    */
   bilingual: boolean;
   ready: boolean;
+  /** 商城商品（`MALL_V2`）：開著才有這一欄（`src/mall/useMall.ts` 看它決定要不要讀商品）。 */
+  mallV2?: true;
 }
 
 const PENDING: ReportLayout = { noWeeklyPlan: false, bilingual: false, ready: false };
@@ -26,8 +28,8 @@ const listeners = new Set<() => void>();
 
 /** 回應的形狀不對一律當關（只認 `=== true`）。 */
 export function reportLayoutFrom(body: unknown): ReportLayout {
-  const b = typeof body === 'object' && body !== null ? (body as { noWeeklyPlan?: unknown; bilingual?: unknown }) : {};
-  return { noWeeklyPlan: b.noWeeklyPlan === true, bilingual: b.bilingual === true, ready: true };
+  const b = typeof body === 'object' && body !== null ? (body as { noWeeklyPlan?: unknown; bilingual?: unknown; mallV2?: unknown }) : {};
+  return { noWeeklyPlan: b.noWeeklyPlan === true, bilingual: b.bilingual === true, ready: true, ...(b.mallV2 === true ? { mallV2: true as const } : {}) };
 }
 
 /** 問多久就放棄（照「關」畫）：要依版面捲動的地方在等 `ready`，不能無限等下去。 */
@@ -72,7 +74,7 @@ export function resetReportLayoutForTest() {
   listeners.clear();
 }
 
-/** 只給測試：目前的值。 */
+/** 目前的值（`src/mall/useMall.ts` 問完之後讀一次；測試也用）。 */
 export function reportLayoutSnapshot(): ReportLayout {
   return current;
 }

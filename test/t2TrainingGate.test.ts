@@ -20,6 +20,7 @@ const TRAINING_ROUTES = [
   '/api/t2/training-period',
   '/api/t2/library',
   '/api/t2/activities/:id',
+  '/api/t2/activities/:id/products',
   '/api/t2/checkins',
   '/api/t2/checkins/:id',
   '/api/t2/practice-prefs',
@@ -33,7 +34,7 @@ const rel = (route: string) => route.replace(/^\/api\/t2/, '').replace(':id', '1
 
 describe('分流', () => {
   it('/api/t2 底下每一支路由都歸了類（新加的沒歸類就紅）', () => {
-    const sources = ['server.ts', 'src/t2/practiceRoutes.ts', 'src/t2/libraryRoutes.ts'].map(read).join('\n');
+    const sources = ['server.ts', 'src/t2/practiceRoutes.ts', 'src/t2/libraryRoutes.ts', 'src/mall/routes.ts'].map(read).join('\n');
     const found = new Set([...sources.matchAll(/\.(?:get|post|put|patch|delete)\(\s*'(\/api\/t2\/[^']*)'/g)].map(m => m[1]));
     expect([...found].sort()).toEqual([...TRAINING_ROUTES, ...T2_ROUTES].sort());
   });

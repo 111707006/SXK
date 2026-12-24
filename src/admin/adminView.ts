@@ -108,6 +108,7 @@ export type AdminTabId =
   | 'activities'
   | 'videos'
   | 'homeMedia'
+  | 'mallProducts'
   | 'legal'
   | 'referrers'
   | 'revenueSplit'
@@ -140,6 +141,8 @@ const GLOBAL_TABS: AdminTab[] = [
   { id: 'videos', label: '示范片与标签' },
   // 首頁素材（客戶 10/22，#87）：開屏與首頁輪播，全站一套。
   { id: 'homeMedia', label: '首页素材' },
+  // 商城商品（2026-12-25）：只在 A、`MALL_V2` 開著（`shape.mall`）。
+  { id: 'mallProducts', label: '商城商品' },
   // 條款（客戶 11/03 第 14 頁）：服務及免責條款、隱私保護條款，全站一套。
   { id: 'legal', label: '条款' },
   // 推薦人（客戶 10/22，#93）：渠道商、治療師的帳號；兌換碼（#110）也在這一頁產。
@@ -211,6 +214,7 @@ export function visibleTabs(
     .map(t => (t.id === 'homeMedia' && !isProjectA(shape) ? { ...t, label: '图片与广告' } : t))
     .filter(t => shape.multiCompany || !MULTI_COMPANY_ONLY_TABS.includes(t.id))
     .filter(t => t.id !== 'training' || hasTraining)
+    .filter(t => t.id !== 'mallProducts' || (isProjectA(shape) && shape.mall === true))
     // 合併之後帳號在「合作单位」那一頁裡管。
     .filter(t => !(merged && t.id === 'adminUsers'))
     // ADR-0020（#117）：A 的「合作公司」改叫「合作单位」；B 一個字都不變。

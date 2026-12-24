@@ -54,6 +54,8 @@ export type Route =
   | { name: 'go'; id: string; from: DetailSource; mode: 'video' | 'pictures' }
   | { name: 'checkin'; id: string; checkinId: number; times: number; date: string }
   | { name: 'library' }
+  /** 商品詳情（`MALL_V2`）：從「要准备」或打卡成功頁點進來，`id` 是商品編號。 */
+  | { name: 'product'; id: number }
   | { name: 'calendar' };
 
 /**
@@ -145,6 +147,8 @@ function isLayer(value: unknown): value is Layer {
           Number.isInteger(route.times) &&
           typeof route.date === 'string'
         );
+      case 'product':
+        return Number.isInteger(route.id);
       default:
         return true;
     }

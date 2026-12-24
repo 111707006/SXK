@@ -7,13 +7,31 @@
  */
 import fs from 'fs';
 import path from 'path';
+import type { UploadSpec } from '../admin/activityMedia';
+import { MAX_HOME_IMAGE_BYTES } from './shape';
 
 const PREFIX = '/media/home/';
 
-/** 網址 → `home/` 裡的絕對路徑；不是這個資料夾裡的檔就回 null。 */
-export function homeMediaFileOf(homeFolder: string, url: string | null | undefined): string | null {
-  if (typeof url !== 'string' || !url.startsWith(PREFIX)) return null;
-  const name = url.slice(PREFIX.length).split(/[?#]/)[0];
+const isPng = (h: Buffer) => h.length >= 4 && h[0] === 0x89 && h.subarray(1, 4).toString('latin1') === 'PNG';
+export const isJpg = (h: Buffer) => h.length >= 3 && h[0] === 0xff && h[1] === 0xd8 && h[2] === 0xff;
+
+/** 圖片上傳的規則（首頁素材與商城商品共用）：jpg／png、2 MB、看檔頭。 */
+export const IMAGE_UPLOAD_SPEC: UploadSpec = {
+  types: { 'image/jpeg': 'jpg', 'image/png': 'png' },
+  max: MAX_HOME_IMAGE_BYTES,
+  looksRight: (h, ext) => (ext === 'png' ? isPng(h) : isJpg(h)),
+  what: '图片',
+  wrongType: '图片只收 jpg 或 png。',
+  wrongContent: '这个档案不是 jpg／png 图。',
+};
+
+/**
+ * 網址 → `home/` 裡的絕對路徑；不是這個資料夾裡的檔就回 null。
+ * 別的資料夾（商城商品的 `mall/`）給自己的 `prefix`，規則一樣。
+ */
+export function homeMediaFileOf(homeFolder: string, url: string | null | undefined, prefix: string = PREFIX): string | null {
+  if (typeof url !== 'string' || !url.startsWith(prefix)) return null;
+  const name = url.slice(prefix.length).split(/[?#]/)[0];
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || name.includes('..')) return null;
   const root = path.resolve(homeFolder);
   const full = path.resolve(root, name);
@@ -21,10 +39,10 @@ export function homeMediaFileOf(homeFolder: string, url: string | null | undefin
 }
 
 /** 刪掉這些網址對到的檔；回刪不掉的（給呼叫端記 log）。找不到檔不算失敗。 */
-export async function removeHomeMediaFiles(homeFolder: string, urls: Array<string | null | undefined>): Promise<string[]> {
+export async function removeHomeMediaFiles(homeFolder: string, urls: Array<string | null | undefined>, prefix?: string): Promise<string[]> {
   const failed: string[] = [];
   for (const url of urls) {
-    const file = homeMediaFileOf(homeFolder, url);
+    const file = homeMediaFileOf(homeFolder, url, prefix);
     if (!file) continue;
     try {
       await fs.promises.rm(file, { force: true });

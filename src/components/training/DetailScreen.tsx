@@ -67,6 +67,7 @@ import type { DetailSource } from './layerStack';
 import { useTraining } from './TrainingContext';
 import { ageFit, clipClock, detailSeries, hasClip, type DetailSeries, type PlanPlace } from './trainingData';
 import { useActivity, useLibraryList } from './useActivity';
+import { useActivityProducts } from './useActivityProducts';
 import { LightNav, StepImage } from './ui';
 import { PRODUCT } from '../../productConfig';
 import { WORDING_1022 } from '../../wording1022';
@@ -220,6 +221,8 @@ function StatusPage({ children, onBack }: { children: ReactNode; onBack: () => v
 export default function DetailScreen({ id, from, active }: { id: string; from: DetailSource; active: boolean }) {
   const { data, nav } = useTraining();
   const load = useActivity(id);
+  // 先讀好「可能还需要的装备」：點「要准备」時就在，不會晚一步才冒出來。
+  useActivityProducts(id);
   const library = useLibraryList(from === 'library');
   const { loadPrefs } = data;
 

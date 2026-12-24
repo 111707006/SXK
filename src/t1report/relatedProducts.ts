@@ -14,20 +14,42 @@
  */
 
 import { PRODUCTS_DATA } from '../data';
-import type { DimensionScore, Product } from '../types';
+import { siteDimensionIds, type PublicProduct } from '../mall/shape';
+import type { DimensionScore } from '../types';
+import { formatFen } from '../utils/price';
 import { flaggedDimensions, t1AnswersOf } from './answers';
 
 export const RELATED_PRODUCTS_MAX = 2;
 
+/** 挑得出來、畫得出來要的那幾欄：原來的示範清單（`Product`）與商城商品（`relatedFromMall`）都合。 */
+export interface RelatedSource {
+  id: string;
+  name: string;
+  desc: string;
+  image: string;
+  /** 元；null＝還沒定價。 */
+  price: number | string | null;
+  dimensionsTargeted: ReadonlyArray<string>;
+}
+
+/** 商城商品（`MALL_V2`）→ 這一塊用的形狀：方面從九碼換成 T1 的 `dimensionId`。 */
+export function relatedFromMall(p: PublicProduct): RelatedSource {
+  return {
+    id: String(p.id), name: p.name, desc: p.summary, image: p.imageUrl,
+    price: p.priceFen === null ? null : formatFen(p.priceFen),
+    dimensionsTargeted: siteDimensionIds(p.dimensions),
+  };
+}
+
 export interface RelatedProduct {
-  product: Product;
+  product: RelatedSource;
   /** 對得上的被標記方面（名字，照被標記的順序）。 */
   matched: string[];
 }
 
 export function pickRelatedProducts(
   scores: ReadonlyArray<DimensionScore> | unknown,
-  products: ReadonlyArray<Product> = PRODUCTS_DATA,
+  products: ReadonlyArray<RelatedSource> = PRODUCTS_DATA,
   max = RELATED_PRODUCTS_MAX,
 ): RelatedProduct[] {
   const flagged = flaggedDimensions(t1AnswersOf(scores));
@@ -50,4 +72,7 @@ export const RELATED_PRODUCTS_COPY = {
   intro: '以下是商城里和这次需要支持的方面相关的产品，与上面的评估内容分开列出，仅供参考。上面的练习都不需要购买任何东西。',
   matched: (names: string[]) => `相关方面：${names.join('、')}`,
   where: '可在页面上方的「商城」查看详情。',
+  /** `MALL_V2`：手機的「商城」在底欄，不寫在上方。 */
+  whereMall: '可在「商城」查看详情。',
+  noPrice: '价格待定',
 } as const;

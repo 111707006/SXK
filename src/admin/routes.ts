@@ -51,6 +51,7 @@ import { DEFAULT_COMPANY_BP, DEFAULT_PLATFORM_BP, bpFromPercent } from '../reven
 import type { PlanPrices } from '../t2/trainingPlanPrices';
 import { ratesFromRecords, redeemCommission, type RedeemCommission } from '../revenueSplit/redeemCommission';
 import { registerProfitSharingRoutes, type ProfitSharingAdminDeps } from '../profitSharing/adminRoutes';
+import { registerMallAdminRoutes } from '../mall/adminRoutes';
 import { isPassMonths } from '../t2/trainingPass';
 import { proxyFindings, readProxyInput } from '../t2/proxySnapshot';
 import { calculateAgeMonth } from '../utils/dateUtils';
@@ -59,9 +60,9 @@ import { looksLike, MAX_POSTER_BYTES, mediaUrlOf, readSeconds, saveActivityMedia
 import { loadLegalDocs, saveLegalDoc } from '../db/legalDocs';
 import { readLegalMarkdown } from '../legal/markdown';
 import { isLegalDocKey } from '../legal/shape';
-import { HOME_MEDIA_SLOTS_A, IMAGE_ONLY_SLOTS, isHomeMediaSlot, isSafeMediaLink, MAX_HOME_IMAGE_BYTES, MAX_HOME_VIDEO_BYTES, type HomeMediaKind, type HomeMediaSlot } from '../homeMedia/shape';
+import { HOME_MEDIA_SLOTS_A, IMAGE_ONLY_SLOTS, isHomeMediaSlot, isSafeMediaLink, MAX_HOME_VIDEO_BYTES, type HomeMediaKind, type HomeMediaSlot } from '../homeMedia/shape';
 import path from 'path';
-import { removeHomeMediaFiles } from '../homeMedia/files';
+import { IMAGE_UPLOAD_SPEC, isJpg, removeHomeMediaFiles } from '../homeMedia/files';
 import crypto from 'crypto';
 import { listWecomQrs, removeWecomQr, saveWecomQr, type WecomQrKey } from '../wecomQr/store';
 import { buildSummaryTable, channelOf, readSummaryOptions, readSummaryPage, summaryPageOf, type SummarySource } from './parentSummary';
@@ -227,6 +228,8 @@ export interface AdminRouterHooks {
   revenueSplit?: { feeBp: number; alipayFeeBp?: number; serviceRelations?: boolean; planPrices?: PlanPrices | null };
   /** 微信分账（`PROFIT_SHARING`，ADR-0017）：只在專案 A、開關開著才傳；資料層與微信 API 由伺服器注入。 */
   profitSharing?: Omit<ProfitSharingAdminDeps, 'partyExists'>;
+  /** 商城商品（`MALL_V2`，`src/mall/adminRoutes.ts`）：圖片寫到這個目錄的 `mall/`。只在專案 A、開關開著才傳。 */
+  mallDir?: string;
   /**
    * 家長詳情帶不帶最新的 T2 報告快照（#67）。只有專案 A 傳 `true`；B 沒有 T2，
    * 詳情裡就沒有 `t2Report` 這一欄，資料層也一次都不問。
@@ -1487,6 +1490,8 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
     });
   }
 
+  if (hooks.mallDir) registerMallAdminRoutes(router, requireGlobal, { mediaDir: hooks.mallDir });
+
   if (hooks.profitSharing) {
     registerProfitSharingRoutes(router, requireGlobal, {
       ...hooks.profitSharing,
@@ -2357,11 +2362,9 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
   const homeDir = hooks.homeMediaDir;
   if (homeDir) {
     const homeFolder = path.join(homeDir, 'home');
-    const isJpg = (h: Buffer) => h.length >= 3 && h[0] === 0xff && h[1] === 0xd8 && h[2] === 0xff;
-    const isPng = (h: Buffer) => h.length >= 4 && h[0] === 0x89 && h.subarray(1, 4).toString('latin1') === 'PNG';
     const homeSpec = (kind: HomeMediaKind): UploadSpec => kind === 'video'
       ? { types: { 'video/mp4': 'mp4' }, max: MAX_HOME_VIDEO_BYTES, looksRight: h => looksLike('video', h), what: '短片', wrongType: '短片只收 mp4 档。', wrongContent: '这个档案不是 mp4 影片。' }
-      : { types: { 'image/jpeg': 'jpg', 'image/png': 'png' }, max: MAX_HOME_IMAGE_BYTES, looksRight: (h, ext) => (ext === 'png' ? isPng(h) : isJpg(h)), what: '图片', wrongType: '图片只收 jpg 或 png。', wrongContent: '这个档案不是 jpg／png 图。' };
+      : IMAGE_UPLOAD_SPEC;
     const homeUrl = (file: string) => `/media/home/${file}?v=${Date.now()}`;
     const homeSlots = hooks.homeMediaSlots ?? HOME_MEDIA_SLOTS_A;
     // 檔名的開頭：廣告不叫 `ad-…`（瀏覽器的廣告攔截外掛照網址擋，圖會載不出來）。

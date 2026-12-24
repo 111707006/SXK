@@ -90,7 +90,8 @@ describe('其他情形', () => {
     [{ kinds: ['SAFETY'] }, 'consult'],
     [{ kinds: ['MEDICAL'] }, 'consult'],
     [{ kinds: ['SOC_SIGNAL'] }, 'consult'],
-    [{ kinds: ['TIC'] }, 'consult'],
+    // T1 抽動那一題只留報告上方的提醒，不改結果（2026-12-25）
+    [{ kinds: ['TIC'] }, 'fitness'],
     // 題目不夠、先確認聽力檢查結果：不是面談的提醒
     [{ flags: ['insufficient'] }, 'fitness'],
     [{ flags: ['too_many_na'] }, 'fitness'],

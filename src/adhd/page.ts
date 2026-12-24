@@ -189,6 +189,8 @@ export const PSYCH_CHILD_TEXT_PATCHES: readonly (readonly [from: string, to: str
     '<div class="who"><b>情绪行为综合筛查量表</b><span>儿少版</span>',
   ],
   ['<header class="rhead"><div><span>森核康</span><h1>', '<header class="rhead"><div><h1>'],
+  // 報告最後的「打印报告／另存 PDF」拿掉（客戶 2026-12-24）；成人版原檔本來就沒有這一顆。
+  ["btn('print','打印报告／另存 PDF','primary')+btn('save','保存档案')", "btn('save','保存档案')"],
   ['<footer>森核康 · 情绪行为综合筛查量表（儿童青少年版）（本机离线版）。', '<footer>情绪行为综合筛查量表（儿少版）。'],
   [
     "['资料与隐私','本页面不会自动保存或上传资料。只有按下「保存档案」时才会在本机生成文件，内容包含姓名、出生日期和健康相关信息，请妥善保管，只交给您同意的专业人员。法律法规另有规定，或涉及生命安全的紧急情况除外。']",
@@ -206,6 +208,8 @@ export const ADHD_TEXT_PATCHES: readonly (readonly [from: string, to: string])[]
   ['<title>成人 ADHD 筛查版</title>', '<title>成人ADHD注意力与执行功能筛查</title>'],
   ['<h1>成人 ADHD 筛查版</h1>', '<h1>成人ADHD注意力与执行功能筛查</h1>'],
   ['.sr-answer-status.warn{color:#c26a00;font-weight:700}', '.sr-answer-status.warn{color:#c26a00;font-weight:700;background:transparent}'],
+  // 「打印这份报告」不給按（客戶 2026-12-24）。只藏不刪：頁面自己的程式一開頁就對 #btnPrint2 掛事件，節點不在會整頁停住。
+  ['type="button" id="btnPrint2">', 'type="button" id="btnPrint2" style="display:none">'],
 ];
 
 export const ADULT_PAGES: Record<AdultModule, AdultPage> = {

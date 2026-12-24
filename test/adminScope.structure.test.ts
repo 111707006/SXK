@@ -69,6 +69,8 @@ const GLOBAL_TABLES: Record<string, string> = {
   companies: '合作公司本身的名冊。誰看得到由路由層的 requireGlobal 決定，不是公司條件。',
   admin_users: '後台成員，不是家長。只有全域管理員碰得到。',
   admin_company_switches: '切換紀錄。寫入的是檢視者自己的行為，不是任何一位家長的資料。',
+  admin_parent_views:
+    '從「全部單位」打開一位家長的紀錄（ADR-0025）。寫入的是檢視者自己的行為，只有家長編號，沒有姓名與手機；後台沒有讀它的查詢。',
   admin_exports:
     '導出紀錄（#69）。寫入的是檢視者自己的行為（誰、何時、範圍、笔数），不含任何一位家長的資料；' +
     '範圍取自路由層 withScope 給的條件本身。',
@@ -109,6 +111,9 @@ const CROSS_SCOPE_ALLOWLIST: Record<string, string> = {
   summaryByCompany:
     '跨公司彙總。合法地跨越公司邊界，但只回統計數字，不回任何個別家長；' +
     '路由層限定全域管理員。',
+  findParentUnit:
+    '從「全部單位」打開一位家長之前，查他屬於哪一個單位（ADR-0025）：只回單位編號，之後的讀寫都用那個單位的條件。' +
+    '路由層只有「全部單位」視野（全域管理員）才呼叫。',
   listSplitOrders:
     '清分對帳（客戶 11/03，ADR-0016）：跨所有家長的付款，只帶家長編號、不 JOIN users（沒有手機號）。路由限全域管理員（requireGlobal），' +
     '匯出每次在 admin_exports 記一筆（範圍 all），記不下就不給檔。',
@@ -312,10 +317,30 @@ describe('後台路由不得繞過單一入口', () => {
    * 2026-09-11 先從 8 降到 7（ADR-0007 移除伺服器端的匯出端點），
    * 再回到 8（ADR-0006 加上 `DELETE /parents/:id`）；2026-10-18 到 10（#69 的家長彙總與導出）；
    * 2026-12-22 到 13（「训练情况」的總覽、導出、單一位家長）。
+   * 2026-12-25 到 20（ADR-0025：單一位家長走 `withParentScope`、列名單走 `withListScope`，兩個都落回 `withScope`；多了总览與搜尋）。
    */
   it('每一支讀寫家長資料的路由都經過 withScope', () => {
-    const scopeUses = routes.match(/withScope\(req, res\)/g) || [];
-    expect(scopeUses.length).toBeGreaterThanOrEqual(13);
+    const scopeUses = routes.match(/with(?:Parent|List)?Scope\(req, res\)/g) || [];
+    expect(scopeUses.length).toBeGreaterThanOrEqual(20);
+  });
+
+  /** 「全部單位」（ADR-0025）放寬的地方寫死在這裡：想多開一支，要先來改這份清單。 */
+  it('「全部單位」只開給四支列名單的端點，資料層只有三支查詢吃得下', () => {
+    const listed = [...routes.matchAll(/\.(get|post|put|patch|delete)\('([^']+)', async \(req: AuthedRequest, res\) => \{\s*const condition = withListScope\(/g)].map(m => `${m[1]} ${m[2]}`);
+    expect(listed.sort()).toEqual(['get /overview', 'get /parents', 'get /training-status', 'post /search']);
+    expect(routes.match(/withListScope\(req, res\)/g)).toHaveLength(4);
+
+    const fns = [...storeSource.matchAll(/export async function (\w+)\(([^)]*)\)/g)];
+    expect(fns.filter(m => m[2].includes('ListScope')).map(m => m[1]).sort()).toEqual(['listParents', 'listTrainingSources', 'searchParents']);
+    expect(storeSource.match(/listWhereSql\(/g)).toHaveLength(3);
+  });
+
+  it('單一位家長的每一支都走 withParentScope', () => {
+    const at = [...routes.matchAll(/\.(get|post|put|patch|delete)\('(\/parents\/:id[^']*)'/g)];
+    expect(at.map(m => `${m[1]} ${m[2]}`).sort()).toEqual([
+      'delete /parents/:id', 'get /parents/:id', 'get /parents/:id/service-changes', 'get /parents/:id/training', 'put /parents/:id/service',
+    ]);
+    for (const m of at) expect(routes.slice(m.index!, m.index! + 260), m[2]).toContain('await withParentScope(req, res)');
   });
 
   /**

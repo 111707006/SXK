@@ -32,6 +32,9 @@
   --color-ledo-lav: #E8E4F4;
   --color-ledo-lav-ink: #55498C;
   --color-ledo-bar: #121714;
+
+  /* `bg-brand-forest` 的底色另立一個變數（預設＝forest 本身）：標題的字色與深色按鈕的底色才分得開（下方 data-dark="coffee"）。 */
+  --background-color-brand-forest: var(--color-brand-forest);
   
   /*
    * 全站只用思源黑体（字型堆疊與理由見 src/brandFont.ts；@font-face 由 vite.config.ts 的 brandFont()
@@ -63,6 +66,12 @@
   --color-brand-sand: #FFF0CF;
   --color-brand-sage: #E1EDDC;
   --color-brand-charcoal: #24332C;
+}
+
+/* 家庭评估与训练平台（專案 A）的深色底一律深咖啡色（客戶 12/24）：下一步卡、生成报告、交卷、点击查看、手機底欄。字色不動。 */
+:root[data-dark="coffee"] {
+  --color-ledo-bar: #4A3327;
+  --background-color-brand-forest: #4A3327;
 }
 
 body {

@@ -73,6 +73,8 @@
   --color-ledo-bar: #4A3327;
   --background-color-brand-forest: #4A3327;
 }
+/* 深色漸層原本從深綠到藍；深色換成咖啡之後，咖啡到藍中間會發灰，改成同色系。 */
+:root[data-dark="coffee"] .from-brand-forest.to-brand-moss { --tw-gradient-to: #6B4A36; }
 
 body {
   background-color: var(--color-brand-cream);

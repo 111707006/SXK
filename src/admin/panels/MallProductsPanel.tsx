@@ -82,7 +82,7 @@ export function ProductList({ initial, activities, onError, onReload }: {
   return (
     <Panel
       title="商城商品"
-      description="一份清单，三个地方用：家长端的「商城」、居家训练（活动的「要准备」下面、打卡成功那一页）、T1 报告底下的「相关产品」。至少有一件启用中，家长端才会出现这三处。"
+      description="一份清单，三个地方用：家长端的「商城」、居家训练（活动的「要准备」下面、打卡成功那一页）、综合发展评估报告底下的「相关产品」。至少有一件启用中，家长端才会出现这三处。"
       action={products.length > 0 ? <Button onClick={() => setEditing('new')}><Plus size={14} /> 新增商品</Button> : undefined}
     >
       {failure && <div className="mb-3"><ErrorNote message={failure} onRetry={onReload} /></div>}

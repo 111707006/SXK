@@ -242,7 +242,7 @@ export default function ProductDialog({ product, products, activities, onClose, 
 
           <Step no={4} title="在哪里推荐（选填）">
             <p className="mb-3 text-[11px] leading-relaxed text-brand-charcoal/70">
-              居家训练的活动里最多出现 3 件：指定的活动优先，其次关键词，再其次方面。选了方面的，也会出现在对应方面需要支持的 T1 报告底下。都不选就只在商城页。
+              居家训练的活动里最多出现 3 件：指定的活动优先，其次关键词，再其次方面。选了方面的，也会出现在对应方面需要支持的 综合发展评估报告底下。都不选就只在商城页。
             </p>
             <div className="space-y-4">
               <fieldset>

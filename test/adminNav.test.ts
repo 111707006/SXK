@@ -32,6 +32,7 @@ const IDENTITIES: Record<string, AdminIdentityView> = {
 const A_FULL: AdminCenterShape = { multiCompany: true, projectA: true, serviceRelations: true, trainingStatus: true };
 const SHAPES: Record<string, AdminCenterShape> = {
   A: A_FULL,
+  'A 開了商城商品': { ...A_FULL, mall: true },
   'A 沒開服務關係': { multiCompany: true, projectA: true },
   'A 沒開合作單位': { multiCompany: false },
   'A 沒開合作單位、有训练情况': { multiCompany: false, trainingStatus: true },
@@ -82,6 +83,13 @@ describe('側邊欄：分組結果', () => {
       { 内容素材: ['示范片与标签', '活动库', '首页素材', '条款'] },
       { 优惠与清分: ['兑换码与优惠券', '清分'] },
     ]);
+  });
+
+  it('A 開了 MALL_V2：內容素材多「商城商品」，只有全域管理員、只有 A', () => {
+    const shape = SHAPES['A 開了商城商品'];
+    expect(outline(navNodes(visibleTabs(global, shape), shape))[2]).toEqual({ 内容素材: ['示范片与标签', '活动库', '首页素材', '商城商品', '条款'] });
+    for (const who of ['單位管理者', '個人治療師單位', '推薦人']) expect(visibleTabs(IDENTITIES[who], shape).map(t => t.id)).not.toContain('mallProducts');
+    expect(visibleTabs(global, { multiCompany: true, mall: true }).map(t => t.id)).not.toContain('mallProducts');
   });
 
   it('B 全域管理員：字用「公司」；沒開素材時內容只剩活动库一項，直接列出、不多一層', () => {

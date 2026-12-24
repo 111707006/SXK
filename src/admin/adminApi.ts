@@ -19,6 +19,8 @@ export interface WecomQrList {
   companies: Record<number, string>;
 }
 import type { HomeMediaItem, HomeMediaKind, HomeMediaSlot } from '../homeMedia/shape';
+import type { MallProduct } from '../mall/shape';
+import type { ProductPatch } from '../mall/adminInput';
 import type { LegalDoc, LegalDocKey, LegalDocs } from '../legal/shape';
 import type { UnitKind } from './units';
 import type { UnitDeletePreview } from './unitDeletion';
@@ -711,6 +713,32 @@ export const adminApi = {
       throw new AdminApiError(parsed.error || `上传失败（HTTP ${resp.status}）`, (parsed.code as AdminErrorCode) || 'UNKNOWN', resp.status);
     }
     return parsed as { item: HomeMediaItem };
+  },
+
+  // ── 商城商品（2026-12-25，`MALL_V2`；只在專案 A，關著是 404）──
+  mallProducts: () => request<{ products: MallProduct[] }>('/mall-products'),
+  createMallProduct: (body: ProductPatch) => request<{ product: MallProduct }>('/mall-products', { method: 'POST', body: JSON.stringify(body) }),
+  updateMallProduct: (id: number, body: ProductPatch) => request<{ product: MallProduct }>(`/mall-products/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteMallProduct: (id: number) => request<{ ok: true }>(`/mall-products/${id}`, { method: 'DELETE' }),
+  importStarterProducts: () => request<{ added: number; products: MallProduct[] }>('/mall-products/starter', { method: 'POST' }),
+  uploadMallImage: async (file: Blob) => {
+    const token = getAdminToken();
+    const resp = await fetch('/api/admin/mall-products/image', {
+      method: 'POST',
+      headers: { 'Content-Type': file.type || 'image/jpeg', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: file,
+    });
+    let parsed: any = {};
+    try {
+      parsed = await resp.json();
+    } catch {
+      // 反向代理回的 HTML
+    }
+    if (!resp.ok) {
+      if (resp.status === 413 && !parsed.error) throw new AdminApiError('图片太大，主机拒收（请联系技术人员调高上传上限）。', 'UNKNOWN', 413);
+      throw new AdminApiError(parsed.error || `上传失败（HTTP ${resp.status}）`, (parsed.code as AdminErrorCode) || 'UNKNOWN', resp.status);
+    }
+    return parsed as { imageUrl: string };
   },
 
   // ── 企業微信客服二維碼（使用者 2026-11-10；只在專案 A，B 是 404）──

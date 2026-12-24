@@ -51,6 +51,7 @@ import ActivitiesPanel from './panels/ActivitiesPanel';
 import VideoTaggingPanel from './panels/VideoTaggingPanel';
 import HomeMediaPanel from './panels/HomeMediaPanel';
 import LegalPanel from './panels/LegalPanel';
+import MallProductsPanel from './panels/MallProductsPanel';
 import ReferrersPanel from './panels/ReferrersPanel';
 import { unitsEnabled } from './units';
 import RedeemCodesBlock from './panels/RedeemCodesBlock';
@@ -98,6 +99,8 @@ function shapeFrom(raw: unknown): AdminCenterShape {
     ...(r.siteMedia === true ? { siteMedia: true } : {}),
     // 训练情况：伺服器註冊了那幾支（專案 A、`TRAINING_PLAN` 開著）才帶。
     ...(r.trainingStatus === true ? { trainingStatus: true } : {}),
+    // 商城商品：伺服器開著 `MALL_V2` 才帶。
+    ...(r.mall === true ? { mall: true } : {}),
   };
 }
 
@@ -391,6 +394,7 @@ function AdminCenter() {
           {activeTab === 'activities' && <ActivitiesPanel onError={handleError} />}
           {activeTab === 'videos' && <VideoTaggingPanel onError={handleError} />}
           {activeTab === 'homeMedia' && <HomeMediaPanel onError={handleError} companies={companies} screening={!isProjectA(shape)} />}
+          {activeTab === 'mallProducts' && <MallProductsPanel onError={handleError} />}
           {activeTab === 'legal' && <LegalPanel onError={handleError} />}
           {/* 兌換碼與優惠券（2026-11-10 使用者：合成一個分頁；2026-11-24：優惠券併進推薦人清單，每一列各自產兌換碼與優惠券）。 */}
           {activeTab === 'referrers' && (

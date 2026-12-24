@@ -1,5 +1,5 @@
 /** 新版後台的彈窗：原生 `<dialog>`，Esc、焦點留在裡面、關掉後焦點回到按鈕都由瀏覽器負責。內容自己捲，標題與關閉一直看得到。 */
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 
 export default function AdminDialog({
@@ -16,7 +16,8 @@ export default function AdminDialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
 
-  useEffect(() => {
+  // layout effect：收拾要在節點拿掉之前跑，`close()` 才能把焦點還給原來那顆按鈕。
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     dialog.showModal();

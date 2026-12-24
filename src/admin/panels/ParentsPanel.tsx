@@ -773,6 +773,14 @@ export function DeleteParentModal({
   const reportCount = screeningReportCount(parent.reportHistory);
   const ready = !typedConfirm || matchesChallenge(challenge, typed);
 
+  // 新版後台的詳情頁沒有抽屜幫忙聽 Esc，自己關；送出中不關。
+  useEffect(() => {
+    if (typedConfirm) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onCancel(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [typedConfirm, busy, onCancel]);
+
   async function confirm() {
     if (!ready || busy) return;
     setBusy(true);
@@ -842,7 +850,8 @@ export function DeleteParentModal({
             也就是手機號唯一出現的地方 —— 沒有它，後台成員得先取消、看一眼、
             再打開一次。露出來的那一段刻意遮掉答案（見 `deletionChallenge`）。
           */}
-          {challenge.identity && (
+          {!typedConfirm && parent.phone && <p className="text-xs text-brand-charcoal">手机：{parent.phone}</p>}
+          {typedConfirm && challenge.identity && (
             <p className="rounded-xl border border-brand-stone bg-brand-cream/40 px-3 py-2 font-mono text-xs text-brand-charcoal">
               {challenge.identity}
             </p>

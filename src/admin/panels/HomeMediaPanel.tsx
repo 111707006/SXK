@@ -6,10 +6,11 @@
  * 手機比例的預覽框，上線前看得出有沒有被裁掉。伺服器開關 `HOME_MEDIA` 關著時整頁說一句「還沒開」。
  *
  * 2026-12-21（ADR-0024）：畫哪幾個位置照伺服器回的 `slots`（A 多「登录页的图」；篩查系統開了 `B_HOME_MEDIA`
- * 是評估面板的圖、登录页的图、广告横幅）。廣告上傳前先選給哪一家合作公司的家長看（或「预设」），傳了就不能改，要換就刪掉重傳。
+ * 是評估面板的圖、登录页的图、广告横幅）。廣告走自己的「新增广告」視窗（`NewAdDialog.tsx`，客戶 12/24）：給誰看、圖、網址一次填完；
+ * 清單依給誰看分組。給誰看傳了就不能改，要換就刪掉重傳。
  */
 import { useCallback, useState } from 'react';
-import { ArrowDown, ArrowUp, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, Upload } from 'lucide-react';
 import { adminApi, AdminApiError, type AdminCompany } from '../adminApi';
 import type { AdminErrorView } from '../adminView';
 import { readVideoInfo } from '../videoFrame';
@@ -17,15 +18,13 @@ import {
   HOME_CARD_SLOTS,
   HOME_MEDIA_SLOTS,
   HOME_MEDIA_SLOTS_A,
-  HOME_MEDIA_TYPES,
   IMAGE_ONLY_SLOTS,
   isSafeMediaLink,
-  MAX_HOME_IMAGE_BYTES,
-  MAX_HOME_VIDEO_BYTES,
   type HomeMediaItem,
-  type HomeMediaKind,
   type HomeMediaSlot,
 } from '../../homeMedia/shape';
+import { precheckHomeMediaFile } from '../homeMediaFile';
+import NewAdDialog from './NewAdDialog';
 import { Button, EmptyState, ErrorNote, Field, Panel, Spinner, TextInput, useAsyncData } from '../ui';
 
 const SLOT_TITLE: Record<HomeMediaSlot, string> = {
@@ -35,6 +34,7 @@ const SLOT_TITLE: Record<HomeMediaSlot, string> = {
   card_training: '首页卡片：线上家庭个性化训练',
   card_plan: '线上家庭训练页 · 活动计划卡的图',
   card_report: '评估报告页 · 「查看最新评估报告」卡的图',
+  card_t2: '深度评估页 · 问卷清单上的图',
   login: '登录页的图',
   ad: '广告横幅',
 };
@@ -45,6 +45,7 @@ const SLOT_HINT: Record<HomeMediaSlot, string> = {
   card_training: '首页「线上家庭个性化训练」那张宽卡左边的图，只收图片；只用启用中排在最前的那一张，全部停用时用内建的图。',
   card_plan: '「线上家庭训练」页最上面那张大卡（「查看…的活动计划」）的图。这里没有启用中的图时，跟着上面「线上家庭训练卡的图」走；要和首页那张不一样，再在这里另外上传。只收图片；只用启用中排在最前的那一张。建议上传 16:9 的横图（例如 1600×900），主体放在正中间：这张卡固定是 16:9，别的比例会裁掉上下或左右。',
   card_report: '「评估报告」页上「查看最新评估报告」那张大卡的图，点了打开最新的报告。只收图片；只用启用中排在最前的那一张，全部停用时用内建的图。建议上传 4:3 的横图（例如 1600×1200），主体放在正中间，下方会盖一行「这次的报告」小标签。',
+  card_t2: '「深度评估」问卷清单最上面那张图（下方盖着「已完成几份」的小标签）。只收图片；只用启用中排在最前的那一张，全部停用时用内建的图。建议上传 16:9 的横图（例如 1600×900），主体放在正中间，别的比例会裁掉上下或左右。',
   login: '登录页的图：电脑版在左半边（直幅），手机版在最上面（横幅，裁中间），主体请放中间。只收图片；只用启用中排在最前的那一张。这里没有启用中的图时：家庭评估与训练平台跟着「线上家庭训练卡的图」走，都没有才用内建的图。',
   ad: '家长登录后的评估面板与报告页上的横幅，只收图片；点下去开连结。同一家有好几张启用中的会轮流出现。',
 };
@@ -52,7 +53,7 @@ const SLOT_HINT: Record<HomeMediaSlot, string> = {
 /**
  * 後台畫各區塊的先後（照家長走過的頁面排）。`HOME_MEDIA_SLOTS` 的順序跟著資料庫 ENUM（新的值只能接在最後），不拿來排畫面。
  */
-const DISPLAY_ORDER: ReadonlyArray<HomeMediaSlot> = ['splash', 'banner', 'card_t1', 'card_training', 'card_plan', 'card_report', 'login', 'ad'];
+const DISPLAY_ORDER: ReadonlyArray<HomeMediaSlot> = ['splash', 'banner', 'card_t1', 'card_training', 'card_plan', 'card_report', 'card_t2', 'login', 'ad'];
 // 漏列一個槽位就整塊不出現：型別擋不到，啟動時擋。
 if (HOME_MEDIA_SLOTS.some(s => !DISPLAY_ORDER.includes(s))) throw new Error('HomeMediaPanel 的 DISPLAY_ORDER 漏了槽位');
 
@@ -62,17 +63,6 @@ const SCREENING_HINT: Partial<Record<HomeMediaSlot, string>> = {
   card_t1: '家长登录后「开始评估」那张卡上的图，只收图片；只用启用中排在最前的那一张，全部停用时用内建的图。',
 };
 
-/** 上傳前在瀏覽器先擋（伺服器照樣再擋）。回錯誤訊息，沒問題回 null。卡片、登录页、廣告只收圖片。 */
-export function precheckHomeMediaFile(file: { type: string; size: number }, slot?: HomeMediaSlot): { kind: HomeMediaKind } | { error: string } {
-  const imageOnly = slot !== undefined && IMAGE_ONLY_SLOTS.includes(slot);
-  const kind: HomeMediaKind | null = HOME_MEDIA_TYPES.video.includes(file.type) ? 'video' : HOME_MEDIA_TYPES.image.includes(file.type) ? 'image' : null;
-  if (imageOnly && kind !== 'image') return { error: slot !== undefined && HOME_CARD_SLOTS.includes(slot) ? '卡片的图只收 jpg、png 图片。' : '这个位置只收 jpg、png 图片。' };
-  if (!kind) return { error: '只收 jpg、png 图片或 mp4 短片。' };
-  const max = kind === 'video' ? MAX_HOME_VIDEO_BYTES : MAX_HOME_IMAGE_BYTES;
-  if (file.size > max) return { error: `${kind === 'video' ? '短片' : '图片'}太大了（上限 ${max / 1024 / 1024} MB）。` };
-  return { kind };
-}
-
 function Preview({ item, slot }: { item: HomeMediaItem; slot: HomeMediaSlot }) {
   // 開屏是整個手機畫面（9:19.5），輪播是首頁那張 16:9 的大卡，首頁卡片的圖約 4:3（畫面照比例裁切）；
   // 登录页的圖是電腦版左半邊（約 4:5 直幅），廣告橫幅 4:1。
@@ -80,7 +70,7 @@ function Preview({ item, slot }: { item: HomeMediaItem; slot: HomeMediaSlot }) {
     slot === 'splash' ? 'w-[96px] aspect-[9/19.5]'
     : slot === 'login' ? 'w-[112px] aspect-[4/5]'
     : slot === 'ad' ? 'w-[220px] aspect-[4/1]'
-    : slot === 'card_plan' ? 'w-[170px] aspect-video'
+    : slot === 'card_plan' || slot === 'card_t2' ? 'w-[170px] aspect-video'
     : HOME_CARD_SLOTS.includes(slot) ? 'w-[128px] aspect-[4/3]'
     : 'w-[170px] aspect-video';
   return (
@@ -94,18 +84,18 @@ function Preview({ item, slot }: { item: HomeMediaItem; slot: HomeMediaSlot }) {
   );
 }
 
-function MediaRow({ item, slot, audience, first, last, onChanged, onDeleted, onMove }: {
+function MediaRow({ item, slot, draftLink, first, last, onChanged, onDeleted, onMove }: {
   item: HomeMediaItem;
   slot: HomeMediaSlot;
-  /** 只有廣告：這一張給誰看（公司名或「预设」）。 */
-  audience?: string;
+  /** 剛上傳、網址沒存到的那一張：把填過的網址先放回來，按「保存连结」就好。 */
+  draftLink?: string;
   first: boolean;
   last: boolean;
   onChanged: (item: HomeMediaItem) => void;
   onDeleted: (id: number) => void;
   onMove: (dir: -1 | 1) => void;
 }) {
-  const [link, setLink] = useState(item.link ?? '');
+  const [link, setLink] = useState(draftLink ?? item.link ?? '');
   const [busy, setBusy] = useState(false);
   // 刪除要按兩次：第一次只把按鈕換成「确认删除？」（後台 viewer 不支援 window.confirm）。
   const [confirming, setConfirming] = useState(false);
@@ -141,7 +131,6 @@ function MediaRow({ item, slot, audience, first, last, onChanged, onDeleted, onM
         <p className="text-[11px] text-brand-charcoal/60">
           #{item.id} · {item.kind === 'video' ? '短片' : '图片'} · {item.active ? '启用中' : '已停用'}
           {item.kind === 'video' && !item.posterUrl && ' · 还没有封面'}
-          {audience && ` · 给谁看：${audience}`}
         </p>
         <Field label={slot === 'ad' ? '点下去开哪个网址' : '点下去去哪里（选填）'} hint={slot === 'ad' ? 'https:// 网址（另开新分页）或站内路径（/ 开头）；空着＝只是一张图、点了没反应。' : '站内路径（/ 开头，例如 /）或 https:// 网址；空着＝不连。'}>
           <TextInput value={link} onChange={e => setLink(e.target.value.trim())} placeholder="/ 或 https://…" />
@@ -191,13 +180,18 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
   const [items, setItems] = useState<HomeMediaItem[] | null>(null);
   const [uploading, setUploading] = useState<HomeMediaSlot | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  // 下一張廣告給誰看：'' ＝預設（沒有自己廣告的公司與沒有歸屬的家長）。
-  const [adCompany, setAdCompany] = useState('');
+  const [addingAd, setAddingAd] = useState(false);
+  const [linkNotice, setLinkNotice] = useState<{ id: number; link: string; reason: string } | null>(null);
   const list = items ?? data?.items ?? [];
-  const audienceOf = (item: HomeMediaItem): string =>
-    item.companyId == null ? '预设（没有自己广告的公司都看这一组）' : companies.find(c => c.id === item.companyId)?.name ?? `合作公司 #${item.companyId}（已不在名单上）`;
 
-  const replace = (next: HomeMediaItem) => setItems(list.map(i => (i.id === next.id ? next : i)));
+  const replace = (next: HomeMediaItem) => {
+    setItems(list.map(i => (i.id === next.id ? next : i)));
+    if (linkNotice?.id === next.id && next.link !== null) setLinkNotice(null);
+  };
+  const removed = (id: number) => {
+    setItems(list.filter(x => x.id !== id));
+    if (linkNotice?.id === id) setLinkNotice(null);
+  };
 
   const upload = async (slot: HomeMediaSlot, file: File) => {
     setUploadError(null);
@@ -208,12 +202,12 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
     }
     setUploading(slot);
     try {
-      let { item } = await adminApi.uploadHomeMedia(slot, check.kind, file, slot === 'ad' && adCompany !== '' ? Number(adCompany) : undefined);
+      let { item } = await adminApi.uploadHomeMedia(slot, check.kind, file);
       if (check.kind === 'video') {
         const info = await readVideoInfo(file);
         if (info.poster) item = (await adminApi.uploadHomeMediaPoster(item.id, info.poster)).item;
       }
-      setItems([...list, item]);
+      setItems(prev => [...(prev ?? data?.items ?? []), item]);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : '上传失败。');
     } finally {
@@ -221,11 +215,10 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
     }
   };
 
-  // 往前／往後：跟鄰居交換排序值（兩支 PATCH）。
-  const move = async (slot: HomeMediaSlot, index: number, dir: -1 | 1) => {
-    const inSlot = list.filter(i => i.slot === slot).sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
-    const a = inSlot[index];
-    const b = inSlot[index + dir];
+  // 往前／往後：跟同一份清單（廣告是同一組）裡的鄰居交換排序值（兩支 PATCH）。
+  const move = async (siblings: ReadonlyArray<HomeMediaItem>, index: number, dir: -1 | 1) => {
+    const a = siblings[index];
+    const b = siblings[index + dir];
     if (!a || !b) return;
     try {
       const [na, nb] = await Promise.all([
@@ -252,6 +245,24 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
     );
   }
 
+  const rows = (slot: HomeMediaSlot, siblings: ReadonlyArray<HomeMediaItem>) => (
+    <ul className="space-y-2.5">
+      {siblings.map((item, i) => (
+        <MediaRow
+          key={item.id}
+          item={item}
+          slot={slot}
+          draftLink={linkNotice?.id === item.id ? linkNotice.link : undefined}
+          first={i === 0}
+          last={i === siblings.length - 1}
+          onChanged={replace}
+          onDeleted={removed}
+          onMove={dir => void move(siblings, i, dir)}
+        />
+      ))}
+    </ul>
+  );
+
   return (
     <div className="space-y-4">
       {uploadError && <ErrorNote message={uploadError} />}
@@ -265,23 +276,11 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
             title={title}
             description={(screening && SCREENING_HINT[slot]) || SLOT_HINT[slot]}
             action={
-              <div className="flex flex-wrap items-center justify-end gap-2">
-              {slot === 'ad' && (
-                <label className="flex items-center gap-1.5 text-[11px] font-bold text-brand-charcoal/70">
-                  下一张给谁看
-                  <select
-                    id="home-media-ad-company"
-                    value={adCompany}
-                    onChange={e => setAdCompany(e.target.value)}
-                    className="rounded-xl border border-brand-stone bg-white px-2 py-1.5 text-xs font-bold text-brand-charcoal"
-                  >
-                    <option value="">预设（没有自己广告的公司）</option>
-                    {companies.filter(c => c.active !== false).map(c => (
-                      <option key={c.id} value={String(c.id)}>{c.name}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
+              slot === 'ad' ? (
+                <Button id="home-media-new-ad" onClick={() => setAddingAd(true)}>
+                  <Plus size={12} /> 新增广告
+                </Button>
+              ) : (
               <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-brand-forest px-3.5 py-2 text-xs font-bold text-white ${uploading ? 'opacity-50' : ''}`}>
                 <Upload size={12} /> {uploading === slot ? '上传中…' : imageOnly ? '上传图片' : '上传图片或短片'}
                 <input
@@ -297,9 +296,14 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
                   }}
                 />
               </label>
-              </div>
+              )
             }
           >
+            {slot === 'ad' && linkNotice && (
+              <p role="alert" className="mb-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900">
+                <b>图片已上传，但网址没有存到</b>（{linkNotice.reason}）。这张广告已经在下面的清单里（#{linkNotice.id}），点了还不会打开网页：请在它那一栏按「保存连结」再存一次。
+              </p>
+            )}
             {slot === 'ad' && (
               <p className="mb-2.5 text-[11px] leading-relaxed text-brand-charcoal/70">
                 某家合作公司有自己启用中的广告时，它的家长只看它自己的；没有的看「预设」那一组；两边都没有就不出现。建议尺寸 1200×300（4:1），横幅左上角会自动加一个小小的「AD」。给谁看传了就不能改，要换请删掉重传。
@@ -307,26 +311,60 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
             )}
             {inSlot.length === 0 ? (
               <EmptyState title={`还没有${title}素材`} hint={imageOnly ? '图片 jpg／png 2 MB 以内。' : '图片 jpg／png 2 MB 以内，短片 mp4 30 MB 以内。'} />
-            ) : (
-              <ul className="space-y-2.5">
-                {inSlot.map((item, i) => (
-                  <MediaRow
-                    key={item.id}
-                    item={item}
-                    slot={slot}
-                    audience={slot === 'ad' ? audienceOf(item) : undefined}
-                    first={i === 0}
-                    last={i === inSlot.length - 1}
-                    onChanged={replace}
-                    onDeleted={id => setItems(list.filter(x => x.id !== id))}
-                    onMove={dir => void move(slot, i, dir)}
-                  />
+            ) : slot === 'ad' ? (
+              <div className="space-y-5">
+                {adGroups(inSlot, companies).map(g => (
+                  <section key={g.companyId ?? 'default'}>
+                    <h3 className="mb-2 flex flex-wrap items-baseline gap-x-2 text-xs font-bold text-brand-forest">
+                      给谁看：{g.name}
+                      <span className="text-[11px] font-normal text-brand-charcoal/60">{g.note}</span>
+                    </h3>
+                    {rows(slot, g.items)}
+                  </section>
                 ))}
-              </ul>
+              </div>
+            ) : (
+              rows(slot, inSlot)
             )}
           </Panel>
         );
       })}
+      {addingAd && (
+        <NewAdDialog
+          companies={companies}
+          onClose={() => setAddingAd(false)}
+          onError={onError}
+          onCreated={(item, failedLink) => {
+            setItems(prev => [...(prev ?? data?.items ?? []), item]);
+            setLinkNotice(failedLink === null ? null : { id: item.id, ...failedLink });
+            setAddingAd(false);
+          }}
+        />
+      )}
     </div>
   );
+}
+
+/** 廣告依「给谁看」分組：预设在前，公司照名單的順序，已經不在名單上的公司排最後。`ads` 已經照排序排好。 */
+export function adGroups(
+  ads: ReadonlyArray<HomeMediaItem>,
+  companies: ReadonlyArray<Pick<AdminCompany, 'id' | 'name'>>,
+): Array<{ companyId: number | null; name: string; note: string; items: HomeMediaItem[] }> {
+  const order = (id: number | null) => {
+    if (id === null) return -1;
+    const at = companies.findIndex(c => c.id === id);
+    return at < 0 ? companies.length : at;
+  };
+  const ids = [...new Set(ads.map(a => a.companyId ?? null))].sort((a, b) => order(a) - order(b) || (a ?? 0) - (b ?? 0));
+  return ids.map(companyId => {
+    const items = ads.filter(a => (a.companyId ?? null) === companyId);
+    const active = items.filter(a => a.active).length;
+    const note =
+      companyId === null
+        ? '没有自己广告的公司都看这一组'
+        : active === 0
+          ? '都停用了，这家的家长现在看预设那一组'
+          : '';
+    return { companyId, name: companyId === null ? '预设' : companies.find(c => c.id === companyId)?.name ?? `合作公司 #${companyId}（已不在名单上）`, note, items };
+  });
 }

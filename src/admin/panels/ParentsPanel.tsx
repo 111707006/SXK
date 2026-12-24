@@ -13,7 +13,9 @@
  *
  * 【列表看現況、詳情看快照】
  * 列表的燈號來自篩查結果（現況），詳情的報告是快照。家長重測而沒有再生成報告時
- * 兩者分岔，此時詳情頂端會說出來，底下的「九维筛查结果」表就是現況那一份。
+ * 兩者分岔，此時「历史报告」分頁頂端會說出來，那裡的「九维筛查结果」表就是現況那一份。
+ *
+ * 【詳情分三頁】（客戶 12/24）个人资料／训练情况／历史报告，點了才出那一塊；原本一長條往下捲。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, AlertTriangle, Calendar, FileText, Layers, MessageSquare, Phone, Printer, Trash2, User, X } from 'lucide-react';
@@ -63,6 +65,8 @@ import {
   Select,
   Spinner,
   StatusBadge,
+  TabPanel,
+  Tabs,
   TextInput,
   toErrorView,
   useAsyncData,
@@ -571,11 +575,14 @@ function SourceCell({ source, plain = false }: { source: AdminParentListItem['ha
   );
 }
 
-/** 家長詳情的抽屜。「训练情况」分頁點一列開的也是這一個。 */
+export type ParentDetailTab = 'profile' | 'training' | 'reports';
+
+/** 家長詳情的抽屜。「训练情况」分頁點一列開的也是這一個（那裡一開就停在「训练情况」）。 */
 export function ParentDetailModal({
   id,
   readOnly = false,
   showTraining = false,
+  initialTab = 'profile',
   service,
   onClose,
   onError,
@@ -584,6 +591,7 @@ export function ParentDetailModal({
   id: number;
   readOnly?: boolean;
   showTraining?: boolean;
+  initialTab?: ParentDetailTab;
   /** 服務關係開關開著才有（#119）：列表那一列的服務關係與能不能改。 */
   service?: { value: NonNullable<AdminParentListItem['service']> | null; canEdit: boolean; canRemove: boolean; onChanged: () => void };
   onClose: () => void;
@@ -593,6 +601,9 @@ export function ParentDetailModal({
   const load = useCallback(() => adminApi.parent(id), [id]);
   const { data, loading, failure, reload } = useAsyncData(load, [id], onError);
   const [confirming, setConfirming] = useState(false);
+  const [tab, setTab] = useState<ParentDetailTab>(initialTab === 'training' && !showTraining ? 'profile' : initialTab);
+  // 家長資料還在讀、或讀不到：靠它的兩頁各自說，頁首與分頁照樣在。
+  const pending = loading ? <Spinner /> : failure ? <ErrorNote message={failure} onRetry={reload} /> : null;
 
   // Esc 關掉抽屜（2026-11-11：原本只能點右上角的 ✕，它緊貼著「删除家长」）。確認框開著時 Esc 先只關確認框。
   useEffect(() => {
@@ -614,14 +625,18 @@ export function ParentDetailModal({
     */
     <>
       <div
-        className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-brand-charcoal/40 p-4 sm:p-8"
+        className="fixed inset-0 z-50 flex items-start justify-center bg-brand-charcoal/40 p-2 sm:p-8"
         onClick={onClose}
       >
+        {/* 捲的是每一頁自己的內容，不是整個抽屜：頁首與分頁列一直看得到。 */}
         <div
-          className="w-full max-w-3xl rounded-3xl border border-brand-stone bg-white"
+          role="dialog"
+          aria-modal="true"
+          aria-label="家长详情"
+          className="flex max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-brand-stone bg-white"
           onClick={e => e.stopPropagation()}
         >
-          <header className={`flex items-start justify-between gap-3 border-b border-brand-stone px-5 py-4 ${showTraining ? 'flex-wrap' : ''}`}>
+          <header className="flex shrink-0 flex-wrap items-start justify-between gap-3 px-4 pb-3 pt-4 sm:px-5">
             <div>
               <h3 className="text-sm font-bold text-brand-forest">
                 {data?.parent.childName || (loading ? '载入中…' : '家长资料')}
@@ -665,26 +680,42 @@ export function ParentDetailModal({
               </button>
             </div>
           </header>
-          {service && (
-            <ServiceRelationBlock
-              parentId={id}
-              service={service.value}
-              canEdit={service.canEdit}
-              canRemove={service.canRemove}
-              onChanged={service.onChanged}
-              onError={onError}
+          <div className="shrink-0 border-b border-brand-stone px-4 pb-3 sm:px-5">
+            <Tabs
+              idBase="parent-detail"
+              label="家长详情"
+              value={tab}
+              onChange={setTab}
+              tabs={[
+                { id: 'profile', label: '个人资料', icon: <User size={13} aria-hidden /> },
+                ...(showTraining ? [{ id: 'training' as const, label: '训练情况', icon: <Activity size={13} aria-hidden /> }] : []),
+                { id: 'reports', label: '历史报告', icon: <FileText size={13} aria-hidden /> },
+              ]}
             />
-          )}
-
-          <div className="space-y-5 px-5 py-5">
-            {loading ? (
-              <Spinner />
-            ) : failure ? (
-              <ErrorNote message={failure} onRetry={reload} />
-            ) : data ? (
-              <ParentDetailBody parent={data.parent} training={showTraining ? <ParentTrainingBlock parentId={id} onError={onError} /> : undefined} />
-            ) : null}
           </div>
+
+          <TabPanel idBase="parent-detail" id="profile" active={tab === 'profile'} className={DETAIL_PANEL}>
+            {pending ?? (data && <ContactSection parent={data.parent} />)}
+            {service && (
+              <ServiceRelationBlock
+                parentId={id}
+                service={service.value}
+                canEdit={service.canEdit}
+                canRemove={service.canRemove}
+                onChanged={service.onChanged}
+                onError={onError}
+              />
+            )}
+            {data && <BookingsSection parent={data.parent} />}
+          </TabPanel>
+          {showTraining && (
+            <TabPanel idBase="parent-detail" id="training" active={tab === 'training'} className={DETAIL_PANEL}>
+              <ParentTrainingBlock parentId={id} onError={onError} />
+            </TabPanel>
+          )}
+          <TabPanel idBase="parent-detail" id="reports" active={tab === 'reports'} className={DETAIL_PANEL}>
+            {pending ?? (data && <ParentReports parent={data.parent} />)}
+          </TabPanel>
         </div>
       </div>
 
@@ -700,6 +731,8 @@ export function ParentDetailModal({
   );
 }
 
+/** 抽屜裡每一頁自己捲。 */
+const DETAIL_PANEL = 'min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 py-5 sm:px-5';
 
 /**
  * 刪除家長的確認框（ADR-0006）。
@@ -834,14 +867,83 @@ function DeleteParentModal({
   );
 }
 
-function ParentDetailBody({ parent, training }: { parent: AdminParentDetail; training?: React.ReactNode }) {
+function ContactSection({ parent }: { parent: AdminParentDetail }) {
+  return (
+    <Section icon={<Phone size={12} />} title="联络方式">
+      <dl className="grid gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2">
+        {/* 邮箱登入拿掉之後（#27）新家長都沒有信箱：沒有就不列這一行（2026-11-10 清單第 32 條） */}
+        {parent.email && <Row label="帐号信箱" value={parent.email} />}
+        <Row label="注册手机" value={parent.phone || '—'} />
+        {parent.bookings[0] && (
+          <>
+            <Row label="预约联络人" value={parent.bookings[0].parentName} />
+            <Row label="预约联络手机" value={parent.bookings[0].parentPhone} />
+          </>
+        )}
+      </dl>
+    </Section>
+  );
+}
+
+function BookingsSection({ parent }: { parent: AdminParentDetail }) {
+  return (
+    <Section icon={<Calendar size={12} />} title="专家预约">
+      {parent.bookings.length === 0 ? (
+        <p className="text-xs text-brand-charcoal/50">尚未送出预约。</p>
+      ) : (
+        <div className="space-y-2">
+          {parent.bookings.map(b => (
+            <div key={b.id} className="rounded-2xl border border-brand-stone bg-brand-cream/40 px-4 py-3">
+              {/*
+                服務類型放在最前面（issue #21）。四種預約共用這一個區塊，
+                而客服要照類型分工 —— 線上的排連線、線下的排時間與地點。
+                說法與通知、家長端共用同一份（`serviceTypeLabel`），三處各寫
+                一份的話，同一筆預約在後台與在通知裡會有兩種名字。
+              */}
+              <p className="mb-2 inline-flex items-center rounded-full border border-brand-moss/30 bg-brand-sage/20 px-2.5 py-0.5 text-[10px] font-bold text-brand-forest">
+                {serviceTypeLabel(b.serviceType)}
+              </p>
+              <dl className="grid gap-x-6 gap-y-1 text-xs sm:grid-cols-2">
+                <Row label="指定专家" value={b.specialistName || `#${b.specialistId}`} />
+                <Row label="希望时段" value={b.preferredSlot || '未指定'} />
+                <Row label="状态" value={b.status} />
+                <Row label="送出时间" value={formatDateTime(b.createdAt)} />
+              </dl>
+              {/*
+                線下的地點**不在系統裡**（本 issue 的取捨：據點資訊常變）。
+                在這裡說出來，後台成員才不會去找一個從來不存在的地址欄位，
+                而既有的狀態流轉就是承接它的地方。
+              */}
+              {isOfflineService(b.serviceType) && (
+                <p className="mt-2 text-[10px] leading-relaxed text-brand-clay">
+                  线下地点不在系统内 —— 请致电与家长约定后，把状态改为 scheduled。
+                </p>
+              )}
+              {b.reportSummary && (
+                <p className="mt-2 border-t border-brand-stone pt-2 text-[11px] leading-relaxed text-brand-charcoal/60">
+                  {b.reportSummary}
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </Section>
+  );
+}
+
+type ReportView = 'screening' | 't1' | 't2';
+
+/** 「历史报告」那一頁：兩份報告都很長，一次只看一份。 */
+export function ParentReports({ parent }: { parent: AdminParentDetail }) {
   const { noWeeklyPlan } = useReportLayout();
+  const [view, setView] = useState<ReportView>('screening');
   const latestReport = latestReportOf(parent.reportHistory);
   // 只算篩查報告：整串 `reportHistory` 還包含深度評估與沒生成過報告的篩查紀錄，
   // 拿它的長度去說「共 N 份」會報一個與畫面上那一份對不起來的數字。
   const reportCount = screeningReportCount(parent.reportHistory);
   const crossBand = ageBandDrift(parent.childAgeMonth, parent.assessedAgeMonth);
-  // 報告是快照、下面那張表是現況。分岔時必須說出來，不能只挑一邊顯示。
+  // 報告是快照、九維那張表是現況。分岔時必須說出來，不能只挑一邊顯示。
   const newerScreeningAt = screeningNewerThanReport(parent.scores, latestReport?.createdAt ?? null);
 
   return (
@@ -850,174 +952,129 @@ function ParentDetailBody({ parent, training }: { parent: AdminParentDetail; tra
         <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
           <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-600" />
           <p className="text-[11px] leading-relaxed text-amber-900">
-            下方这份报告产生于 {formatDateTime(latestReport?.createdAt ?? null)}，之后这位家长在{' '}
+            「综合发展评估报告」产生于 {formatDateTime(latestReport?.createdAt ?? null)}，之后这位家长在{' '}
             {formatDateTime(newerScreeningAt)} 又做了一次筛查，没有再生成报告。
-            <span className="font-bold">家长现在看到的灯号是下面「九维筛查结果」那一张表</span>
-            ，与这份报告不一定相同。
+            <span className="font-bold">家长现在看到的灯号是「九维筛查结果」那一张表</span>
+            ，与那份报告不一定相同。
           </p>
         </div>
       )}
 
-      <Section icon={<Phone size={12} />} title="联络方式">
-        <dl className="grid gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2">
-          {/* 邮箱登入拿掉之後（#27）新家長都沒有信箱：沒有就不列這一行（2026-11-10 清單第 32 條） */}
-          {parent.email && <Row label="帐号信箱" value={parent.email} />}
-          <Row label="注册手机" value={parent.phone || '—'} />
-          {parent.bookings[0] && (
-            <>
-              <Row label="预约联络人" value={parent.bookings[0].parentName} />
-              <Row label="预约联络手机" value={parent.bookings[0].parentPhone} />
-            </>
-          )}
-        </dl>
-      </Section>
+      <Tabs
+        small
+        idBase="parent-reports"
+        label="看哪一份"
+        value={view}
+        onChange={setView}
+        tabs={[
+          { id: 'screening', label: '九维筛查结果' },
+          { id: 't1', label: '综合发展评估报告' },
+          // 沒做過深度評估、或這個系統沒有這一項：不擺，不留空殼
+          ...(parent.t2Report ? [{ id: 't2' as const, label: '深度评估报告' }] : []),
+        ]}
+      />
 
-      {training && (
-        <Section icon={<Activity size={12} />} title="训练情况">
-          {training}
-        </Section>
-      )}
+      <TabPanel idBase="parent-reports" id="screening" active={view === 'screening'}>
+        <Section icon={<FileText size={12} />} title="九维筛查结果（现况）">
+          {/*
+            测评月龄与年龄段必须写在分数**上面**。分数是照当时那一段的题目与判准算出来的，
+            而标头那个月龄是照今天算的 —— 孩子跨段之后两者会分岔，此时照今天的年龄段去
+            读下面这张表就会读错，而画面上看不出任何异状。
 
-      <Section icon={<FileText size={12} />} title="九维筛查结果（现况）">
-        {/*
-          测评月龄与年龄段必须写在分数**上面**。分数是照当时那一段的题目与判准算出来的，
-          而标头那个月龄是照今天算的 —— 孩子跨段之后两者会分岔，此时照今天的年龄段去
-          读下面这张表就会读错，而画面上看不出任何异状。
-
-          没有分数就不写这一行：那时没有一张要读的表，一句「未记录测评月龄」只是杂讯。
-        */}
-        {parent.scores.length > 0 && (
-          <p className="mb-2 text-[11px] text-brand-charcoal/60">
-            筛查当时：
-            {parent.assessedAgeMonth === null
-              ? '未记录测评月龄（本栏位之前存下的旧资料）'
-              : `${parent.assessedAgeMonth} 个月・${parent.assessedBandName}`}
-            {crossBand && (
-              <span className="ml-1 font-bold text-amber-700">
-                （孩子现在已进入「{crossBand.currentBand.name}」，与下表不同段）
-              </span>
-            )}
-          </p>
-        )}
-        {parent.scores.length === 0 ? (
-          <p className="text-xs text-brand-charcoal/50">尚未完成筛查。</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[420px] text-left text-xs">
-              <thead>
-                <tr className="border-b border-brand-stone text-[10px] uppercase tracking-wide text-brand-charcoal/45">
-                  <th className="py-1.5 pr-3 font-bold">维度</th>
-                  <th className="py-1.5 pr-3 font-bold">层级</th>
-                  <th className="py-1.5 pr-3 font-bold">得分</th>
-                  <th className="py-1.5 font-bold">判定</th>
-                </tr>
-              </thead>
-              <tbody>
-                {parent.scores.map(s => (
-                  <tr key={`${s.dimensionId}-${s.tierId}`} className="border-b border-brand-stone/60 last:border-0">
-                    <td className="py-1.5 pr-3 text-brand-forest">{s.dimensionName}</td>
-                    <td className="py-1.5 pr-3 text-brand-charcoal/60">{s.tierId}</td>
-                    <td className="py-1.5 pr-3 text-brand-charcoal/70">
-                      {s.score} / {s.maxScore}
-                    </td>
-                    <td className="py-1.5">
-                      <StatusBadge status={s.status}>{statusLabel(s.status)}</StatusBadge>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              {parent.screeningTotal && (
-                <tfoot>
-                  <tr className="border-t-2 border-brand-stone">
-                    <td className="py-1.5 pr-3 font-bold text-brand-forest">筛查总分</td>
-                    <td className="py-1.5 pr-3" />
-                    <td className="py-1.5 pr-3 font-bold text-brand-forest">{formatScore(parent.screeningTotal)}</td>
-                    <td className="py-1.5" />
-                  </tr>
-                </tfoot>
+            没有分数就不写这一行：那时没有一张要读的表，一句「未记录测评月龄」只是杂讯。
+          */}
+          {parent.scores.length > 0 && (
+            <p className="mb-2 text-[11px] text-brand-charcoal/60">
+              筛查当时：
+              {parent.assessedAgeMonth === null
+                ? '未记录测评月龄（本栏位之前存下的旧资料）'
+                : `${parent.assessedAgeMonth} 个月・${parent.assessedBandName}`}
+              {crossBand && (
+                <span className="ml-1 font-bold text-amber-700">
+                  （孩子现在已进入「{crossBand.currentBand.name}」，与下表不同段）
+                </span>
               )}
-            </table>
-          </div>
-        )}
-      </Section>
-
-      <Section icon={<Calendar size={12} />} title="专家预约">
-        {parent.bookings.length === 0 ? (
-          <p className="text-xs text-brand-charcoal/50">尚未送出预约。</p>
-        ) : (
-          <div className="space-y-2">
-            {parent.bookings.map(b => (
-              <div key={b.id} className="rounded-2xl border border-brand-stone bg-brand-cream/40 px-4 py-3">
-                {/*
-                  服務類型放在最前面（issue #21）。四種預約共用這一個區塊，
-                  而客服要照類型分工 —— 線上的排連線、線下的排時間與地點。
-                  說法與通知、家長端共用同一份（`serviceTypeLabel`），三處各寫
-                  一份的話，同一筆預約在後台與在通知裡會有兩種名字。
-                */}
-                <p className="mb-2 inline-flex items-center rounded-full border border-brand-moss/30 bg-brand-sage/20 px-2.5 py-0.5 text-[10px] font-bold text-brand-forest">
-                  {serviceTypeLabel(b.serviceType)}
-                </p>
-                <dl className="grid gap-x-6 gap-y-1 text-xs sm:grid-cols-2">
-                  <Row label="指定专家" value={b.specialistName || `#${b.specialistId}`} />
-                  <Row label="希望时段" value={b.preferredSlot || '未指定'} />
-                  <Row label="状态" value={b.status} />
-                  <Row label="送出时间" value={formatDateTime(b.createdAt)} />
-                </dl>
-                {/*
-                  線下的地點**不在系統裡**（本 issue 的取捨：據點資訊常變）。
-                  在這裡說出來，後台成員才不會去找一個從來不存在的地址欄位，
-                  而既有的狀態流轉就是承接它的地方。
-                */}
-                {isOfflineService(b.serviceType) && (
-                  <p className="mt-2 text-[10px] leading-relaxed text-brand-clay">
-                    线下地点不在系统内 —— 请致电与家长约定后，把状态改为 scheduled。
-                  </p>
-                )}
-                {b.reportSummary && (
-                  <p className="mt-2 border-t border-brand-stone pt-2 text-[11px] leading-relaxed text-brand-charcoal/60">
-                    {b.reportSummary}
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </Section>
-
-      <Section icon={<User size={12} />} title="家长看到的报告">
-        {!latestReport?.aiReport ? (
-          <p className="text-xs text-brand-charcoal/50">尚未产生 AI 发展报告。</p>
-        ) : (
-          <div className="space-y-2">
-            <p className="text-[10px] text-brand-charcoal/40">
-              报告来源：
-              {latestReport.isAiGenerated === true
-                ? 'AI 生成'
-                : latestReport.isAiGenerated === false
-                  ? '本地模板'
-                  : '未记录'}
-              　产生时间：{formatDateTime(latestReport.createdAt)}
-              {reportCount > 1 && `　共 ${reportCount} 份，此为最近一份`}
             </p>
-            {/*
-              抽屜比家長的手機窄，而報告本體是照手機排的。`-mx-2` 把它撐回卡片邊緣，
-              讓九宮格在這個寬度下仍排得成三欄。
-            */}
-            <div className="-mx-2">
-              <ReportBody
-                childName={latestReport.childName}
-                scores={latestReport.scores}
-                aiReport={latestReport.aiReport}
-                isAiGenerated={latestReport.isAiGenerated}
-                reportId={latestReport.id}
-                history={parent.reportHistory}
-                reportCreatedAt={latestReport.createdAt}
-                noWeeklyPlan={noWeeklyPlan}
-              />
+          )}
+          {parent.scores.length === 0 ? (
+            <p className="text-xs text-brand-charcoal/50">尚未完成筛查。</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-brand-stone text-[10px] uppercase tracking-wide text-brand-charcoal/45">
+                    <th className="py-1.5 pr-3 font-bold">维度</th>
+                    <th className="py-1.5 pr-3 font-bold">层级</th>
+                    <th className="py-1.5 pr-3 font-bold">得分</th>
+                    <th className="py-1.5 font-bold">判定</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {parent.scores.map(s => (
+                    <tr key={`${s.dimensionId}-${s.tierId}`} className="border-b border-brand-stone/60 last:border-0">
+                      <td className="py-1.5 pr-3 text-brand-forest">{s.dimensionName}</td>
+                      <td className="py-1.5 pr-3 text-brand-charcoal/60">{s.tierId}</td>
+                      <td className="py-1.5 pr-3 text-brand-charcoal/70">
+                        {s.score} / {s.maxScore}
+                      </td>
+                      <td className="py-1.5">
+                        <StatusBadge status={s.status}>{statusLabel(s.status)}</StatusBadge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                {parent.screeningTotal && (
+                  <tfoot>
+                    <tr className="border-t-2 border-brand-stone">
+                      <td className="py-1.5 pr-3 font-bold text-brand-forest">筛查总分</td>
+                      <td className="py-1.5 pr-3" />
+                      <td className="py-1.5 pr-3 font-bold text-brand-forest">{formatScore(parent.screeningTotal)}</td>
+                      <td className="py-1.5" />
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
             </div>
-          </div>
-        )}
-      </Section>
+          )}
+        </Section>
+      </TabPanel>
+
+      <TabPanel idBase="parent-reports" id="t1" active={view === 't1'}>
+        <Section icon={<User size={12} />} title="家长看到的综合发展评估报告">
+          {!latestReport?.aiReport ? (
+            <p className="text-xs text-brand-charcoal/50">尚未产生 AI 发展报告。</p>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-[10px] text-brand-charcoal/40">
+                报告来源：
+                {latestReport.isAiGenerated === true
+                  ? 'AI 生成'
+                  : latestReport.isAiGenerated === false
+                    ? '本地模板'
+                    : '未记录'}
+                　产生时间：{formatDateTime(latestReport.createdAt)}
+                {reportCount > 1 && `　共 ${reportCount} 份，此为最近一份`}
+              </p>
+              {/*
+                抽屜比家長的手機窄，而報告本體是照手機排的。`-mx-2` 把它撐回卡片邊緣，
+                讓九宮格在這個寬度下仍排得成三欄。
+              */}
+              <div className="-mx-2">
+                <ReportBody
+                  childName={latestReport.childName}
+                  scores={latestReport.scores}
+                  aiReport={latestReport.aiReport}
+                  isAiGenerated={latestReport.isAiGenerated}
+                  reportId={latestReport.id}
+                  history={parent.reportHistory}
+                  reportCreatedAt={latestReport.createdAt}
+                  noWeeklyPlan={noWeeklyPlan}
+                />
+              </div>
+            </div>
+          )}
+        </Section>
+      </TabPanel>
 
       {/*
         T2 報告（#67）：家長打開深度評估報告頁看到的那一份快照，照存的樣子畫，不重算、不叫模型。
@@ -1025,14 +1082,16 @@ function ParentDetailBody({ parent, training }: { parent: AdminParentDetail; tra
         （沒有這一欄）整段不出，不留空區塊。
       */}
       {parent.t2Report && (
-        <Section icon={<Layers size={12} />} title="家长看到的深度评估报告">
-          <div className="space-y-2">
-            <p className="text-[10px] text-brand-charcoal/40">产生时间：{formatDateTime(parent.t2Report.createdAt)}</p>
-            <div className="-mx-2">
-              <T2ReportSnapshot entry={parent.t2Report} childName={parent.childName ?? undefined} />
+        <TabPanel idBase="parent-reports" id="t2" active={view === 't2'}>
+          <Section icon={<Layers size={12} />} title="家长看到的深度评估报告">
+            <div className="space-y-2">
+              <p className="text-[10px] text-brand-charcoal/40">产生时间：{formatDateTime(parent.t2Report.createdAt)}</p>
+              <div className="-mx-2">
+                <T2ReportSnapshot entry={parent.t2Report} childName={parent.childName ?? undefined} />
+              </div>
             </div>
-          </div>
-        </Section>
+          </Section>
+        </TabPanel>
       )}
     </>
   );

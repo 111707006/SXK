@@ -2,23 +2,25 @@
  * 按 GO 之後（Keep 規格 §3.4、§3.5，票 7）：樣式 A 播放器與圖文模式。它是堆疊裡的一層（`go`）：
  * 瀏覽器返回鍵、Android 實體返回鍵、右上 ✕ 都是關掉它回到詳情，**不打卡**。
  *
- * 版面照樣品的 `PlayerLoop`、`PlayerPictures`（與 `PlayerTop`、`StepDots`、`SayList`）；樣式 B（章節）、
+ * 版面原本照樣品的 `PlayerLoop`、`PlayerPictures`（與 `PlayerTop`、`StepDots`、`SayList`）；樣式 B（章節）、
  * C（倒數跟練）不做（§0）。
  *
- * 【樣式 A】示範片在上方循環播；步驟一步一步往下；有腳本時列「边做边说」（`guide.shots[].say`）。
+ * 【樣式 A】示範片循環播、盡量放大（客戶 2026-12-24：拿掉一二三四步驟、影片放大）：手機直向佔滿寬度，
+ * 電腦版在面板的高度內放到最大（16:9 不裁）。下面是活動名稱與「边做边说」（`guide.shots[].say`，有腳本才有），
+ * 最下面固定一顆「做完了，打卡」。步驟在詳情頁與動作列表看，這裡不列。
  * **先試帶聲音播 → 瀏覽器擋就靜音播 → 再擋就蓋一顆播放鈕等家長點**（點擊裡的 `play()` 瀏覽器才放行）。
  * `playsinline`、`webkit-playsinline`、`x5-playsinline` 都加（微信 Android 的 X5 認最後一個），
  * `preload="metadata"`。片子沒有旁白，開不開聲音現在都一樣（§6.3）；預設帶聲音是為了之後的片。
  *
  * 【圖文模式】沒有示範片、或「跟练方式」選了只看圖文（`mode` 在按 GO 那一刻決定，記在這一層上）。
  *
- * 【打卡】最後一步「做完了，打卡」→ `POST /api/t2/checkins` → 重讀打卡（入口與計劃頁的次數跟著變）→
+ * 【打卡】「做完了，打卡」（圖文模式在最後一步才出）→ `POST /api/t2/checkins` → 重讀打卡（入口與計劃頁的次數跟著變）→
  * 打卡成功**取代**這一層（`replacePage`），在打卡成功按返回回到詳情，不回播放器。打不上卡時留在這裡、
  * 說一句，家長再按一次。
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Cast, ChevronLeft, ChevronRight, Lightbulb, Loader2, Play, Volume2, VolumeX, X } from 'lucide-react';
-import { COMMON, DETAIL, PLAYER, clipLoopLabel, stepNo, stepOf } from '../../t2/trainingCopy';
+import { COMMON, DETAIL, PLAYER, clipLoopLabel, stepNo } from '../../t2/trainingCopy';
 import type { Activity } from '../../t2/types';
 import { tryNativeCast } from './device';
 import type { DetailSource } from './layerStack';
@@ -50,11 +52,11 @@ function PlayerTop({ title, onClose, onCast, dark = true }: { title: string; onC
   );
 }
 
-function StepDots({ n, at, dark }: { n: number; at: number; dark: boolean }) {
+function StepDots({ n, at }: { n: number; at: number }) {
   return (
     <div className="px-4 flex gap-1" aria-hidden="true">
       {Array.from({ length: n }, (_, i) => (
-        <span key={i} className={`flex-1 h-1.5 rounded-full ${i <= at ? (PRODUCT.features.ledo ? 'bg-ledo-coral' : 'bg-brand-moss') : dark ? 'bg-white/20' : 'bg-brand-stone'}`} />
+        <span key={i} className={`flex-1 h-1.5 rounded-full ${i <= at ? (PRODUCT.features.ledo ? 'bg-ledo-coral' : 'bg-brand-moss') : 'bg-brand-stone'}`} />
       ))}
     </div>
   );
@@ -119,7 +121,17 @@ function useFinish(activity: Activity) {
   return { posting, failed, finish };
 }
 
-function StepButtons({ i, n, onPrev, onNext, finish, posting, failed, dark }: {
+/** 打不上卡時按鈕上面那一句。 */
+function FailedNote({ failed, dark }: { failed: string | null; dark: boolean }) {
+  return failed && (
+    <p role="alert" className={`mb-2 text-center text-[13px] ${dark ? 'text-brand-sand' : 'text-brand-clay'}`}>
+      {failed}
+    </p>
+  );
+}
+
+/** 圖文模式的「上一步／下一步」，最後一步是「做完了，打卡」。 */
+function StepButtons({ i, n, onPrev, onNext, finish, posting, failed }: {
   i: number;
   n: number;
   onPrev: () => void;
@@ -127,24 +139,17 @@ function StepButtons({ i, n, onPrev, onNext, finish, posting, failed, dark }: {
   finish: () => void;
   posting: boolean;
   failed: string | null;
-  dark: boolean;
 }) {
   const last = n === 0 || i === n - 1;
   return (
     <div className="shrink-0 px-4 pt-3 pb-[calc(16px+env(safe-area-inset-bottom))]">
-      {failed && (
-        <p role="alert" className={`mb-2 text-center text-[13px] ${dark ? 'text-brand-sand' : 'text-brand-clay'}`}>
-          {failed}
-        </p>
-      )}
+      <FailedNote failed={failed} dark={false} />
       <div className="grid grid-cols-[auto_1fr] gap-2.5">
         <button
           type="button"
           disabled={i === 0 || posting}
           onClick={onPrev}
-          className={`h-12 px-5 rounded-full font-bold flex items-center gap-1 disabled:opacity-35 cursor-pointer ${
-            dark ? 'bg-white/10 text-white' : 'bg-brand-cream text-brand-forest'
-          }`}
+          className="h-12 px-5 rounded-full font-bold flex items-center gap-1 disabled:opacity-35 cursor-pointer bg-brand-cream text-brand-forest"
         >
           <ChevronLeft size={18} />
           {PLAYER.prev}
@@ -154,9 +159,7 @@ function StepButtons({ i, n, onPrev, onNext, finish, posting, failed, dark }: {
           disabled={posting}
           onClick={() => (last ? finish() : onNext())}
           data-testid={last ? 'player-done' : 'player-next'}
-          className={`h-12 rounded-full font-bold text-[16px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-70 ${
-            dark ? 'bg-brand-moss text-brand-forest' : 'bg-brand-forest text-white'
-          }`}
+          className="h-12 rounded-full font-bold text-[16px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-70 bg-brand-forest text-white"
         >
           {posting && <Loader2 size={18} className="animate-spin" />}
           {last ? (posting ? PLAYER.posting : PLAYER.done) : PLAYER.next}
@@ -167,15 +170,13 @@ function StepButtons({ i, n, onPrev, onNext, finish, posting, failed, dark }: {
   );
 }
 
-/** 樣式 A：示範片循環＋圖文步驟。 */
+/** 樣式 A：放大的示範片循環播，下面是旁白，最下面打卡。 */
 function PlayerLoop({ activity: a, clip }: { activity: Activity; clip: string }) {
   const { nav } = useTraining();
   const ref = useRef<HTMLVideoElement>(null);
-  const [i, setI] = useState(0);
   const [muted, setMuted] = useState(false);
   const [needsTap, setNeedsTap] = useState(false);
   const { posting, failed, finish } = useFinish(a);
-  const n = a.steps.length;
 
   // 先試帶聲音播 → 擋就靜音播 → 再擋就等家長點
   useEffect(() => {
@@ -220,66 +221,66 @@ function PlayerLoop({ activity: a, clip }: { activity: Activity; clip: string })
 
   return (
     <div className={`h-full flex flex-col training-fade ${DARK_PLAYER ? 'bg-neutral-950 text-white' : 'bg-white text-ledo-ink'}`} data-testid="training-player">
-      <PlayerTop title={a.title} onClose={nav.back} onCast={cast} dark={DARK_PLAYER} />
-      <div className={`relative aspect-video bg-black shrink-0 ${DARK_PLAYER ? 'w-full' : 'mx-4 overflow-hidden rounded-[28px] text-white'}`}>
-        <video
-          ref={ref}
-          src={clip}
-          poster={a.posterUrl ?? undefined}
-          loop
-          playsInline
-          webkit-playsinline="true"
-          x5-playsinline="true"
-          preload="metadata"
-          muted={muted}
-          className="absolute inset-0 w-full h-full object-cover"
-        />
-        <span className="absolute left-2 top-2 rounded bg-black/55 text-xs px-2 py-0.5">{clipLoopLabel(clipClock(a.videoSeconds))}</span>
+      <PlayerTop title="" onClose={nav.back} onCast={cast} dark={DARK_PLAYER} />
+      {/* 片子的寬度＝這一塊的寬，但高度最多到這一塊的高（扣掉下面露出活動名稱的 4.5rem；手機橫著拿太矮就不扣）：
+          整支片不用捲就看得到，旁白在下面捲。`cqh` 是這一塊的高，所以它要有 `container-type: size`。 */}
+      <div className="flex-1 min-h-0 w-full overflow-y-auto training-no-scrollbar sm:px-4 [container-type:size]">
+        <div className="mx-auto w-[min(100%,calc((100cqh-4.5rem)*16/9))] [@media(max-height:500px)]:w-[min(100%,calc(100cqh*16/9))]">
+          <div
+            className={`relative aspect-video w-full overflow-hidden bg-black text-white ${DARK_PLAYER ? '' : 'sm:rounded-[20px]'}`}
+            data-testid="player-video"
+          >
+            <video
+              ref={ref}
+              src={clip}
+              poster={a.posterUrl ?? undefined}
+              loop
+              playsInline
+              webkit-playsinline="true"
+              x5-playsinline="true"
+              preload="metadata"
+              muted={muted}
+              className="absolute inset-0 w-full h-full object-contain"
+            />
+            <span className="absolute left-2 top-2 rounded bg-black/55 text-xs px-2 py-0.5">{clipLoopLabel(clipClock(a.videoSeconds))}</span>
+            <button
+              type="button"
+              aria-label={muted ? PLAYER.soundOn : PLAYER.soundOff}
+              onClick={toggleSound}
+              className="absolute right-2 bottom-2 w-8 h-8 rounded-full bg-black/55 grid place-items-center cursor-pointer"
+            >
+              {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+            </button>
+            {needsTap && (
+              <button type="button" onClick={tapToPlay} className="absolute inset-0 bg-black/45 grid place-items-center cursor-pointer" data-testid="player-tap">
+                <span className="flex items-center gap-2 h-12 px-5 rounded-full bg-brand-moss text-brand-forest text-[16px] font-bold">
+                  <Play size={18} fill="currentColor" />
+                  {PLAYER.tapToPlay}
+                </span>
+              </button>
+            )}
+          </div>
+          <div className="px-5 pt-4 pb-5 sm:px-1">
+            <h2 className="text-[22px] font-black leading-snug">{a.title}</h2>
+            <SayList activity={a} />
+          </div>
+        </div>
+      </div>
+      <div className="shrink-0 px-4 pt-3 pb-[calc(16px+env(safe-area-inset-bottom))]">
+        <FailedNote failed={failed} dark={DARK_PLAYER} />
         <button
           type="button"
-          aria-label={muted ? PLAYER.soundOn : PLAYER.soundOff}
-          onClick={toggleSound}
-          className="absolute right-2 bottom-2 w-8 h-8 rounded-full bg-black/55 grid place-items-center cursor-pointer"
+          disabled={posting}
+          onClick={finish}
+          data-testid="player-done"
+          className={`h-12 w-full rounded-full font-bold text-[16px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-70 ${
+            DARK_PLAYER ? 'bg-brand-moss text-brand-forest' : 'bg-brand-forest text-white'
+          }`}
         >
-          {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+          {posting && <Loader2 size={18} className="animate-spin" />}
+          {posting ? PLAYER.posting : PLAYER.done}
         </button>
-        {needsTap && (
-          <button type="button" onClick={tapToPlay} className="absolute inset-0 bg-black/45 grid place-items-center cursor-pointer" data-testid="player-tap">
-            <span className="flex items-center gap-2 h-12 px-5 rounded-full bg-brand-moss text-brand-forest text-[16px] font-bold">
-              <Play size={18} fill="currentColor" />
-              {PLAYER.tapToPlay}
-            </span>
-          </button>
-        )}
       </div>
-      <div className="mt-4">
-        <StepDots n={Math.max(1, n)} at={i} dark={DARK_PLAYER} />
-      </div>
-      <div className="flex-1 min-h-0 overflow-y-auto training-no-scrollbar px-5 pt-5">
-        {n > 0 ? (
-          <>
-            <p className={`text-[13px] font-bold ${DARK_PLAYER ? 'text-brand-moss' : 'text-ledo-ink-2'}`}>{stepOf(i + 1, n)}</p>
-            {/* 這一步的分解圖（後台上傳或從示範片截的，2026-10-21）：有才出，放在指令文字前面 */}
-            {(step => step.imageUrl && (
-              <StepImage src={step.imageUrl} n={i + 1} className="mt-3 aspect-[4/3] w-full rounded-[20px]" />
-            ))(a.steps[i])}
-            <p className="mt-2 text-[23px] font-black leading-snug">{a.steps[i].instruction}</p>
-          </>
-        ) : (
-          <p className={`text-[16px] leading-relaxed ${DARK_PLAYER ? 'text-white/80' : 'text-ledo-ink'}`}>{PLAYER.noSteps}</p>
-        )}
-        <SayList activity={a} />
-      </div>
-      <StepButtons
-        i={i}
-        n={n}
-        onPrev={() => setI(x => Math.max(0, x - 1))}
-        onNext={() => setI(x => Math.min(n - 1, x + 1))}
-        finish={finish}
-        posting={posting}
-        failed={failed}
-        dark={DARK_PLAYER}
-      />
     </div>
   );
 }
@@ -295,7 +296,7 @@ function PlayerPictures({ activity: a, clip }: { activity: Activity; clip: strin
   return (
     <div className="h-full bg-white flex flex-col training-fade" data-testid="training-pictures">
       <PlayerTop title={n > 0 ? `${a.title} · ${i + 1} / ${n}` : a.title} onClose={nav.back} dark={false} />
-      <StepDots n={Math.max(1, n)} at={i} dark={false} />
+      <StepDots n={Math.max(1, n)} at={i} />
       <div className="flex-1 min-h-0 overflow-y-auto training-no-scrollbar px-4 pt-5">
         {step ? (
           <>
@@ -326,7 +327,6 @@ function PlayerPictures({ activity: a, clip }: { activity: Activity; clip: strin
         finish={finish}
         posting={posting}
         failed={failed}
-        dark={false}
       />
     </div>
   );

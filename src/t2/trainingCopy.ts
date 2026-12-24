@@ -512,11 +512,6 @@ export const PLAYER = {
   noSteps: '这个活动的步骤还在整理中，陪孩子玩过了一样可以打卡。',
 } as const;
 
-/** 「第 1 步 · 共 4 步」。 */
-export function stepOf(i: number, n: number): string {
-  return `第 ${i} 步 · 共 ${n} 步`;
-}
-
 /** 圖文模式的「第 1 步」。 */
 export function stepNo(i: number): string {
   return `第 ${i} 步`;
@@ -559,7 +554,7 @@ export const ACTIONS_SHEET = {
   steps: '个步骤',
   minutes: '分钟',
   clip: '示范片',
-  noteClip: '按 GO 之后示范片循环播放，步骤一步一步往下看；做完就打卡。',
+  noteClip: '先在这里看一遍步骤。按 GO 之后示范片循环播放，跟着片子做，做完就打卡。',
   noteNoClip: '这个活动还没有示范片，先照图文一步一步做。',
   playTitle: '怎么玩–Play',
   sayTitle: '边做边说–Say',

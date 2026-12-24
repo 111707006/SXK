@@ -49,7 +49,7 @@
 │   │   │   ├── ReportEntry.tsx      # 报告入口（§3.1）；PlanScreen.tsx 计划页（§3.2）
 │   │   │   ├── PlanHeroArt.tsx      # 入口（LedoEntry，1022 与旧 Ledo 版、手机与电脑版共用）那张计划大卡的图：首页素材的 `card_plan`（`cards.plan`，自己的一格；与首页同一次读取 `useHomeMedia`），没有／载不下来就是内建插画（客户 2026-12-21）
 │   │   │   ├── DetailScreen.tsx     # 活动详情（§3.3，票 7）：大图进画面才载片、系列列、年龄提醒、四个图示；脚本那几区有脚本才出（客户总册 300 支都有）
-│   │   │   ├── PlayerScreen.tsx     # 按 GO 之后（§3.4、§3.5）：样式 A（先带声音→静音→播放钮）与图文模式；最后一步打卡
+│   │   │   ├── PlayerScreen.tsx     # 按 GO 之后（§3.4、§3.5）：样式 A（放大的示范片＋旁白＋一颗打卡，不列步骤；先带声音→静音→播放钮）与图文模式（最后一步打卡）
 │   │   │   ├── CheckinScreen.tsx    # 打卡成功（§3.6）：第 N 次、本周次数、x/4、七天格、心情与进步（PATCH，依序送）
 │   │   │   ├── DetailSheets.tsx     # 抽屉：动作列表、要准备、跟练方式、投屏说明；ReminderSheet.tsx 加到日历（PUT prefs＋.ics 短时效连结）
 │   │   │   ├── useActivity.ts       # 这一支活动：先找每周活动那一份，找不到读 /api/t2/activities/:id（留快取）；片库清单

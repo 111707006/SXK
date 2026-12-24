@@ -12,7 +12,6 @@ import {
   libraryReason,
   reminderLabel,
   splitMinutes,
-  stepOf,
 } from '../src/t2/trainingCopy';
 import type { ModuleNo } from '../src/t2/types';
 
@@ -102,10 +101,6 @@ describe('片庫裡的一支為什麼可以選（「什么时候选它」）', (
 });
 
 describe('播放器與打卡成功', () => {
-  it('「第 i 步 · 共 n 步」', () => {
-    expect(stepOf(1, 4)).toBe('第 1 步 · 共 4 步');
-  });
-
   it('左上角「示范片 0:10 · 循环播放」；不知道長度就不寫長度', () => {
     expect(clipLoopLabel('0:10')).toBe('示范片 0:10 · 循环播放');
     expect(clipLoopLabel('')).toBe('示范片 · 循环播放');

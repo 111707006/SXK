@@ -261,13 +261,16 @@ describe('詳情：系列列與已練次數', () => {
 });
 
 describe('按 GO 之後', () => {
-  it('有片、選了看片 → 樣式 A：video 三種 playsinline、「示范片 0:10 · 循环播放」、第 1 步、边做边说', () => {
+  it('有片、選了看片 → 樣式 A：video 三種 playsinline、「示范片 0:10 · 循环播放」、活動名稱、边做边说、一顆打卡鈕；不列步驟（2026-12-24）', () => {
     const html = render(createElement(PlayerScreen, { id: 'A001', from: 'plan', mode: 'video' }));
     expect(html).toContain('data-testid="training-player"');
     expect(html).toMatch(/<video[^>]*x5-playsinline="true"/);
     expect(html).toContain('示范片 0:10 · 循环播放');
-    expect(html).toContain('第 1 步 · 共 4 步');
-    expect(html).toContain(A001.steps[0].instruction);
+    expect(html).toContain(A001.title);
+    expect(html).toContain('data-testid="player-done"');
+    expect(html).toContain('做完了，打卡');
+    for (const s of A001.steps) expect(html).not.toContain(s.instruction);
+    for (const gone of ['第 1 步', '上一步', '下一步']) expect(html).not.toContain(gone);
     expect(html).toContain('data-testid="player-say"');
     expect(html).toContain(A001.guide!.shots[0].say);
   });
@@ -331,7 +334,7 @@ describe('抽屜', () => {
     expect(html).toContain('data-testid="sheet-actions"');
     expect(html).toContain('个步骤');
     expect(html).toContain('0:10');
-    expect(html).toContain('按 GO 之后示范片循环播放，步骤一步一步往下看；做完就打卡。');
+    expect(html).toContain('先在这里看一遍步骤。按 GO 之后示范片循环播放，跟着片子做，做完就打卡。');
     expect(html).toContain('data-testid="sheet-actions-say"');
     expect(html).toContain('GO · 开始跟着做');
   });

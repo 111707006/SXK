@@ -92,9 +92,9 @@ export default function TrainingOverlay({ layers }: { layers: Layer[] }) {
   layers.forEach((l, i) => {
     if (l.type === 'page') topPage = i;
   });
-  // 電腦版：跟練（播放器）與打卡成功是一步一步的流程，面板維持窄的置中；其他頁用寬面板、分兩欄。
+  // 電腦版：圖文跟練與打卡成功是一步一步的流程，面板維持窄的置中；其他頁用寬面板。看片跟練也用寬的：片子要放大（2026-12-24）。
   const top = topPage >= 0 ? layers[topPage] : null;
-  const focused = top?.type === 'page' && (top.route.name === 'go' || top.route.name === 'checkin');
+  const focused = top?.type === 'page' && ((top.route.name === 'go' && top.route.mode !== 'video') || top.route.name === 'checkin');
 
   return createPortal(
     <div className="fixed inset-0 z-[80] flex justify-center" data-testid="training-overlay">

@@ -25,6 +25,7 @@ import ExpertSheet from './ExpertSheet';
 import LibraryScreen from './LibraryScreen';
 import PlanScreen, { PlanFaqSheet } from './PlanScreen';
 import PlayerScreen from './PlayerScreen';
+import ProductScreen from './ProductScreen';
 import ReminderSheet from './ReminderSheet';
 import { useDesktopLayout } from '../../desktop/useDesktopLayout';
 
@@ -42,6 +43,8 @@ function PageContent({ route, active }: { route: Route; active: boolean }) {
       return <LibraryScreen />;
     case 'calendar':
       return <CalendarScreen />;
+    case 'product':
+      return <ProductScreen id={route.id} />;
     default:
       // 歷史上留著一格舊版本認得、這一版不認得的頁（部署之後按前進鍵）：不畫空白，給一句話與返回
       return <ComingSoonScreen />;
@@ -78,6 +81,8 @@ function layerKey(layer: Layer, index: number): string {
       return `${index}-${route.name}-${route.id}`;
     case 'checkin':
       return `${index}-checkin-${route.checkinId}`;
+    case 'product':
+      return `${index}-product-${route.id}`;
     default:
       return `${index}-${route.name}`;
   }
@@ -94,21 +99,22 @@ export default function TrainingOverlay({ layers }: { layers: Layer[] }) {
   });
   // 電腦版：圖文跟練與打卡成功是一步一步的流程，面板維持窄的置中；其他頁用寬面板。看片跟練也用寬的：片子要放大（2026-12-24）。
   const top = topPage >= 0 ? layers[topPage] : null;
-  const focused = top?.type === 'page' && ((top.route.name === 'go' && top.route.mode !== 'video') || top.route.name === 'checkin');
+  const focused = top?.type === 'page' && ((top.route.name === 'go' && top.route.mode !== 'video') || top.route.name === 'checkin' || top.route.name === 'product');
 
   return createPortal(
     <div className="fixed inset-0 z-[80] flex justify-center" data-testid="training-overlay">
       {topPage >= 0 && <div className="absolute inset-0 bg-black/40 training-fade" aria-hidden="true" />}
       <div className={desk ? `relative my-6 w-full ${focused ? 'max-w-3xl' : 'max-w-6xl'} h-[calc(100%-48px)] overflow-hidden rounded-[32px] shadow-2xl` : 'relative w-full max-w-3xl h-full overflow-hidden'}>
         {layers.map((layer, i) => {
+          const hidden = i < topPage;
           if (layer.type === 'sheet') {
+            // 抽屜上面可以再開一頁（「要准备」→ 商品詳情）：抽屜留在底下、看不見，返回時還是開著的。
             return (
-              <div key={layerKey(layer, i)} className="absolute inset-0 z-10">
+              <div key={layerKey(layer, i)} className={`absolute inset-0 z-10 ${hidden ? 'invisible' : ''}`} aria-hidden={hidden || undefined} inert={hidden || undefined}>
                 <SheetContent sheet={layer.sheet} />
               </div>
             );
           }
-          const hidden = i < topPage;
           return (
             <div
               key={layerKey(layer, i)}

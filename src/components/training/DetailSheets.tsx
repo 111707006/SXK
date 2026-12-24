@@ -11,6 +11,7 @@ import { Cast, CircleCheck, Loader2, MapPin, Package, ShieldCheck, Users } from 
 import { GUIDE_PREP_KEYS } from '../../t2/types';
 import { ACTIONS_SHEET, CAST_SHEET, DETAIL, EQUIP_SHEET, MODE_SHEET, stepNo, splitMinutes } from '../../t2/trainingCopy';
 import { browserStorage, followModeFor, readFollowMode, writeFollowMode, type FollowMode } from './followMode';
+import ActivityProducts from './ActivityProducts';
 import type { DetailSource } from './layerStack';
 import { useTraining } from './TrainingContext';
 import { clipClock, hasClip } from './trainingData';
@@ -181,6 +182,7 @@ export function EquipSheet({ id }: { id: string }) {
             <PrepRow key={p.key} icon={PREP_ICONS[p.i]} label={p.key} text={p.text} />
           ))}
         </ul>
+        <ActivityProducts id={id} />
       </div>
     </Sheet>
   );

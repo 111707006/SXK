@@ -258,6 +258,22 @@ describe('播放器、打卡成功、抽屜也都是一層（票 7）', () => {
     expect(stack.layers()).toEqual([plan, detail]);
   });
 
+  it('商品詳情（`MALL_V2`）從打卡成功頁、「要准备」點進去：返回回到原來那一層，打卡那一格還在', async () => {
+    const product: Layer = { type: 'page', route: { name: 'product', id: 7 } };
+    const checkin: Layer = { type: 'page', route: { name: 'checkin', id: 'A001', checkinId: 9, times: 1, date: '2026-09-23' } };
+    const equip: Layer = { type: 'sheet', sheet: { kind: 'equip', id: 'A001', from: 'plan' } };
+    for (const under of [checkin, equip]) {
+      const { browser, stack } = setup();
+      stack.push(plan);
+      stack.push(under);
+      stack.push(product);
+      expect(stack.layers()).toEqual([plan, under, product]);
+      browser.pressBack();
+      await flush();
+      expect(stack.layers()).toEqual([plan, under]);
+    }
+  });
+
   it('投屏說明開在播放器上：返回只關說明，播放器還在', async () => {
     const { browser, stack } = setup();
     stack.push(detail);

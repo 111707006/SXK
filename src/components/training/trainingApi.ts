@@ -39,6 +39,20 @@ export async function fetchActivity(id: string): Promise<Activity | null> {
   return (await readJson<{ activity: Activity }>(resp)).activity;
 }
 
+/** 這一支活動要出現哪幾件商品（編號，照顯示順序；`MALL_V2`）。問太久就放棄：這一塊不能拖住訓練畫面。 */
+export async function fetchActivityProducts(id: string): Promise<number[]> {
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = setTimeout(() => controller?.abort(), 5000);
+  try {
+    const resp = await authFetch(`/api/t2/activities/${encodeURIComponent(id)}/products`, controller ? { signal: controller.signal } : undefined);
+    const { productIds } = await readJson<{ productIds?: unknown }>(resp);
+    if (!Array.isArray(productIds)) throw new TrainingApiError(200, 'BAD_BODY');
+    return productIds.filter((x): x is number => typeof x === 'number');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** 整期 12 週的計劃（列印用）。還沒開期、或不是 v3 推送 → `null`（伺服器回 404）。 */
 export async function fetchPeriodSheet(): Promise<PeriodSheet | null> {
   const resp = await authFetch('/api/t2/training-period');

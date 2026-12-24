@@ -16,6 +16,7 @@ import { useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { CHECKIN_MOODS, type Checkin, type CheckinMood, type CheckinPatch } from '../../t2/practice';
 import { CHECKIN, MOOD_LABEL, WEEKDAYS, checkinSub } from '../../t2/trainingCopy';
+import ActivityProducts from './ActivityProducts';
 import { useTraining } from './TrainingContext';
 import { patchCheckin } from './trainingApi';
 import { checkinSummary, nextMood, toggleProgress } from './trainingData';
@@ -159,6 +160,7 @@ export default function CheckinScreen({ id, checkinId, times, date }: { id: stri
           </p>
         )}
         <p className="mt-3 mb-4 text-[12px] text-brand-charcoal/80">{CHECKIN.optional}</p>
+        <div className="pb-4"><ActivityProducts id={id} /></div>
       </div>
       <div className="shrink-0 px-5 pt-3 pb-[calc(18px+env(safe-area-inset-bottom))] grid grid-cols-2 gap-2.5">
         <button

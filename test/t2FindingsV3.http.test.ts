@@ -74,6 +74,8 @@ vi.mock('../src/db/t2Findings', () => ({
     return id;
   },
   latestFindings: async (userId: number) => findingsTable.filter(r => r.userId === userId).at(-1)?.record ?? null,
+  listFindings: async (userId: number) => findingsTable.filter(r => r.userId === userId).map(r => r.record).reverse(),
+  findingsById: async (userId: number, id: number) => findingsTable.find(r => r.userId === userId && r.record.id === id)?.record ?? null,
 }));
 
 let client: TestClient;
@@ -109,6 +111,42 @@ function worst(toolId: string, ageM: number): Record<string, number | null> {
   }
   return out;
 }
+
+describe('歷次深度評估報告（客戶 12/24）', () => {
+  const store = (userId: number, toolkitVersion: string, bands: string[], createdAt: string) => {
+    const id = nextId++;
+    const findings = { toolkitVersion, dimensions: bands.map(band => ({ band })) } as unknown as T2FindingsV3;
+    findingsTable.push({ userId, record: { id, createdAt, findings, prose: null, isAiGenerated: false, aiEngine: null } });
+    return id;
+  };
+
+  it('新的在前、寫明幾項；「只有 T1」推定的不列；別人的不列', async () => {
+    const first = store(PARENT, 'kit-20260923', ['refer', 'watch', 'watch', 'clear'], '2026-10-01T00:00:00.000Z');
+    store(PARENT, 't1-only-20261023', ['refer'], '2026-10-02T00:00:00.000Z');
+    const proxy = store(PARENT, 'proxy-20261023', ['clear'], '2026-10-03T00:00:00.000Z');
+    store(99, 'kit-20260923', ['refer'], '2026-10-04T00:00:00.000Z');
+    const resp = await client.get('/api/t2/findings', bearer(PARENT));
+    expect(resp.status).toBe(200);
+    expect(await resp.json()).toEqual({ reports: [
+      { id: proxy, createdAt: '2026-10-03T00:00:00.000Z', byTherapist: true, refer: 0, watch: 0 },
+      { id: first, createdAt: '2026-10-01T00:00:00.000Z', byTherapist: false, refer: 1, watch: 2 },
+    ] });
+  });
+
+  it('打開某一次：回那一份；別人的、不存在的、不像編號的都是 404；未登入 401', async () => {
+    const mine = store(PARENT, 'kit-20260923', ['refer'], '2026-10-01T00:00:00.000Z');
+    store(PARENT, 'kit-20260923', ['clear'], '2026-10-05T00:00:00.000Z');
+    const theirs = store(99, 'kit-20260923', ['refer'], '2026-10-04T00:00:00.000Z');
+    const ok = await client.get(`/api/t2/findings/${mine}`, bearer(PARENT));
+    expect(ok.status).toBe(200);
+    expect((await ok.json()).id).toBe(mine);
+    for (const id of [theirs, 9999, 'abc', '1e3', '0']) {
+      expect((await client.get(`/api/t2/findings/${id}`, bearer(PARENT))).status, String(id)).toBe(404);
+    }
+    expect((await client.get('/api/t2/findings')).status).toBe(401);
+    expect((await client.get(`/api/t2/findings/${mine}`)).status).toBe(401);
+  });
+});
 
 describe('POST /api/t2/findings（v3）', () => {
   it('還沒交卷 → 409 T2_NO_RESULTS，不叫模型、不存（審查 #8）', async () => {

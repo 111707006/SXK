@@ -17,7 +17,7 @@ import { PLAN_BLURBS } from './src/t2/trainingPlanCopy';
 import { t1OnlyFindings } from './src/t2/t1OnlySnapshot';
 import { listTrainingPasses, insertTrainingPass, hasScaleT2Findings } from './src/db/trainingPasses';
 import { grantTrainingPass, trainingPassState, type TrainingPassDeps, type TrainingPassState } from './src/t2/trainingPassService';
-import { NON_SCALE_TOOLKITS, PROXY_TOOLKIT } from './src/t2/snapshotKinds';
+import { NON_SCALE_TOOLKITS, PROXY_TOOLKIT, T1_ONLY_TOOLKIT } from './src/t2/snapshotKinds';
 import { loadAdsForCompany, loadPublicHomeMedia } from './src/db/homeMedia';
 import { EMPTY_HOME_MEDIA, HOME_MEDIA_SLOTS_A, HOME_MEDIA_SLOTS_B } from './src/homeMedia/shape';
 import { findWecomQr } from './src/wecomQr/store';
@@ -2113,6 +2113,18 @@ async function storeT2Findings(userId: UserId, stored: t2FindingsStore.FindingsI
   return record;
 }
 
+/**
+ * 歷次深度評估報告（報告頁那份清單）。「只有 T1」推定的快照不算 —— 家長沒有做過那一次深度評估；
+ * 早於建檔時間的是前一個孩子的，也不列（同 `loadLatestT2Findings`）。
+ */
+async function loadT2FindingsHistory(userId: UserId): Promise<FindingsRecord[]> {
+  const dbUserId = toDbUserId(userId);
+  const all = mysqlDb.isConfigured() && dbUserId !== null
+    ? await withTimeout(t2FindingsStore.listFindings(dbUserId), 3000)
+    : [...(offlineT2Findings.get(userId) ?? [])].reverse();
+  return all.filter(sinceFilter<FindingsRecord>(await t2SinceOf(userId))).filter(r => r.findings.toolkitVersion !== T1_ONLY_TOOLKIT);
+}
+
 async function loadLatestT2Findings(userId: UserId): Promise<FindingsRecord | null> {
   const dbUserId = toDbUserId(userId);
   let latest: FindingsRecord | null;
@@ -2302,6 +2314,50 @@ tier2Only.get('/api/t2/findings/latest', async (req, res) => {
     res.json(findingsEntry(record));
   } catch (err: any) {
     console.error('[T2] latest findings failed:', err.message);
+    res.status(500).json({ error: '暂时无法读取报告，请稍后重试。' });
+  }
+});
+
+// 歷次深度評估報告（客戶 12/24：報告頁分成兩份清單，深度評估也能直接點開看每一次）。清單只給畫一行要的東西；
+// 打開某一次讀 `/:id`，回的跟 `/latest` 同一個形狀。兩支都在 T2 閘門後面，只讀自己的。
+tier2Only.get('/api/t2/findings', async (req, res) => {
+  try {
+    const userId = await requireT2Parent(req, res);
+    if (!userId) return;
+    const reports = (await loadT2FindingsHistory(userId)).map(r => ({
+      id: r.id,
+      createdAt: r.createdAt,
+      byTherapist: r.findings.toolkitVersion === PROXY_TOOLKIT,
+      refer: r.findings.dimensions.filter(d => d.band === 'refer').length,
+      watch: r.findings.dimensions.filter(d => d.band === 'watch').length,
+    }));
+    res.json({ reports });
+  } catch (err: any) {
+    console.error('[T2] findings history failed:', err.message);
+    res.status(500).json({ error: '暂时无法读取报告，请稍后重试。' });
+  }
+});
+
+tier2Only.get('/api/t2/findings/:id', async (req, res) => {
+  try {
+    const userId = await requireT2Parent(req, res);
+    if (!userId) return;
+    const id = /^[1-9]\d{0,14}$/.test(req.params.id) ? Number(req.params.id) : null;
+    const dbUserId = toDbUserId(userId);
+    let record: FindingsRecord | null = null;
+    if (id !== null) {
+      record = mysqlDb.isConfigured() && dbUserId !== null
+        ? await withTimeout(t2FindingsStore.findingsById(dbUserId, id), 2000)
+        : (offlineT2Findings.get(userId) ?? []).find(r => r.id === id) ?? null;
+      if (record && !sinceFilter<FindingsRecord>(await t2SinceOf(userId))(record)) record = null;
+    }
+    if (!record) {
+      res.status(404).json({ error: '找不到这份报告。', code: 'T2_FINDINGS_NONE' });
+      return;
+    }
+    res.json(findingsEntry(record));
+  } catch (err: any) {
+    console.error('[T2] findings by id failed:', err.message);
     res.status(500).json({ error: '暂时无法读取报告，请稍后重试。' });
   }
 });

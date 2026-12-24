@@ -70,7 +70,7 @@ type FindingsEntry = T2ReportEntry;
  * 後台按「重新生成」等於替家長另存一份、叫一次模型。
  */
 export interface T2ReportActions {
-  /** 「重新生成」那一顆與它底下那一行。 */
+  /** 「重新生成」那一顆與它底下那一行；`null`＝看的是以前那一份，不出。 */
   regenerate: React.ReactNode;
   errorLine: React.ReactNode;
   /** 四種服務的按鈕（`serviceChoices`）。 */
@@ -89,6 +89,8 @@ interface T2ReportProps {
   childName?: string;
   /** 進來就按「生成」（從作答清單的按鈕來），而不是先讀最新那一份。 */
   generateOnOpen?: boolean;
+  /** 打開歷次清單裡的某一份（報告頁點進來）；不給＝最新那一份。看舊的那一份不出「重新生成」。 */
+  reportId?: number | null;
   /** 第六段的連結 → 導覽列那一頁「线上干预」（2026-09-28 起線上干預不放在報告裡）。沒給就不出連結。 */
   onOpenTraining?: () => void;
   /** 已經有有效的居家訓練使用權（`/api/unlocks` 的 `trainingPass`）。 */
@@ -143,7 +145,7 @@ function formatDay(iso: string): string {
  * band 只走 `statusWording.ts`（經 `reportCopy.ts`）；tier 的內部名稱一個都不出現（快照裡有，
  * 畫面不讀它）。題目原文只在回顧那一段（`reviewGroups`），敘述段不引用。
  */
-export default function T2Report({ onBack, onBookService, childName, generateOnOpen, onOpenTraining, trainingActive = null }: T2ReportProps) {
+export default function T2Report({ onBack, onBookService, childName, generateOnOpen, reportId = null, onOpenTraining, trainingActive = null }: T2ReportProps) {
   // 電腦版（VITE_DESKTOP_LAYOUT）：外框放寬，T2ReportV3 裡分兩欄。
   const desk = useDesktopLayout();
   const [entry, setEntry] = useState<FindingsEntry | null>(null);
@@ -185,7 +187,7 @@ export default function T2Report({ onBack, onBookService, childName, generateOnO
     }
     (async () => {
       try {
-        const resp = await authFetch('/api/t2/findings/latest');
+        const resp = await authFetch(reportId === null ? '/api/t2/findings/latest' : `/api/t2/findings/${reportId}`);
         if (resp.status === 404) {
           if (!cancelled) setStatus('none');
           return;
@@ -273,6 +275,13 @@ export default function T2Report({ onBack, onBookService, childName, generateOnO
     );
   }
 
+  if (reportId !== null && (status === 'none' || status === 'error') && !entry) {
+    // 打開的是歷次清單裡的某一份：讀不到就說讀不到，不叫家長重新生成。
+    return shell(
+      <p className="text-sm text-brand-charcoal/80">{status === 'none' ? '找不到这份报告，请返回清单再选一次。' : '暂时读不到这份报告，请稍后再打开。'}</p>,
+    );
+  }
+
   if (status === 'none' || (status === 'error' && !entry)) {
     return shell(
       <div className="space-y-4">
@@ -323,7 +332,7 @@ export default function T2Report({ onBack, onBookService, childName, generateOnO
       key={entry!.id}
       entry={entry!}
       childName={childName}
-      actions={{ regenerate, errorLine, serviceButtons, onOpenTraining, trainingActive }}
+      actions={{ regenerate: reportId === null ? regenerate : null, errorLine, serviceButtons, onOpenTraining, trainingActive }}
     />,
   );
 }
@@ -704,7 +713,7 @@ function LegacyReport({
         )}
       </section>
 
-      {actions && (
+      {actions?.regenerate && (
         <div className="pt-2 flex items-center gap-2">
           <RefreshCw size={12} className="text-brand-charcoal/80" />
           <p className="text-xs text-brand-charcoal/80">每次生成都会另存一份，之后打开这一页看到的是最新的那一份。</p>

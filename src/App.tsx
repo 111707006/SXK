@@ -164,6 +164,8 @@ export default function App() {
   }, [currentView]);
   // T2 報告頁（票 #61）是從作答清單的「生成报告」還是「查看上次的报告」進來的：前者一進去就打 POST。
   const [t2ReportGenerate, setT2ReportGenerate] = useState(false);
+  // 從報告頁的歷次清單打開的那一份深度評估報告（客戶 12/24）；null＝從作答清單進來，看最新的。
+  const [t2ReportId, setT2ReportId] = useState<number | null>(null);
   
   const [selectedDimensionId, setSelectedDimensionId] = useState<string | null>(null);
   
@@ -1935,6 +1937,11 @@ export default function App() {
                   t1Count={completedScores.filter(s => s.tierId === 'T1').length}
                   history={reportHistory.filter(r => r.type === 'T1_SCREENING')}
                   onOpenLive={() => { setT1ReportGenerate(false); setFreshT1Report(false); setViewingLiveT1(true); }}
+                  onOpenDeepReport={PRODUCT.features.tier2And3 && PRODUCT.features.ui1022 && authToken ? id => {
+                    setT2ReportGenerate(false);
+                    setT2ReportId(id);
+                    setCurrentView('t2_report');
+                  } : undefined}
                   onOpenRecord={rec => {
                     setActiveT1Record(rec);
                     // 同舊版：從歸檔清單點進來的報告要從頭看起，清掉上一次「联系专家」留下的捲動旗標。
@@ -2126,6 +2133,7 @@ export default function App() {
                     }}
                     onOpenReport={generate => {
                       setT2ReportGenerate(generate);
+                      setT2ReportId(null);
                       setCurrentView('t2_report');
                     }}
                   />
@@ -2137,8 +2145,15 @@ export default function App() {
                 <LazyBoundary>
                   <T2Report
                     childName={child?.name}
+                    key={t2ReportId ?? 'latest'}
                     generateOnOpen={t2ReportGenerate}
-                    onBack={() => setCurrentView('t2_assessment')}
+                    reportId={t2ReportId}
+                    onBack={() => {
+                      if (t2ReportId === null) { setCurrentView('t2_assessment'); return; }
+                      setViewingLiveT1(false);
+                      setActiveT1Record(null);
+                      setCurrentView('report');
+                    }}
                     onBookService={type => goToExpertBooking(type)}
                     // 1022：報告裡那張「线上家庭个性化训练」卡與首頁同一個去處（方案頁；已開通的在那裡直接進去，2026-11-11）
                     onOpenTraining={PRODUCT.features.ui1022 ? () => openHomeTarget('training') : () => setCurrentView('training')}

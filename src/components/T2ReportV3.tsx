@@ -410,8 +410,8 @@ export default function T2ReportV3({ entry, actions, onReady, formatDay }: T2Rep
       </section>
 
       {/* 「重新生成」放到最後：放在標題下會比報告本身還顯眼（2026-11-10 清單第 16 條） */}
-      {actions && <div className="print:hidden pt-2">{actions.regenerate}</div>}
-      {actions && (
+      {actions?.regenerate && <div className="print:hidden pt-2">{actions.regenerate}</div>}
+      {actions?.regenerate && (
         <div className="print:hidden pt-2 flex items-center gap-2">
           <RefreshCw size={12} className="text-brand-charcoal/80" />
           <p className="text-xs text-brand-charcoal/80">每次生成都会另存一份，之后打开这一页看到的是最新的那一份。</p>

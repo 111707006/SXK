@@ -4,11 +4,14 @@
  * 成人心理在 `/psych/`，2026-12-02）。
  * 設計：`docs/specs/adhd-product-design.md` 第 2.2 節。
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ClipboardList, FileText, LogOut, Plus } from 'lucide-react';
 import AuthScreen from '../components/AuthScreen';
 import { BrandMark } from '../components/BrandMark';
 import { BeianFooter } from '../components/BeianFooter';
+import SsoConsent from './SsoConsent';
+import { readSsoLink } from '../sso/link';
+import { acceptSso, redeemSso, SSO_COPY, type SsoOutcome } from '../sso/ssoClient';
 import { ADULT_MODULES, ADULT_PAGES, ASSESS_PATH, CHILD_MODULE_OF, CHILD_MODULES, moduleForHost, type AdultModule } from './page';
 
 /** 這幾個鍵 `bridge.js` 也用（`test/adhdShell.structure.test.ts` 比對兩邊一致）。 */
@@ -65,6 +68,30 @@ function clearSession() {
     /* 存取不了就算了，下一次 bridge 換人時也會清 */
   }
 }
+
+/** 通行證裡的帳號 id（同 `bridge.js` 的 `uidOf`）：只拿來看是不是換了人，不當身分驗證。 */
+export function uidOf(token: string): string {
+  try {
+    return String(JSON.parse(atob(token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).uid || '');
+  } catch {
+    return '';
+  }
+}
+
+/** 登入：這台裝置上原本是別的帳號就先照登出清一次（通行證、上一位的本機草稿），再記新的。 */
+function storeSession(token: string, phone: string) {
+  const previous = read(USER_TOKEN_KEY);
+  if (previous && uidOf(previous) !== uidOf(token)) clearSession();
+  try {
+    localStorage.setItem(USER_TOKEN_KEY, token);
+    localStorage.setItem(IDENTITY_KEY, phone);
+  } catch {
+    /* 沒有本機儲存：這一頁照樣能看，作答頁會再要求登入 */
+  }
+}
+
+/** 跨站免重新登入的落地（`/sso#code=…`）：問伺服器 → 登入，或先勾條款（第一次來）。 */
+type SsoStage = { step: 'redeeming' } | { step: 'consent'; phoneMasked: string; pending: string; busy: boolean; error: string | null };
 
 const when = (iso: string) => {
   const d = new Date(iso);
@@ -153,13 +180,14 @@ function AgeCard({ group, name, desc, onPick }: { group: AgeGroup; name: string;
   );
 }
 
-function AgeHome({ host, onPick }: { host: AdultModule; onPick: (group: AgeGroup) => void }) {
+function AgeHome({ host, notice, onPick }: { host: AdultModule; notice: string | null; onPick: (group: AgeGroup) => void }) {
   const copy = AGE_HOME_COPY[host] ?? AGE_HOME_COPY.adhd!;
   const childModule = CHILD_MODULE_OF[host] ?? 'child';
   return (
     <div className="min-h-screen bg-brand-cream/40 flex flex-col items-center justify-center gap-5 p-4 text-brand-charcoal">
       <h1 className="text-lg font-black text-brand-forest text-center">{copy.title}</h1>
       <p className="text-xs text-brand-charcoal/70">请选择要做的筛查</p>
+      {notice && <SsoNotice text={notice} />}
       <div className="w-full max-w-md grid gap-3">
         <AgeCard group="child" name="儿少" desc={copy.child ?? ADULT_PAGES[childModule].title} onPick={onPick} />
         <AgeCard group="adult" name="成人" desc={copy.adult} onPick={onPick} />
@@ -169,18 +197,33 @@ function AgeHome({ host, onPick }: { host: AdultModule; onPick: (group: AgeGroup
   );
 }
 
+/** 帶過來沒成時那一句（選擇頁、登入頁、已登入的首頁都可能是接著看到的那一頁）。 */
+function SsoNotice({ text }: { text: string }) {
+  return (
+    <p id="sso-notice" role="status" className="w-full max-w-md mx-auto rounded-2xl border border-brand-stone bg-white px-4 py-3 text-xs font-bold leading-relaxed text-brand-charcoal">
+      {text}
+    </p>
+  );
+}
+
 export default function AdhdShell() {
   // 子網域只顯示一個模組（`moduleForHost`）；總入口全部都列。
   const hostModule = moduleForHost(window.location.hostname);
   /** 這個入口要先選「儿少／成人」。 */
   const childModule = hostModule ? CHILD_MODULE_OF[hostModule] : undefined;
   const ageHome = AGE_HOME && !!hostModule && !!childModule && !!AGE_HOME_COPY[hostModule];
+  // 開頁那一刻讀一次：從家庭評估與訓練平台帶登入過來的（`/sso#code=…`）。
+  const [ssoLink] = useState(() => readSsoLink(window.location.pathname, window.location.hash));
+  const [sso, setSso] = useState<SsoStage | null>(() => (ssoLink ? { step: 'redeeming' } : null));
+  const [notice, setNotice] = useState<string | null>(null);
+  const ssoStartedRef = useRef(false);
   // 從作答頁被轉回來登入（`?next=`）的人已經選過了，不再問（從兒少頁來的算選了兒少）。
+  // 帶登入過來的一律從選擇頁開始，不沿用這個分頁上次選的（微信裡是同一個分頁）。
   const [group, setGroup] = useState<AgeGroup | null>(() => {
     if (!ageHome) return 'adult';
     const next = safeNext(window.location.search);
     if (next) return childModule && next.startsWith(ADULT_PAGES[childModule].path) ? 'child' : 'adult';
-    return readGroup();
+    return ssoLink ? null : readGroup();
   });
   const shown: readonly AdultModule[] = ageHome && hostModule && childModule
     ? [group === 'child' ? childModule : hostModule]
@@ -207,14 +250,19 @@ export default function AdhdShell() {
     setItems(null);
   }, []);
 
+  // 帶登入過來還沒有結果之前不讀：這時手上的是上一個帳號的通行證，讀到 401 還會把剛換到的一起清掉。
+  const landing = sso !== null;
   useEffect(() => {
-    if (!token) return;
+    if (!token || landing) return;
     let alive = true;
     setError(null);
     fetch('/api/adhd/assessments', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
       .then(async r => {
         if (r.status === 401) {
-          if (alive) logout();
+          if (alive) {
+            logout();
+            setNotice(n => n && SSO_COPY.failed);
+          }
           return;
         }
         if (!r.ok) throw new Error(String(r.status));
@@ -225,18 +273,80 @@ export default function AdhdShell() {
     return () => {
       alive = false;
     };
-  }, [token, logout]);
+  }, [token, landing, logout]);
+
+  /** 頁首的「退出登录」，與同意頁的「用其他手机号登录」（原本登入著的帳號也不是他要的那一個）。 */
+  const logoutToLogin = () => {
+    logout();
+    setNotice(null);
+    setSso(null);
+  };
+
+  /** 兌換或同意之後的結果。失敗時這台裝置上原本登入著的帳號照舊，但要說清楚現在看到的是誰的。 */
+  const applySso = (out: SsoOutcome) => {
+    if (out.kind === 'login') {
+      storeSession(out.token, out.phone);
+      setItems(null);
+      setToken(out.token);
+      setIdentity(out.phone);
+      setSso(null);
+    } else if (out.kind === 'consent') {
+      setSso({ step: 'consent', phoneMasked: out.phoneMasked, pending: out.pending, busy: false, error: null });
+    } else {
+      setNotice(read(USER_TOKEN_KEY) ? SSO_COPY.failedKeepLogin : SSO_COPY.failed);
+      setSso(null);
+    }
+  };
+
+  useEffect(() => {
+    // 碼只能用一次：StrictMode 會跑兩次 effect，第二次會把剛換到的當成失敗。
+    if (!ssoLink || ssoStartedRef.current) return;
+    ssoStartedRef.current = true;
+    // 碼不留在網址列、瀏覽紀錄裡（還要用的那一份在 state 裡）。
+    window.history.replaceState(null, '', '/');
+    writeGroup(null);
+    void redeemSso(ssoLink.code).then(applySso);
+  }, []);
+
+  const acceptConsent = async () => {
+    if (sso?.step !== 'consent' || sso.busy) return;
+    setSso({ ...sso, busy: true, error: null });
+    const out = await acceptSso(sso.pending);
+    // 暫時不通：留在這一頁再按一次（`pending` 10 分鐘內都有效）。
+    if (out.kind === 'unavailable') setSso({ ...sso, busy: false, error: SSO_COPY.retry });
+    else applySso(out);
+  };
 
   const pick = (g: AgeGroup | null) => {
     writeGroup(g);
     setGroup(g);
   };
 
-  if (!group) return <AgeHome host={hostModule ?? 'adhd'} onPick={pick} />;
+  if (sso) {
+    return (
+      <div className="min-h-screen bg-brand-cream/40 flex flex-col items-center justify-center gap-4 p-4 text-brand-charcoal">
+        {sso.step === 'redeeming' ? (
+          <p role="status" className="text-sm font-bold text-brand-forest">{SSO_COPY.loading}</p>
+        ) : (
+          <SsoConsent
+            phoneMasked={sso.phoneMasked}
+            busy={sso.busy}
+            error={sso.error}
+            onAccept={() => void acceptConsent()}
+            onDecline={logoutToLogin}
+          />
+        )}
+        <BeianFooter />
+      </div>
+    );
+  }
+
+  if (!group) return <AgeHome host={hostModule ?? 'adhd'} notice={notice} onPick={pick} />;
 
   if (!token) {
     return (
       <div className="min-h-screen bg-brand-cream/40 flex flex-col items-center justify-center gap-4 p-4">
+        {notice && <SsoNotice text={notice} />}
         <AuthScreen
           title={title}
           dbConfigured={null}
@@ -253,6 +363,7 @@ export default function AdhdShell() {
               window.location.assign(next);
               return;
             }
+            setNotice(null);
             setToken(newToken);
             setIdentity(phone);
           }}
@@ -276,7 +387,7 @@ export default function AdhdShell() {
           )}
           <button
             type="button"
-            onClick={logout}
+            onClick={logoutToLogin}
             className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-bold text-brand-forest hover:underline cursor-pointer"
           >
             <LogOut size={13} />
@@ -286,6 +397,7 @@ export default function AdhdShell() {
       </header>
 
       <main className="max-w-3xl mx-auto px-4 py-6 space-y-5">
+        {notice && <SsoNotice text={notice} />}
         {shown.includes('adhd') && (
         <section className="bg-white rounded-3xl border border-brand-stone/60 p-5 space-y-3">
           <h2 className="text-sm font-black text-brand-forest">{ADULT_PAGES.adhd.title}</h2>

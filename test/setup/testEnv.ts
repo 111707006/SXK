@@ -84,3 +84,7 @@ process.env.DEMO_LOGIN_CODE = '';
 for (const key of ['HANDOFF_SECRET', 'HANDOFF_TARGET_ORIGIN', 'HANDOFF_SOURCE_ORIGIN', 'HANDOFF_CONSENT_VERSION']) {
   process.env[key] = '';
 }
+// 跨站免重新登入（2026-12-25）同理：預設關，要驗的測試自己打開（見 ssoSource.http.test.ts、ssoTarget.http.test.ts）。
+for (const key of ['SSO_SECRET', 'SSO_ADHD_ORIGIN', 'SSO_PSY_ORIGIN', 'SSO_SOURCE_ORIGIN', 'RATE_SSO_MAX']) {
+  process.env[key] = '';
+}

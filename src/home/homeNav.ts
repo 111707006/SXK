@@ -6,6 +6,7 @@
  */
 
 import { WORDING_1022 } from '../wording1022';
+import type { SsoTarget } from '../sso/link';
 
 /** 首頁的卡片會帶去的那幾頁（`App.tsx` 的 `currentView` 的一部分）。 */
 /** `t2`：1022 首頁第三排的 T2 卡（簡報 11/03 第 13 頁）——沒做 T1 先去 T1，做過到報告上的 T2 購買區（`App.tsx` 決定）。 */
@@ -45,10 +46,11 @@ export const HOME_CARDS_1022: ReadonlyArray<HomeCard & { sub: string }> = [
 /**
  * 首頁通到別的網站的格子（客戶 2026-12-24）：網址只寫在這裡。成人篩查平台的兩個網域，帳號與這裡不通，
  * 所以是純連結（新分頁、不帶任何參數），不經過 `onOpen`、不必先登入。
+ * 伺服器開了跨站免登入（`SSO_SECRET`，2026-12-25）而且已登入時，點下去先換一次性碼（`src/sso/openSsoLink.ts`，`target` 是哪一站）。
  */
-export const HOME_PSYCH_LINKS: ReadonlyArray<{ id: string; label: string; url: string }> = [
-  { id: 'attention', label: WORDING_1022.home.psychCard.attention, url: 'https://adhd.arscreen.cn/' },
-  { id: 'emotion', label: WORDING_1022.home.psychCard.emotion, url: 'https://psy.arscreen.cn/' },
+export const HOME_PSYCH_LINKS: ReadonlyArray<{ id: string; label: string; url: string; target: SsoTarget }> = [
+  { id: 'attention', label: WORDING_1022.home.psychCard.attention, url: 'https://adhd.arscreen.cn/', target: 'adhd' },
+  { id: 'emotion', label: WORDING_1022.home.psychCard.emotion, url: 'https://psy.arscreen.cn/', target: 'psy' },
 ];
 /** 「体适能」對方的網址還沒拿到：`null` 畫「即将开放」；填上 https 網址，那一格就變成可以點的連結。 */
 export const HOME_FITNESS_URL: string | null = null;

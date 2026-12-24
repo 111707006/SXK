@@ -14,6 +14,7 @@ import HomeCarousel from './HomeCarousel';
 import { homeCardImage, useHomeMedia } from './homeMediaClient';
 import { useBannerVideoReady } from './bannerVideo';
 import { useDesktopLayout } from '../desktop/useDesktopLayout';
+import { openLinkWithSso } from '../sso/openSsoLink';
 
 /**
  * Ledo 版首頁（設計稿第 2 頁）：打招呼、示範片大卡、孩子的概況、三個去處改成清單行。
@@ -39,6 +40,8 @@ export interface LedoHomeProps {
   scores?: DimensionScore[];
   /** 登入前、視窗夠寬（`useDesktopWide()`，App 給）：沒有側欄外框，但同樣排成電腦版的兩欄 */
   wide?: boolean;
+  /** 已登入、而且伺服器開了跨站免登入：「心理情绪」的連結點下去先換一次性碼（App 給） */
+  sso?: boolean;
 }
 
 /** 色塊小字放不下「需要少量支持」的全名（375px 會折行）：「需要」縮成「需」，報告與面板照用全名。 */
@@ -142,7 +145,7 @@ function useWeekPracticeDays(enabled: boolean): number | null {
   return days;
 }
 
-export default function LedoHomePage({ onOpen, onOpenReport, childName, scores = [], wide = false }: LedoHomeProps) {
+export default function LedoHomePage({ onOpen, onOpenReport, childName, scores = [], wide = false, sso = false }: LedoHomeProps) {
   // 首頁素材（`HOME_MEDIA`，#87）：後台有啟用中的輪播就畫輪播，沒有（或還沒讀到、讀失敗）照舊是固定示範片。
   const media = useHomeMedia();
   const banners = media?.banners ?? [];
@@ -276,13 +279,14 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
                       href={link.url}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={sso ? e => void openLinkWithSso(e, link) : undefined}
                       className="flex min-h-11 items-center justify-between gap-2 rounded-2xl bg-ledo-accent-soft px-3 py-2 text-sm font-bold text-ledo-accent-soft-ink transition hover:brightness-95"
                     >
                       {link.label}
                       <ExternalLink size={15} aria-hidden="true" className="shrink-0" />
                     </a>
                   ))}
-                  <p className="text-xs leading-relaxed text-ledo-ink-2">{WORDING_1022.home.psychCard.note}</p>
+                  <p className="text-xs leading-relaxed text-ledo-ink-2">{sso ? WORDING_1022.home.psychCard.noteSso : WORDING_1022.home.psychCard.note}</p>
                 </div>
               </div>
 

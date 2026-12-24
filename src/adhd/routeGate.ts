@@ -16,6 +16,9 @@ const EXACT = new Set([
   '/api/company-brand',
   // 「添加医助」二維碼（使用者 2026-12-13）：只回一個圖片網址，同 B。
   '/api/wecom-qr',
+  // 跨站免重新登入的接收端兩支（2026-12-25，`src/sso/routes.ts`）；`SSO_SECRET` 沒設時端點沒掛上，照樣是 404。
+  '/api/sso/redeem',
+  '/api/sso/accept',
   '/api/db/status',
   '/api/csp-report',
   '/api/admin',

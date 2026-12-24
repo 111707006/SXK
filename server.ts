@@ -99,6 +99,7 @@ import { readV3Submission, scoreToolV3, type ToolResultV3, type V3ChildContext }
 import { TOOLKIT_VERSION_V3 } from './src/t2/kitv3/types';
 import { assertV3Switches, buildFindingsV3, isFindingsV3, recentResultsV3 } from './src/t2/findingsV3';
 import { scaleDetailEntriesOf } from './src/t2/scaleDetailEntries';
+import { resolveNextSteps } from './src/t2/nextSteps';
 import { REPORT_NOTICE_KINDS, parentPlanV3, runRecommendation } from './src/t2/recommend/parentPlan';
 import { correctedAgeMonth } from './src/t2/recommend/input';
 import { RECOMMEND_CONFIG } from './src/t2/recommend/config';
@@ -282,6 +283,11 @@ const T2_SCALE_DETAIL = resolvePaywallSwitch('T2_SCALE_DETAIL', process.env.T2_S
 // 完整版的報告快照只有維度判定、沒有舊配對要的標籤：每週活動只能走 v3 推送規則。開一個沒開另一個 → 起不來。
 // 量表详解只在完整版快照裡：開了詳解沒開完整版 → 起不來。
 assertV3Switches(T2_RECOMMEND_V3, TRAINING_PUSH_V3, T2_SCALE_DETAIL);
+// 報告結尾「接下来可以做什么」（規格 docs/specs/client-changes-2026-12-25-four-items.md 第 2 節）：開著時生成報告順便存結果
+//（`nextSteps`），報告頁看快照有沒有這一欄。**只在專案 A**（B 設了不生效）、要同時開 `T2_RECOMMEND_V3`（否則起不來）。
+const T2_NEXT_STEPS = resolveNextSteps(resolvePaywallSwitch('T2_NEXT_STEPS', process.env.T2_NEXT_STEPS), {
+  projectA: APP_MODE === 'full', recommendV3: T2_RECOMMEND_V3,
+});
 // 推送看標籤（客戶 11/03 簡報第 26 頁，ADR-0015）：開著時新開的一期只推有示範片的活動，貼過標籤的看 `targets` 歸哪個維度、
 // 月齡看 `targetMonth`；還沒貼的照舊看模組群＋手冊適齡（`src/t2/trainingPush.ts` 的 `candidatesFor`）。開著時
 // `TRAINING_SAMPLE_ONLY` 對 v3 推送不再有作用。已經開了的一期照它存的規則走完。要同時開 `TRAINING_PUSH_V3`，否則起不來。
@@ -2207,6 +2213,7 @@ async function generateFindingsV3(userId: UserId, context: T2Context): Promise<F
     fallbackAgeMonth: run.ageM,
     now,
     ...(T2_SCALE_DETAIL ? { scaleDetails: scaleDetailEntriesOf(records, now) } : {}),
+    nextSteps: T2_NEXT_STEPS,
   });
   const childName = typeof context.child?.name === 'string' ? context.child.name : undefined;
   const outcome = await generateProseV3({ findings, ...(childName ? { childName } : {}) }, generateReportJSON);

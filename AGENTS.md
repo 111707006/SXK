@@ -99,6 +99,9 @@
 │   │   └── developmentIndex.ts # T1 逐题作答＋篩查月龄 → 100／90／80／75／70（题目独立卷积）；读不到逐题作答回 null
 │   ├── revenueSplit/      # 清分（ADR-0016）：split.ts 对方与比例的快照、金额怎么取整；ledger.ts 对帐列与合计（前端也载）；`.xlsx` 在 src/admin/splitXlsx.ts
 │   ├── profitSharing/     # 微信分账（ADR-0017，`PROFIT_SHARING`）：plan.ts 一笔实际分多少（最高分账比例、线下结）与设定；wechatApi.ts 四支 APIv3（添加接收方、请求分账、解冻、查询）与敏感栏位加密；run.ts 执行一轮；adminRoutes.ts 后台端点；资料层 src/db/profitSharing.ts；画面 src/admin/panels/ProfitSharingSection.tsx
+│   ├── sso/               # 跨站免重新登入（`SSO_SECRET`，A → 成人筛查）：core.ts 设定与码、routes.ts 两端端点、link.ts 网址形状、openSsoLink.ts 首页连结的点击、ssoClient.ts 落地；资料层 src/db/ssoCodes.ts
+│   ├── fitness/           # 线上体适能会员（`FITNESS_H5_URL`，只在专案 A）：pass.ts 会员起迄、order.ts 开单与发会员、routes.ts 家长端与合作方端点、entry.ts 首页与报告共用的入口；资料层 src/db/fitness.ts；对接说明 docs/integration/fitness-partner-api.md
+│   ├── mall/              # 商城商品（`MALL_V2`，只在专案 A）：shape.ts 形状与活动配对、adminInput.ts 后台输入检查、routes.ts／adminRoutes.ts；资料层 src/db/mallProducts.ts；画面 MallPage.tsx、src/admin/panels/MallProductsPanel.tsx
 │   ├── adhd/              # 成人 ADHD（`APP_MODE=adhd`，arscreen.cn，設計 docs/specs/adhd-product-design.md、ADR-0021）
 │   │   ├── page.ts        # 客戶頁面（ADHD/）＋在 </body> 前插 bridge 那一行；探針（bridge 依賴的全域變數）；pageFiles.ts 讀檔組檔（建置與伺服器）
 │   │   ├── bridge.js      # 插進客戶頁面的唯一一支（純 ES5）：擋未登入、走到報告存 casePayload()、?view=／?admin-view= 只讀；換人清本機草稿
@@ -139,6 +142,7 @@
 │   │   ├── raterV2.ts     # T2 填表人 v2（`T2_RATER_V2`，#70）：拿掉老师、「其他」的选填说明（≤10 字）；前端与伺服器共用
 │   │   ├── coupon.ts      # T1→T2 优惠券（`T2_COUPON`，客户 11/03）：折法（打几折／减固定金额，预设半价）、折后价（至少 1 分）、到期日、家长端的字；前端与伺服器共用（资料层 `src/db/coupons.ts`，后台 `panels/CouponsPanel.tsx`）
 │   │   ├── trainingGate.ts # 「线上干预」自己的收费站（2026-09-29）：哪几支算线上干预、`TRAINING_PRICE_FEN`（现在只能 0＝免费）
+│   │   ├── nextSteps.ts   # 报告结尾「接下来怎么做」的规则（`T2_NEXT_STEPS`，只给伺服器算、存进快照）；nextStepsCopy.ts 家长端的字；画面 src/components/NextStepsCard.tsx、后台 src/admin/nextStepView.ts
 │   │   ├── entrance.ts    # T2 入口的纯函式：T1 成绩→九码、入口要不要出现、题量怎么讲（#56）、没有工具的维度怎么讲（6 岁以上认知／语言／动作用客户固定句，v2.1 S05）
 │   │   ├── answering.ts   # 逐支作答的纯函式：表单（走 askedItems）、缺答、前置题互斥、M-CHAT 简体显示、ASR 注解、加测提示（#58）
 │   │   ├── weeklyCopy.ts  # 每周活动画面的句子：「因为……所以练……」、年龄段、准备中（#60）
@@ -308,7 +312,7 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 | `/api/ali-language-eval` | POST | 语言专项评估 | `audioData`, `context` |
 | `/api/asr` | POST | 语音识别 | `audioData` |
 | `/api/db/status` | GET | 数据库状态 | 无 |
-| `/api/report-config` | GET | 报告版面的伺服器开关（#71）：回 `{noWeeklyPlan, bilingual}`（`T1_NO_WEEKLY_PLAN`、`T1_BILINGUAL`）。家长端、后台、扫码页画同一个 `ReportBody`，都读这一支，所以**公开、不需登入**，只带开关 | 无 |
+| `/api/report-config` | GET | 报告版面的伺服器开关（#71）：回 `{noWeeklyPlan, bilingual}`（`T1_NO_WEEKLY_PLAN`、`T1_BILINGUAL`），`MALL_V2` 开着时多带 `mallV2: true`。家长端、后台、扫码页画同一个 `ReportBody`，都读这一支，所以**公开、不需登入**，只带开关 | 无 |
 | `/api/auth/sms/request` | POST | 索取登录验证码 | `phone`, `companySlug`（选填） |
 | `/api/auth/sms/verify` | POST | 核对验证码并登录 | `phone`, `code`, `companySlug`（选填） |
 | `/api/auth/config` | GET | 邮箱登入开了没（ADR-0023）：回 `{emailLogin}`（`EMAIL_LOGIN`）。**公开**；成人 ADHD 的白名单不放行（404，前端当关着） | 无 |
@@ -390,6 +394,15 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 | `/api/admin/handoff-invites/config` | GET | 专案 B 后台：邀请简讯开了没（`{enabled:false}` 或 `{enabled:true, ready, missing}`）；只有全域管理员 | `Authorization: Bearer <后台 token>` |
 | `/api/admin/handoff-invites` | POST | 专案 B 后台：一次发 T2 邀请简讯给勾选的家长（一批 ≤50，只发当下视野）。伺服器再判一次谁能收（有手机、做过 T1、没到过 A、7 天内没收过），每位一组新交接码（`kind=sms`）；回 `{sent, skipped:[{userId, reason}], failed:[{userId, detail}]}`。交接没开 404、范本没设 503 `INVITE_CHANNEL_NOT_READY` | `userIds`；`Authorization: Bearer <后台 token>`（全域管理员） |
 | `/api/handoff/redeem` | POST | 专案 A：家长的浏览器带交接码来 → 向 B 兑换 → 以（未归属，手机号）找或建帐号 → A 还没有 T1 才带入 → 回与 `/api/auth/sms/verify` 同形状的登入结果＋`handoff: {imported, sourceName}`。B 说无效 410、B 连不上 502、没开 503 | `code` |
+| `/api/sso/start` | POST | 专案 A，`SSO_SECRET` 设了才注册：已登入的家长换一次性码，回 `{url: "<目标站>/sso#code=…"}`（2 分钟、一次、只存杂凑、`no-store`）。没有手机号 409 `PHONE_REQUIRED` | `target`（`adhd`／`psy`）；`Authorization: Bearer <token>` |
+| `/internal/sso/redeem` | POST | 专案 A，**只给成人筛查的伺服器**：兑换一次，只回 `{phone, target}`；任何失败同一个 404 | `code`、`target`（选填）；`Authorization: Bearer <SSO_SECRET>` |
+| `/api/sso/redeem`、`/api/sso/accept` | POST | 成人筛查，`SSO_SECRET` 设了才注册：向 A 兑换；这支手机有未归属帐号就登入，没有回 `{needsConsent, phoneMasked, pending}`，勾了条款打 `accept` 才建帐号。无效 410 `SSO_INVALID`、A 连不上 502 | `code`；`pending`, `consent: true` |
+| `/api/fitness/status` | GET | 专案 A：没设回 `{enabled:false}`；开着回 `{enabled, active, endsOn, daysLeft, plans, payAvailable, alipay}`，没登入也看得到方案。B 是 404 | 无（登入时带 Bearer） |
+| `/api/fitness/start` | POST | 同上：有有效会员才发一次性票据（2 分钟），回 `{url: "<H5>#ticket=…"}`；没会员 403 `FITNESS_PASS_REQUIRED`。付款走 `/api/payment/create` 的 `scope: 'fitness', months` | `Authorization: Bearer <token>` |
+| `/partner/fitness/redeem`、`/partner/fitness/members/:memberId` | POST／GET | **给合作方的伺服器**：只回 `{memberId, active, endsOn}`；密钥不对 401，其他查不到同一个 404。B、成人筛查一律 404 | `ticket`；`Authorization: Bearer <FITNESS_PARTNER_SECRET>` |
+| `/api/mall/products` | GET | 专案 A、`MALL_V2` 开着才注册：启用中的商品。**公开** | 无 |
+| `/api/t2/activities/:id/products` | GET | 同上：这支活动要出现哪几件（指定活动 → 关键词 → 方面，最多 3 件），回 `{productIds}`。线上干预的收费站 | `Authorization: Bearer <token>` |
+| `/api/admin/mall-products`（`/:id`、`/image`、`/starter`） | GET／POST／PATCH／DELETE | 后台「商城商品」（全域管理员，`MALL_V2` 开着才注册）：增改删、上传图（jpg／png ≤2 MB，存 `MEDIA_DIR/mall/`）、带入原来商城的 4 件（全部停用） | `Authorization: Bearer <后台 token>` |
 | `/api/admin/parent-summary` | GET | 后台家长汇总（#69，规格 `docs/specs/client-changes-2026-10-17.md` §3.1，A、B 都有）：一个孩子一行（最近一次 T1，没做过的不列），回 `{dimensions, rows: [{childName, phone, ageLabel（筛查当时）, channel（筛查渠道，CONTEXT.md）, screenedAt, cells（九维 `{score, maxScore, status}`）, flaggedCount}]}`；整理在 `src/admin/parentSummary.ts`（只给伺服器）。**一次一页**（`SUMMARY_PAGE_SIZE` 100 行，另回 `total`／`page`／`pageSize`；伺服器照样整批排好再切，页码超过夹回最后一页）；资料层第一句不读 `report_history`，只有成绩里找不到月龄的家长才按 id 补读。**所有后台帐号**，范围走 `withScope`、不加 `requireGlobal` | `sort`, `booked`, `page`（query，前两个同家长列表）；`Authorization: Bearer <后台 token>` |
 | `/api/admin/parent-summary/export` | POST | 同上导出成 `.xlsx`（`src/admin/summaryXlsx.ts`，exceljs，九维格保留底色，档名 `家长汇总-YYYYMMDD.xlsx`）。每次导出在 `admin_exports` 记一笔（谁、范围、笔数、筛选）；**记不下来就 500、不给档**。⚠️ `deploy/migrations/2026-10-18-admin-exports.sql`（A、B 两个库）**先于程式码部署** | `sort`, `booked`（body）；`Authorization: Bearer <后台 token>` |
 | `/api/admin/training-status` | GET | 后台「训练情况」总览（使用者 2026-12-22，规格 `docs/specs/admin-training-status.md`；**只在专案 A、`TRAINING_PLAN` 开着时注册**，`/api/admin/me` 的 `shape` 同时带 `trainingStatus`）：开通过或打过卡的家长，回 `{today, freeAccess, counts, rows, total, page, pageSize}`；状态、门槛与排序在 `src/admin/trainingStatus.ts`。三种后台帐号都能看，范围走 `withScope`；**只读**（不开期、不配活动、不发附送）；五句聚合，不是一位一句。看过记 `admin_exports`（`training_status_view`，推荐人除外） | `filter`, `sort`, `q`, `page`（query，都选填）；`Authorization: Bearer <后台 token>` |
@@ -608,6 +621,13 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 | `HOME_MEDIA` | 首页素材（客户 10/22，#87／#88，规格 `docs/specs/client-changes-2026-10-22-2-media.md`，**只在专案 A**）：`1` ＝ 后台「首页素材」（全域管理员）上传开屏、首页轮播与首页两张卡的图（11/03 第 7 页，`card_t1`／`card_training`；2026-12-21 多 `card_plan`：线上家庭训练页入口那张活动计划大卡的图，后台另一块「线上家庭训练页 · 活动计划卡的图」，建议 16:9 横图；`home_media` 表，档案在 `MEDIA_DIR/home/`），家长端读公开端点 `GET /api/home/media`（Ledo 首页大图换成轮播）；`GET /api/home/config` 多带 `homeMedia`。不设或 `0` ＝ 后台那几支不注册、公开端点回空、首页照旧。B 设了不生效（启动印一行）。只收 `1`/`true`/`0`/`false`。**要先跑 `2026-10-23-home-media.sql`、`2026-11-07-home-media-cards.sql` 与 `2026-12-21-home-media-card-plan.sql`**（后两份往 `slot` 加值都是「从栏位现在的定义接着加」，不写死整串 ENUM：`migrate.mjs` 每次重跑全部迁移，写死的会把别的迁移加的值拿掉——以后往这一栏加值照这个写法），nginx 要放宽那两支的上传上限（`deploy/nginx.conf`） | 否 |
 | `B_HOME_MEDIA` | 筛查系统的图片与广告（客户 12/21，ADR-0024，**只在专案 B**）：`1` ＝ 后台多「图片与广告」分页（全域管理员）：换评估面板「开始评估」那张卡的图（`card_t1`）、电脑版登录页左半边的图（`login`）、上传广告横幅（`ad`，可指定给哪家合作公司的家长看，没指定＝预设）；注册 `GET /api/home/media`、`GET /api/home/promos`，挂 `/media/home`；`/api/admin/me` 的 `shape` 带 `siteMedia`。广告出现在家长登入后的评估面板底下与家长自己的报告页（二维码卡下面），扫码页、后台、列印不出现。不设或 `0` ＝ 那几支 404、画面一行不动。`HOME_MEDIA` 在 B 照旧不生效；A、成人筛查设了这个不生效（启动印一行）。只收 `1`/`true`/`0`/`false`。**要先跑 `2026-12-21-home-media-login-ad.sql`**（A、B、成人筛查三个库；依赖 11/07 那份改成只补缺的值），B 的 nginx 要放宽上传上限（`deploy/nginx.conf`） |
 | `LEGAL_DOCS` | 后台可编辑的条款（客户 11/03 第 14 页，**只在专案 A**）：`1` ＝ 后台「条款」分页（全域管理员）编辑服务及免责条款、隐私保护条款（Markdown＋工具列＋即时预览，`legal_documents` 表），家长端条款弹窗读 `GET /api/legal`，没存过的那一份照旧画内建条款。不设或 `0` ＝ 后台两支不注册、家长端照旧。B 设了不生效。只收 `1`/`true`/`0`/`false`。**要先跑 `2026-11-07-legal-documents.sql`** | 否 |
+| `T2_NEXT_STEPS` | 报告结尾「接下来怎么做」（12/24 会议，规格 `docs/specs/client-changes-2026-12-25-four-items.md` 第 2 节，**只在专案 A**）：`1` ＝ 生成完整版报告时算出推荐（专家咨询／居家训练／先做完／体适能／不标），存 `T2FindingsV3.nextSteps`；报告结尾三个大框，后台多一行；旧快照不画。**要同时开 `T2_RECOMMEND_V3`**，否则起不来；B 设了不生效。只收 `1`/`true`/`0`/`false`。不用迁移 | 否 |
+| `SSO_SECRET` | 跨站免重新登入（同规格第 1 节）：A、成人筛查填**同一串**（至少 32 字，不能与 `HANDOFF_SECRET` 相同）。没设＝关。B 不读。**A 要先跑 `2026-12-25-sso-codes.sql`** | 否 |
+| `SSO_SOURCE_ORIGIN` | 只在成人筛查：A 的内部网址（`http://127.0.0.1:5000`），设了密钥就必填 | 否 |
+| `SSO_ADHD_ORIGIN`／`SSO_PSY_ORIGIN`、`RATE_SSO_MAX` | 前两个只在 A、本机测试用（**正式站不要设**）；后一个是 `/api/sso/*` 的限流 | 否 |
+| `FITNESS_H5_URL`、`FITNESS_PARTNER_SECRET` | 线上体适能会员（同规格第 4 节，只在专案 A）：合作方网页的 https 网址（不能带 `#`）与给对方伺服器的密钥（至少 32 字，不能与其他密钥相同）。一起设才开，设一半起不来；都不设＝「即将开放」。**要先跑 `2026-12-25-fitness.sql`** | 否 |
+| `FITNESS_PRICES_FEN`、`RATE_FITNESS_PARTNER_MAX` | 价钱（分）`1:9900,3:26900`，月数 1／3／6／9／12 任意几个，没设＝价格待定不能买；后一个是 `/partner` 的限流（预设 1200） | 否 |
+| `MALL_V2` | 商城商品（同规格第 3 节，**只在专案 A**）：`1` ＝ 后台「商城商品」分页；商城页、居家训练「可能还需要的装备」、T1 报告「相关产品」都用这一份，至少一件启用才出现；原来付款是假的商城走不到（`VITE_MALL_OPEN` 保持关）。B 设了不生效。只收 `1`/`true`/`0`/`false`。**要先跑 `2026-12-25-mall-products.sql`**，nginx 要放宽图片上传上限 | 否 |
 | `A_COMPANIES` | A 的合作公司（客户 10/22，#89／#90，规格 `docs/specs/client-changes-2026-10-22-2-media.md`，**只在专案 A**）：`1` ＝ B 的公司机制在 A 也注册 —— 登入验证带进站代号（`?c=`）时以（归属，手机号）找或建帐号、后台公司分页／视野切换／公司成员只看自家（`/api/admin/me` 带 `shape`）、`GET /api/company-brand`；家长端头部画公司 Logo、汇总的「筛查渠道」写公司名。不设或 `0` ＝ A 照旧没有合作公司（进站代号被忽略）。B→A 交接照旧建未归属帐号。B 设了不生效（启动印一行）。只收 `1`/`true`/`0`/`false` | 否 |
 | `A_PHONE_IDENTITY` | 身分开关（ADR-0020 第 1 点，#115，止血，**只在专案 A**）：`1` ＝ 家长登入以**手机号**找帐号 —— 这支手机已经有帐号就登入那个，不管连结带的是哪个单位；没有才照连结（`?c=`）建，建立时写下的归属就是筛查渠道（`A_COMPANIES` 关着时一律未归属）。同一支手机已有好几个帐号（重复尚未合并）时登入有报告／订单的那一个，平手取 id 最小（`src/phoneIdentity.ts`，资料层 `listUsersByPhone`）。B→A 交接照同一条规则（已有帐号就转进那一个）。不设或 `0` ＝ 一行不动（ADR-0002：归属＋手机号）。B 设了不生效（启动印一行）。只收 `1`/`true`/`0`/`false`，认不得的值起不来。不用迁移 | 否 |
 | `PROXY_SMS` | 代填之后寄给家长的登录短信（使用者 2026-11-24，`src/serviceRelations/proxySms.ts`，**只在专案 A**）：`1` ＝ 第一次代填成功后自动寄一封（再代填不寄；24 小时一封，可重发 `POST /api/admin/referrer/proxy/sms`），代填与查找的回应多带 `sms`，`GET /g/:code`（`t<推荐人>`／`u<单位>`，公开、不是登录凭据）转到 `?c=…&t=…`。短信失败不影响代填。**要同时开 `SERVICE_RELATIONS` 与 `TRAINING_PLAN`**，否则起不来；B 设了不生效。只收 `1`/`true`/`0`/`false`。**要先跑 `2026-11-26-proxy-sms.sql`** | 否 |

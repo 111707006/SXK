@@ -361,6 +361,19 @@ cd /var/www/sxk && node deploy/migrate-service-relations.mjs --execute --therapi
 > 转成个人治疗师单位的旧推荐人帐号**角色维持推荐人**（只看标注给自己的家长）；要不要改成单位管理者待决定（#114）。
 > 回退＝把 `SERVICE_RELATIONS` 拿掉重启：两张表留着不删，后台范围与登入回到看归属与推荐绑定。
 
+### 12/24 会议后续四项（2026-12-25，预设全关，可以分开开）
+
+1. **先跑迁移，三个库都跑**：`2026-12-25-sso-codes.sql`、`2026-12-25-fitness.sql`、`2026-12-25-mall-products.sql`。
+   ⚠️ `2026-10-24-payments-plan.sql` 已改写成「接着加值」，迁移一定要用这一版的档案；旧档重跑会把 `fitness` 拿掉。
+2. A 的 nginx 加两段（照 `deploy/nginx.conf`）：`location /internal/ { return 404; }`、`location = /api/admin/mall-products/image`（图片上传 3 MB）；`nginx -t` 通过再 reload。
+3. 部署程式码（三个站同一份伺服器档）。到这里画面一行不变。
+4. 逐项打开：
+   - **报告推荐**：A 加 `T2_NEXT_STEPS=1`、重启。只有新生成的报告会有。
+   - **商城商品**：A 加 `MALL_V2=1`、重启；后台「商城商品」放好商品并启用，家长端才出现。
+   - **免重新登入**：先在成人筛查设 `SSO_SECRET`、`SSO_SOURCE_ORIGIN=http://127.0.0.1:5000` 并重启，**再**在 A 设同一串 `SSO_SECRET` 并重启。验：从外面 `POST https://sxkscreen.com/internal/sso/redeem` 是 404。
+   - **体适能**：拿到对方网址后，A 设 `FITNESS_H5_URL`、`FITNESS_PARTNER_SECRET` 并重启；照 `docs/integration/fitness-partner-api.md` 跟对方走完，价格确认后才设 `FITNESS_PRICES_FEN`，实付一笔最小金额验收。
+
+关掉某一项＝拿掉它的环境变数、重启。⚠️ 体适能卖出去之后不要直接关：合作方的两支端点会变 404，已买的人进不去。
 ### 支付宝（只有专案 A，开关 `ALIPAY`）
 
 顺序不能换：

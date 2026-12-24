@@ -129,6 +129,9 @@ import { SINGLE_FORM_PER_DIMENSION, singleFormPlan } from './src/t2/interimPlan'
 import { isTrainingPath, resolveTrainingPriceFen } from './src/t2/trainingGate';
 import { createHandoffSourceRouter, createHandoffTargetRouter, type ParentData as HandoffParentData } from './src/handoff/routes';
 import { createHandoffCode, recordHandoffImport, redeemHandoffCode } from './src/db/handoffs';
+import { resolveSsoSourceConfig, resolveSsoTargetConfig } from './src/sso/core';
+import { createSsoSourceRouter, createSsoTargetRouter } from './src/sso/routes';
+import { createSsoCode, redeemSsoCode } from './src/db/ssoCodes';
 import axios from 'axios';
 import rateLimit from 'express-rate-limit';
 import {
@@ -151,7 +154,7 @@ import { LLMClient, Config } from 'coze-coding-dev-sdk';
 import { adhdRouteVerdict } from './src/adhd/routeGate';
 import { buildPageFiles, readBuiltPageFiles } from './src/adhd/pageFiles';
 import { readFileSync } from 'node:fs';
-import { ADULT_PAGES, documentTitleForHost } from './src/adhd/page';
+import { ADULT_PAGES, documentTitleForHost, moduleForHost } from './src/adhd/page';
 import { createAdhdRouter } from './src/adhd/routes';
 import * as adhdAssessments from './src/db/adhdAssessments';
 
@@ -5139,6 +5142,50 @@ tier2Only.use(createHandoffTargetRouter({
   signToken,
 }));
 
+// ── 跨站免重新登入（A → 成人篩查，docs/specs/client-changes-2026-12-25-four-items.md 第 1 節）──
+// 已登入的家長點首頁「心理情绪」→ A 發一次性碼 → 成人篩查的伺服器向 A 兌換手機號 → 登入（第一次先勾條款）。
+// 端點在 `src/sso/routes.ts`。沒設 SSO_SECRET＝不掛（404）；設一半、太短起不來。專案 B 不讀這幾個變數。
+const SSO_SOURCE_CONFIG = APP_MODE === 'full' ? resolveSsoSourceConfig(process.env) : null;
+const SSO_TARGET_CONFIG = APP_MODE === 'adhd' ? resolveSsoTargetConfig(process.env) : null;
+if (SSO_SOURCE_CONFIG || SSO_TARGET_CONFIG) {
+  // 同登入類端點，自成一格。`/internal/sso/redeem` 不套：呼叫它的永遠是同一個 127.0.0.1，靠密鑰擋（同交接）。
+  app.use('/api/sso', authWindow(readIntEnv('RATE_SSO_MAX', RATE_SMS_DEFAULT)));
+}
+if (SSO_SOURCE_CONFIG) {
+  app.use(createSsoSourceRouter({
+    config: SSO_SOURCE_CONFIG,
+    dbReady: () => mysqlDb.isConfigured(),
+    requireParent: async (req, res) => {
+      const userId = currentUserId(req);
+      const dbUserId = toDbUserId(userId);
+      if (dbUserId === null || await sessionAccountMissing(userId)) {
+        res.status(401).json({ error: '请先登录。', code: 'UNAUTHENTICATED' });
+        return null;
+      }
+      return dbUserId;
+    },
+    loadPhone: async userId => (await withTimeout(mysqlDb.findUserById(userId), 2000))?.phone ?? null,
+    createCode: input => withTimeout(createSsoCode(input), 2000),
+    redeemCode: (codeHash, target) => withTimeout(redeemSsoCode(codeHash, target), 2000),
+  }));
+}
+if (SSO_TARGET_CONFIG) {
+  app.use(createSsoTargetRouter({
+    config: SSO_TARGET_CONFIG,
+    dbReady: () => mysqlDb.isConfigured(),
+    fetchImpl: fetch,
+    targetOf: req => {
+      const module = moduleForHost(req.hostname);
+      return module === null ? null : module === 'psych' ? 'psy' : 'adhd';
+    },
+    // 一律未歸屬（`null`）：不看 `?c=`，也不找掛在合作公司底下的同一支手機。
+    findUser: phone => withTimeout(findLoginAccount(null, phone), 2000),
+    createUser: phone => createPhoneUserOrExisting(phone, null),
+    respondLoggedIn,
+    sessionSecret: SESSION_SECRET,
+  }));
+}
+
 // Endpoint to load child assessment records
 app.get('/api/db/load', async (req, res) => {
   try {
@@ -5375,7 +5422,8 @@ app.post('/api/report-link', async (req, res) => {
  */
 tier2Only.get('/api/home/config', (_req, res) => {
   // `homeMedia`（#87）：開屏與輪播讀後台素材。`companies`（#90）：A 開了合作公司，頁首要問家長歸屬哪一家。
-  res.json({ enabled: HOME_V2_REQUESTED, homeMedia: HOME_MEDIA, companies: A_COMPANIES });
+  // `sso`：跨站免登入開著，首頁「心理情绪」的連結點下去先換碼。關著不帶這一欄（回應一字不變）。
+  res.json({ enabled: HOME_V2_REQUESTED, homeMedia: HOME_MEDIA, companies: A_COMPANIES, ...(SSO_SOURCE_CONFIG ? { sso: true } : {}) });
 });
 
 /** 頁首徽章與客服二維碼的進站代號（`?c=`）：去頭尾空白、轉小寫；沒帶或形狀不對是 null。 */

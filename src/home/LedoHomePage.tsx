@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import { ExternalLink } from 'lucide-react';
 import type { DimensionScore } from '../types';
 import { STATUS_WORDING } from '../utils/statusWording';
 import { authFetch } from '../utils/api';
 import { calendarDateOf, weekEndOf, weekStartOf } from '../t2/weeks';
 import type { Checkin } from '../t2/practice';
-import { Avatar, Chip, Greeting, LEDO_ART, ListRow, SectionHead, Tile, greetingFor } from '../components/ledo/ui';
+import { Avatar, Chip, Greeting, LEDO_ART, ListRow, RoundArrow, SectionHead, Tile, greetingFor } from '../components/ledo/ui';
 import { BANNER, HOSPITAL_PHOTO } from './HomePage';
-import { HOME_CARDS, HOME_CARDS_1022, HOME_COPY, type HomeTarget } from './homeNav';
+import { HOME_CARDS, HOME_CARDS_1022, HOME_COPY, HOME_FITNESS_URL, HOME_PSYCH_LINKS, type HomeTarget } from './homeNav';
 import { PRODUCT } from '../productConfig';
 import { WORDING_1022 } from '../wording1022';
 import HomeCarousel from './HomeCarousel';
@@ -51,12 +52,64 @@ const CARD_IMG: Record<string, string> = {
   offline: HOSPITAL_PHOTO.jpg,
 };
 
-/** 1022 的兩張卡用 Ledo 插畫（使用者 2026-10-27：「用比較符合我們風格的 AI 畫」），不用照片。 */
+/**
+ * 1022 的卡用插畫（使用者 2026-10-27：「用比較符合我們風格的 AI 畫」），不用照片；一頁裡不重複。
+ * 心理情绪那一張是對方網站選擇頁上的同一張（`public/age/`）。
+ */
 const CARD_ART_1022: Record<string, string> = {
   t1: LEDO_ART.report,
   t2: LEDO_ART.deepAssessment,
   training: LEDO_ART.training,
+  psych: '/age/child.jpg',
+  fitness: LEDO_ART.panel,
 };
+
+/** 1022 首頁每一格的外框（電腦版白底陰影、手機有底框）。 */
+function homeCardClass(desk: boolean): string {
+  return desk
+    ? 'overflow-hidden rounded-[28px] bg-white shadow-[0_14px_34px_-26px_rgba(36,51,44,0.5)] transition hover:shadow-[0_18px_40px_-24px_rgba(36,51,44,0.55)]'
+    : 'overflow-hidden rounded-3xl border-[1.5px] border-ledo-line bg-white shadow-sm transition active:scale-[0.99]';
+}
+
+/** 三格裡圖以外的那一塊。 */
+const CARD_BODY = 'flex min-w-0 flex-1 flex-col justify-center gap-2 p-3.5 lg:justify-start lg:p-5';
+
+/** 三格的圖：電腦版在上面、手機在左邊（跟著那一格的高）。 */
+function CardArt({ desk, src, className = '' }: { desk: boolean; src: string; className?: string }) {
+  return (
+    <span className={`relative block shrink-0 overflow-hidden bg-ledo-accent-soft ${desk ? 'aspect-video w-full' : 'min-h-[104px] w-[104px]'}`}>
+      <img src={src} alt="" loading="lazy" decoding="async" className={`absolute inset-0 h-full w-full object-cover ${className}`} />
+    </span>
+  );
+}
+
+/** 「体适能」：沒有網址時是一張淡色的說明卡（不是按不下去的按鈕）；有網址就是連結。 */
+export function FitnessCard({ desk, url = HOME_FITNESS_URL }: { desk: boolean; url?: string | null }) {
+  const { title, soon } = WORDING_1022.home.fitnessCard;
+  const layout = `flex ${desk ? 'flex-col' : ''}`;
+  if (url) {
+    return (
+      <a id="home-card-fitness" href={url} target="_blank" rel="noopener noreferrer" className={`${layout} ${homeCardClass(desk)}`}>
+        <CardArt desk={desk} src={CARD_ART_1022.fitness} />
+        <span className={CARD_BODY}>
+          <span className="flex items-center justify-between gap-2 text-base font-black text-ledo-ink">
+            {title}
+            <ExternalLink size={15} aria-hidden="true" className="shrink-0" />
+          </span>
+        </span>
+      </a>
+    );
+  }
+  return (
+    <div id="home-card-fitness" className={`${layout} overflow-hidden bg-ledo-field ${desk ? 'rounded-[28px]' : 'rounded-3xl border-[1.5px] border-ledo-line'}`}>
+      <CardArt desk={desk} src={CARD_ART_1022.fitness} className="opacity-50" />
+      <div className={CARD_BODY}>
+        <h3 className="text-base font-black text-ledo-ink-2">{title}</h3>
+        <span className="self-start"><Chip tone="white">{soon}</Chip></span>
+      </div>
+    </div>
+  );
+}
 
 function doneDate(scores: DimensionScore[]): string | null {
   const t = scores.map(s => Date.parse(s.completedAt)).filter(n => !Number.isNaN(n));
@@ -188,39 +241,71 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
             </section>
   );
 
+  const card = homeCardClass(desk);
+  const [t1Card, trainingCard] = HOME_CARDS_1022;
+  // 第一排：T1 大卡，左右跟上面的主畫面切齊；第二排三格（手機一格一行，電腦三欄等高）。
   const assessCards = (
-          <div className={desk ? 'grid grid-cols-2 gap-5' : 'grid grid-cols-2 gap-3 border-t border-ledo-line pt-4'}>
-            {HOME_CARDS_1022.map(card => (
-              <button
-                key={card.id}
-                type="button"
-                id={`home-card-${card.id}`}
-                onClick={() => onOpen(card.target)}
-                className={desk ? 'group grid min-w-0 grid-cols-[minmax(0,44%)_1fr] overflow-hidden rounded-[28px] bg-white text-left shadow-[0_14px_34px_-26px_rgba(36,51,44,0.5)] transition hover:shadow-[0_18px_40px_-24px_rgba(36,51,44,0.55)] cursor-pointer' : 'group flex min-w-0 flex-col overflow-hidden rounded-3xl border-[1.5px] border-ledo-line bg-white text-left shadow-sm transition active:scale-[0.99] cursor-pointer'}
-              >
-                <span className={desk ? 'relative block min-h-[170px] overflow-hidden bg-ledo-accent-soft' : 'relative block aspect-[4/3] w-full overflow-hidden bg-ledo-accent-soft'}>
-                  <img src={homeCardImage(media, card.id, CARD_ART_1022[card.id])} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
-                  {!desk && (
-                  <span className="absolute inset-x-2 bottom-2 flex">
-                    <Chip on>{card.title}</Chip>
-                  </span>
-                  )}
+          <div className={desk ? 'space-y-5' : 'space-y-3 border-t border-ledo-line pt-4'}>
+            <button
+              type="button"
+              id={`home-card-${t1Card.id}`}
+              onClick={() => onOpen(t1Card.target)}
+              className={`w-full text-left cursor-pointer ${card} ${desk ? 'grid grid-cols-[minmax(0,36%)_1fr]' : 'block'}`}
+            >
+              <span className={`relative block overflow-hidden bg-ledo-accent-soft ${desk ? 'min-h-[230px]' : 'aspect-video w-full'}`}>
+                <img src={homeCardImage(media, t1Card.id, CARD_ART_1022[t1Card.id])} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+              </span>
+              <span className={`flex items-center gap-4 ${desk ? 'p-8' : 'p-4'}`}>
+                <span className="min-w-0 flex-1">
+                  <b className={`block font-black leading-snug text-ledo-ink ${desk ? 'text-2xl' : 'text-lg'}`}>{t1Card.title}</b>
+                  <span className={`mt-1 block leading-relaxed text-ledo-ink-2 ${desk ? 'text-base' : 'text-xs'}`}>{cardSub1022(t1Card.id)}</span>
                 </span>
-                {desk ? (
-                  <span className="flex min-w-0 flex-col justify-center gap-2 p-5">
-                    <span className="self-start"><Chip on>{card.title}</Chip></span>
-                    <span className="text-sm leading-relaxed text-ledo-ink-2">{cardSub1022(card.id)}</span>
-                  </span>
-                ) : (
-                <span className="px-3 py-2.5 text-xs leading-relaxed text-ledo-ink-2">{cardSub1022(card.id)}</span>
-                )}
+                <RoundArrow />
+              </span>
+            </button>
+
+            <div id="home-more-cards" className={desk ? 'grid grid-cols-3 gap-5' : 'space-y-3'}>
+              <div id="home-card-psych" className={`flex ${desk ? 'flex-col' : ''} ${card}`}>
+                <CardArt desk={desk} src={CARD_ART_1022.psych} className={desk ? 'object-[50%_25%]' : 'object-[24%_50%]'} />
+                <div className={CARD_BODY}>
+                  <h3 className="text-base font-black text-ledo-ink">{WORDING_1022.home.psychCard.title}</h3>
+                  {HOME_PSYCH_LINKS.map(link => (
+                    <a
+                      key={link.id}
+                      id={`home-psych-${link.id}`}
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex min-h-11 items-center justify-between gap-2 rounded-2xl bg-ledo-accent-soft px-3 py-2 text-sm font-bold text-ledo-accent-soft-ink transition hover:brightness-95"
+                    >
+                      {link.label}
+                      <ExternalLink size={15} aria-hidden="true" className="shrink-0" />
+                    </a>
+                  ))}
+                  <p className="text-xs leading-relaxed text-ledo-ink-2">{WORDING_1022.home.psychCard.note}</p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                id={`home-card-${trainingCard.id}`}
+                onClick={() => onOpen(trainingCard.target)}
+                className={`flex w-full text-left cursor-pointer ${desk ? 'flex-col' : ''} ${card}`}
+              >
+                <CardArt desk={desk} src={homeCardImage(media, trainingCard.id, CARD_ART_1022[trainingCard.id])} />
+                <span className={CARD_BODY}>
+                  <b className="block text-base font-black text-ledo-ink">{trainingCard.title}</b>
+                  <span className="block text-xs leading-relaxed text-ledo-ink-2">{cardSub1022(trainingCard.id)}</span>
+                </span>
               </button>
-            ))}
+
+              <FitnessCard desk={desk} />
+            </div>
           </div>
   );
 
   if (desk) {
-    // 電腦版（側欄工作台，VITE_DESKTOP_LAYOUT）：同一組區塊排成兩欄 —— 左邊示範片，右邊概況（沒做過 T1 示範片佔滿一排）；T1、訓練一排兩張橫卡。
+    // 電腦版（側欄工作台，VITE_DESKTOP_LAYOUT）：同一組區塊排成兩欄 —— 左邊示範片，右邊概況（沒做過 T1 示範片佔滿一排）；T1 一張大卡佔滿一排，下面三格。
     return (
       <div id="home-page" className="mx-auto w-full max-w-6xl space-y-5 text-left animate-fade-in">
         <div className="px-1">{greeting}</div>
@@ -240,7 +325,7 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
       {hero}
 
       {PRODUCT.features.ui1022 ? (
-        // 1022 首頁（簡報 11/03 第 12–13 頁，使用者 2026-11-06）：①評估結果（綠、紅）②T1、線上家庭個性化訓練並排。
+        // 1022 首頁：①評估結果（綠、紅；簡報 11/03 第 12–13 頁）②T1 大卡 ③心理情绪、線上家庭個性化訓練、体适能（客戶 2026-12-24）。
         // 原本中間的訓練寬卡（附價錢、选方案）與 T2 卡在客戶 2026-11-13 拿掉（見 homeNav 的 HOME_CARDS_1022）。
         // 拿掉「看报告」與「本周练过的天数」；兩塊各有自己的底色或分隔線。
         <>

@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * 首頁與登入入口改版（issue #84，`VITE_UI_1022`）：兩張卡、T1 在前、有底框、新標題與副標；沒有線下服務點；
+ * 首頁與登入入口改版（issue #84，`VITE_UI_1022`）：T1 大卡在前、下面三格（客戶 2026-12-24）、新標題與副標；沒有線下服務點；
  * 大圖「今天也陪孩子训练一下」、按鈕「居家训练」；頁首一顆「登录／注册」。
  */
 
@@ -22,7 +22,7 @@ afterEach(() => {
 
 describe('1022 開著', () => {
   // 客戶 2026-11-13：訓練寬卡（¥199、选方案）下架、首頁的 T2 卡拿掉，訓練卡移到 T2 的位置，不標價。
-  it('T1、訓練兩張卡並排（T1 在前），沒有 T2 卡、沒有價錢與「选方案」，標題與副標是新字', async () => {
+  it('T1 在前、訓練在後，沒有 T2 卡、沒有價錢與「选方案」，標題與副標是新字', async () => {
     const html = await renderHome('1');
     const t1 = html.indexOf('id="home-card-t1"');
     const training = html.indexOf('id="home-card-training"');
@@ -51,17 +51,43 @@ describe('1022 開著', () => {
     expect(renderToStaticMarkup(createElement(TrainingCardPrice, { priceFen: null }))).toBe('');
   });
 
-  it('沒有線下服務點；T1、訓練兩張一樣大的插畫卡並排、有底框', async () => {
+  it('沒有線下服務點；第一排 T1 大卡佔滿一排、第二排三格，插畫一頁不重複', async () => {
     const html = await renderHome('1');
     expect(html).not.toContain('home-card-offline');
     expect(html).not.toContain('线下服务点');
-    expect(html).toMatch(/<div class="grid grid-cols-2 gap-3 border-t border-ledo-line pt-4"><button type="button" id="home-card-t1" class="[^"]*border-\[1\.5px\] border-ledo-line[^"]*">/);
-    expect(html.match(/aspect-\[4\/3\]/g)).toHaveLength(2);
+    expect(html).toMatch(/<button type="button" id="home-card-t1" class="w-full [^"]*border-\[1\.5px\] border-ledo-line[^"]*">/);
+    const order = ['home-card-t1', 'home-more-cards', 'home-card-psych', 'home-card-training', 'home-card-fitness'].map(id => html.indexOf(`id="${id}"`));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order[0]).toBeGreaterThan(-1);
+    const arts = [...html.matchAll(/<img src="([^"]+)"/g)].map(m => m[1]);
+    expect(arts).toHaveLength(4);
+    expect(new Set(arts).size).toBe(4);
     // 插畫（使用者 2026-10-27），不是照片
     expect(html).toContain('/ledo/t1-a.jpg');
     expect(html).toContain('/ledo/training.jpg');
     expect(html).not.toContain('/ledo/t1-c.jpg');
     expect(html).not.toContain('/home/home-t1.jpg');
+  });
+
+  it('心理情绪：兩個真的連結、開新分頁、不帶參數，並說明要另外登录', async () => {
+    const html = await renderHome('1');
+    for (const [label, url] of [['注意力与执行功能', 'https://adhd.arscreen.cn/'], ['情绪行为', 'https://psy.arscreen.cn/']]) {
+      const a = html.match(new RegExp(`<a [^>]*href="${url}"[^>]*>${label}`))?.[0];
+      expect(a, label).toBeTruthy();
+      expect(a).toContain('target="_blank"');
+      expect(a).toContain('rel="noopener noreferrer"');
+    }
+    expect(html).toContain('在新页面打开，需要另外登录');
+  });
+
+  it('体适能：沒有網址是說明卡「即将开放」（不是按鈕也不是連結）；有網址就是連結', async () => {
+    const html = await renderHome('1');
+    expect(html).toMatch(/<div id="home-card-fitness"/);
+    expect(html.slice(html.indexOf('id="home-card-fitness"'))).toContain('即将开放');
+    const { FitnessCard } = await import('../src/home/LedoHomePage');
+    const on = renderToStaticMarkup(createElement(FitnessCard, { desk: true, url: 'https://example.com/' }));
+    expect(on).toMatch(/^<a id="home-card-fitness" href="https:\/\/example\.com\/" target="_blank" rel="noopener noreferrer"/);
+    expect(on).not.toContain('即将开放');
   });
 
   it('大圖標題與按鈕', async () => {
@@ -78,6 +104,8 @@ describe('關著照舊', () => {
     expect(html).toContain('home-card-offline');
     expect(html).toContain('今天也陪孩子玩一下');
     expect(html.indexOf('id="home-card-training"')).toBeLessThan(html.indexOf('id="home-card-t1"'));
+    expect(html).not.toContain('home-card-psych');
+    expect(html).not.toContain('home-card-fitness');
   });
 });
 

@@ -83,7 +83,7 @@
 │   │                      # units.ts：A 的合作单位（#117，ADR-0020，`A_COMPANIES` 开着才有）——类型（机构／个人治疗师）、推荐人代号、个人连结 `?c=<单位>&t=<代号>`；个人治疗师单位的帐号是 company_member＋一列 referrers（同时有兑换码与代填）
 │   ├── developmentIndex/  # 发育指数（#68）：passRates.ts 180 题通过率表（丹佛 II-Jimma／CDC／AI）＋ developmentIndex.ts（同龄估算）＋ attainment.ts（达成率）＋ basis.ts（开关 `DEV_INDEX_BASIS`）；**只给伺服器**，家长端 import 不到（结构测试）
 │   ├── home/              # 专案 A 新版首页（`HOME_V2`，#72）：HomePage、OfflineServicePage、homeNav（去向与字的纯函式）；bannerVideo.ts 大图短片先只画封面，页面与图都载完才下载（2026-12-22；省流量／2G 不载）
-│   ├── home/              # 新版首页（`HOME_V2`，#72，只在专案 A）：homeNav.ts 三张卡的去向、登入后停哪（纯函式）；HomePage.tsx banner＋三张卡；OfflineServicePage.tsx 线下服务点（医院名称、占位照、「即将开放」）
+│   ├── home/              # 新版首页（`HOME_V2`，#72，只在专案 A）：homeNav.ts 卡的去向（1022：T1 大卡＋心理情绪／训练／体适能三格，外站网址 HOME_PSYCH_LINKS、HOME_FITNESS_URL）、登入后停哪（纯函式）；HomePage.tsx banner＋三张卡；OfflineServicePage.tsx 线下服务点（医院名称、占位照、「即将开放」）
 │   ├── i18n/              # T1 中英双语（`T1_BILINGUAL`，docs/specs/t1-bilingual.md）：lang.ts 语言（localStorage、开关关着一律中文）、LangToggle.tsx 切换钮、common.ts 判定用语／年龄英文、t1En.ts 180 题英文（取自客户英文版 App）与方面名
 │   ├── t1report/          # 新版 T1 报告（`T1_REPORT_REAL`，只在专案 A）；en.ts 英文报告（模板、验证器、提示，快照带 `lang: 'en'`）
 │   │   ├── answers.ts     # 逐题作答对到题目、三种作答各几题、历次报告的关注分（前端与伺服器共用；读不到回 null，不补数字）

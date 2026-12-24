@@ -202,6 +202,100 @@ export function Button({ variant = 'primary', busy, children, className = '', ..
   );
 }
 
+export interface TabItem<T extends string> {
+  id: T;
+  label: string;
+  icon?: React.ReactNode;
+}
+
+const tabId = (idBase: string, id: string) => `${idBase}-tab-${id}`;
+const panelId = (idBase: string, id: string) => `${idBase}-panel-${id}`;
+
+/** 左右鍵（與 Home／End）按下去該換到哪一個分頁；頭尾相接。別的鍵回 null。 */
+export function nextTab<T extends string>(ids: ReadonlyArray<T>, current: T, key: string): T | null {
+  const at = ids.indexOf(current);
+  if (at < 0) return null;
+  if (key === 'ArrowRight') return ids[(at + 1) % ids.length];
+  if (key === 'ArrowLeft') return ids[(at - 1 + ids.length) % ids.length];
+  if (key === 'Home') return ids[0];
+  if (key === 'End') return ids[ids.length - 1];
+  return null;
+}
+
+/** 一排分頁按鈕。`idBase` 要與底下的 `TabPanel` 相同；`small` 是分頁裡面再分的那一層。 */
+export function Tabs<T extends string>({
+  tabs,
+  value,
+  onChange,
+  idBase,
+  label,
+  small = false,
+}: {
+  tabs: ReadonlyArray<TabItem<T>>;
+  value: T;
+  onChange: (id: T) => void;
+  idBase: string;
+  label: string;
+  small?: boolean;
+}) {
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const next = nextTab(tabs.map(t => t.id), value, e.key);
+    if (next === null) return;
+    e.preventDefault();
+    onChange(next);
+    document.getElementById(tabId(idBase, next))?.focus();
+  };
+  return (
+    <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className={small ? 'flex flex-wrap gap-1 rounded-2xl bg-brand-cream p-1' : 'flex gap-2'}>
+      {tabs.map(t => {
+        const on = t.id === value;
+        const skin = small
+          ? on ? 'bg-white text-brand-forest shadow-sm' : 'text-brand-charcoal/70 hover:text-brand-charcoal'
+          : on ? 'border border-brand-forest bg-brand-forest text-white' : 'border border-brand-stone bg-white text-brand-charcoal hover:bg-brand-cream';
+        return (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            id={tabId(idBase, t.id)}
+            aria-selected={on}
+            aria-controls={panelId(idBase, t.id)}
+            tabIndex={on ? 0 : -1}
+            onClick={() => onChange(t.id)}
+            className={`inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2 py-2 text-xs font-bold transition sm:flex-none sm:px-4 ${skin}`}
+          >
+            {t.icon}
+            {t.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** 一個分頁的內容。第一次點到才畫（裡面自己讀資料的，那時才讀）；之後換走只是藏起來，切回來不重讀。 */
+export function TabPanel({
+  idBase,
+  id,
+  active,
+  className = '',
+  children,
+}: {
+  idBase: string;
+  id: string;
+  active: boolean;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const opened = useRef(false);
+  if (active) opened.current = true;
+  return (
+    <div role="tabpanel" id={panelId(idBase, id)} aria-labelledby={tabId(idBase, id)} tabIndex={0} hidden={!active} className={`outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-moss/50 ${className}`}>
+      {opened.current && children}
+    </div>
+  );
+}
+
 export function Field({
   label,
   hint,

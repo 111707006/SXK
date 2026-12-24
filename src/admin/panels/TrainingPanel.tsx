@@ -200,6 +200,7 @@ export default function TrainingPanel({
           id={open.userId}
           readOnly={readOnly}
           showTraining
+          initialTab="training"
           service={
             serviceRelations
               ? {

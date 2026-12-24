@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { HOME_MEDIA_SLOTS, adsForCompany, homeMediaFromRow, isSafeMediaLink, publicHomeMedia, readPublicAds, readPublicHomeMedia, type HomeMediaItem } from '../src/homeMedia/shape';
-import { precheckHomeMediaFile } from '../src/admin/panels/HomeMediaPanel';
+import { precheckHomeMediaFile } from '../src/admin/homeMediaFile';
 
 /**
  * 首頁素材的純函式（#87）：連結只收站內路徑或 https、公開那一份只有啟用中的、上傳前的格式與大小檢查；

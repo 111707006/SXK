@@ -88,6 +88,39 @@ export async function latestFindings(userId: number): Promise<FindingsRecord | n
   return record;
 }
 
+/** 歷次清單最多列幾份（一份快照幾十 KB，不把整個歷史一次拉回來）。 */
+export const FINDINGS_LIST_MAX = 50;
+
+/** 這位家長的歷次快照，新的在前（客戶 12/24：報告頁列深度評估的每一次）；讀不成快照的那幾列略過。 */
+export async function listFindings(userId: number): Promise<FindingsRecord[]> {
+  const p = getPool();
+  if (!p) throw new Error('MySQL pool is not available');
+  const [rows] = await p.execute(
+    `SELECT id, findings, prose, is_ai_generated, ai_engine, created_at
+       FROM t2_findings
+      WHERE user_id = ?
+      ORDER BY id DESC
+      LIMIT ${FINDINGS_LIST_MAX}`,
+    [userId],
+  );
+  return (rows as any[]).map(findingsFromRow).filter((r): r is FindingsRecord => r !== null);
+}
+
+/** 這位家長的某一份快照；不是這位家長的、查無、讀不成都回 `null`。 */
+export async function findingsById(userId: number, id: number): Promise<FindingsRecord | null> {
+  const p = getPool();
+  if (!p) throw new Error('MySQL pool is not available');
+  const [rows] = await p.execute(
+    `SELECT id, findings, prose, is_ai_generated, ai_engine, created_at
+       FROM t2_findings
+      WHERE user_id = ? AND id = ?
+      LIMIT 1`,
+    [userId, id],
+  );
+  const row = (rows as any[])[0];
+  return row ? findingsFromRow(row) : null;
+}
+
 /** mysql2 對 JSON 欄位會先解析成物件；手動下 SQL 或替身給的可能還是字串。兩種都收；壞的回 `undefined`。 */
 function parseJson(raw: unknown): unknown {
   if (typeof raw !== 'string') return raw;

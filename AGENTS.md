@@ -76,7 +76,7 @@
 │   │                      # adminNav.ts（纯函式）＋AdminSidebar.tsx：左侧边栏（<1024px 是顶列＋抽屉，原生 dialog）。每个分页属于哪一组写在 `NAV_GROUP_OF`（新增分页没写就编译不过），
 │   │                      #   谁看得到仍只由 adminView.ts 的 `visibleTabs` 决定；≤5 项不分组；目前分页写在网址 `/admin?tab=…`（看不到的退回第一页），折叠状态存 localStorage `sxk_admin_nav_groups`
 │   │                      # parentSummary.ts＋summaryXlsx.ts＋panels/ParentSummaryView.tsx：家长汇总与导出（#69、#73；所有后台帐号、走 withScope、看与导出都记进 admin_exports）
-│   │                      # trainingStatus.ts（判定、门槛、排序，纯函式）＋trainingXlsx.ts＋panels/TrainingPanel.tsx、ParentTrainingBlock.tsx、TrainingBits.tsx：「训练情况」总览、家长详情那一区、家长列表的状态标签（2026-12-22，只在 A、`TRAINING_PLAN` 开着；只读）
+│   │                      # trainingStatus.ts（判定、门槛、排序，纯函式）＋trainingXlsx.ts＋panels/TrainingPanel.tsx、ParentTrainingBlock.tsx（打卡月历的格子在 checkinCalendar.ts）、TrainingBits.tsx：「训练情况」总览、家长详情那一区、家长列表的状态标签（2026-12-22，只在 A、`TRAINING_PLAN` 开着；只读）
 │   │                      # panels/AdminUserBlocks.tsx：后台帐号的列表、开帐号表单（信箱＋初始密码）、停用／启用，「后台帐号」分页与合并后的「合作单位」共用
 │   │                      # panels/UnitAccounts.tsx＋unitAccounts.ts（分组纯函式）：`VITE_ADMIN_UNITS_MERGED` 开着时合作单位每列展开看帐号、机构加单位管理者、最下面全域管理员与未挂单位的帐号
 │   │                      # units.ts：A 的合作单位（#117，ADR-0020，`A_COMPANIES` 开着才有）——类型（机构／个人治疗师）、推荐人代号、个人连结 `?c=<单位>&t=<代号>`；个人治疗师单位的帐号是 company_member＋一列 referrers（同时有兑换码与代填）

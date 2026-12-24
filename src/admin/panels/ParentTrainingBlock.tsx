@@ -1,14 +1,15 @@
 /**
  * 家長詳情裡的「训练情况」（docs/specs/admin-training-status.md）：打電話之前要知道的都在這一區 ——
- * 能練到哪天、這一週計劃的幾支練了哪幾支、最近 12 週哪幾天有打卡、孩子玩得怎麼樣。
+ * 能練到哪天、這一週計劃的幾支練了哪幾支、哪幾天有打卡（月曆）、孩子玩得怎麼樣。
  *
  * 自己打一支端點（`GET /parents/:id/training`），不併進詳情那一支：讀不到時只有這一區說讀不到，報告照看。
  * 判定與字都在 `trainingStatus.ts`，這裡只畫。
  */
 import { useCallback, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { adminApi } from '../adminApi';
 import type { AdminErrorView } from '../adminView';
+import { checkinMonth, checkinsOn, initialCheckinDay, type CheckinDay } from '../checkinCalendar';
 import { CHECKIN_MOODS } from '../../t2/practice';
 import { TRAINING_PAGE } from '../../t2/trainingCopy';
 import { GRID_WEEKS, MOOD_LABEL, PASS_SOURCE_LABEL, RECENT_CHECKINS_MAX, daysAgoLabel, type TrainingDetail } from '../trainingStatus';
@@ -78,7 +79,7 @@ export function TrainingDetailView({ detail: d }: { detail: TrainingDetail }) {
       )}
 
       {active && <WeekPlan d={d} />}
-      {hasHistory && <CheckinGrid d={d} />}
+      {hasHistory && <CheckinCalendar d={d} />}
       {hasHistory && <Moods d={d} />}
       {hasHistory && <Checkins d={d} />}
       <Passes d={d} />
@@ -170,46 +171,115 @@ function ActivityLine({ title, note, times }: { title: string; note: string; tim
   );
 }
 
-/** 最近 12 週：一列一個星期幾、一欄一週。格子裡寫次數，沒練的是空格，還沒到的日子不畫框。 */
-function CheckinGrid({ d }: { d: TrainingDetail }) {
+/** `2026-12` → `2026 年 12 月`。 */
+const monthLabel = (month: string) => `${month.slice(0, 4)} 年 ${Number(month.slice(5, 7))} 月`;
+const dayLabel = (date: string) => `${Number(date.slice(5, 7))} 月 ${Number(date.slice(8, 10))} 日`;
+
+/** 打卡月曆：整格深色＝那天有打卡，點了在下面看那天練了什麼。最近 12 週以外沒有資料，箭頭停用。 */
+function CheckinCalendar({ d }: { d: TrainingDetail }) {
+  const [initial] = useState(() => initialCheckinDay(d));
+  const [month, setMonth] = useState(initial.month);
+  const [picked, setPicked] = useState(initial.date);
+  const view = checkinMonth(d, month);
+  const shown = picked !== null && picked.startsWith(month) ? picked : null;
   return (
-    <Sub title={`最近 ${GRID_WEEKS} 周打卡`} note={`有打卡的 ${d.recent.days} 天，共 ${d.recent.sessions} 次；格子里的数字是那天打了几次`}>
-      {/* 十二週一定塞得進手機寬度（格子跟著縮）：能橫捲的話，最右邊、最要緊的這幾週會藏在外面。 */}
-        <table className="w-full max-w-[26rem] table-fixed border-separate border-spacing-0.5 text-center text-[11px]">
-          <thead>
-            <tr>
-              <th className="w-5"><span className="sr-only">星期</span></th>
-              {d.grid.map((w, i) => (
-                <th key={w.weekStart} scope="col" className="overflow-visible whitespace-nowrap font-normal tabular-nums text-brand-charcoal/60">
-                  {/* 十二個日期擠不下，隔一週寫一個；讀屏照樣唸得到。 */}
-                  <span className={i % 2 === GRID_WEEKS % 2 ? 'sr-only' : ''}>{`${Number(w.weekStart.slice(5, 7))}/${Number(w.weekStart.slice(8, 10))}`}</span>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {WEEKDAYS.map((label, day) => (
-              <tr key={label}>
-                <th scope="row" className="pr-1 text-right font-normal text-brand-charcoal/60">{label}</th>
-                {d.grid.map(w => {
-                  const n = w.days[day];
-                  return (
-                    <td key={w.weekStart} className="p-0">
-                      <span
-                        className={`flex h-6 items-center justify-center rounded-md tabular-nums ${
-                          n === null ? '' : n === 0 ? 'border border-brand-stone bg-white' : 'bg-brand-forest font-bold text-white'
-                        }`}
-                      >
-                        {n ? n : <span className="sr-only">{n === 0 ? '没有打卡' : '还没到'}</span>}
-                      </span>
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <Sub title="打卡日历" note={`最近 ${GRID_WEEKS} 周有 ${d.recent.days} 天打过卡，共 ${d.recent.sessions} 次`}>
+      <div className="grid gap-3 rounded-xl border border-brand-stone bg-white p-2.5 sm:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] sm:gap-5 sm:p-4">
+        <div>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <Button variant="ghost" className="h-10 w-10 px-0" disabled={view.prev === null} onClick={() => setMonth(view.prev!)} aria-label="上个月">
+              <ChevronLeft size={16} aria-hidden />
+            </Button>
+            <p className="text-center" aria-live="polite">
+              <span className="block text-sm font-bold text-brand-forest">{monthLabel(month)}</span>
+              <span className="block text-[11px] text-brand-charcoal/60">{view.practicedDays > 0 ? `${view.practicedDays} 天有打卡` : '没有打卡'}</span>
+            </p>
+            <Button variant="ghost" className="h-10 w-10 px-0" disabled={view.next === null} onClick={() => setMonth(view.next!)} aria-label="下个月">
+              <ChevronRight size={16} aria-hidden />
+            </Button>
+          </div>
+          <div className="mb-1 grid grid-cols-7 gap-1 text-center text-[11px] text-brand-charcoal/60" aria-hidden>
+            {WEEKDAYS.map(w => <span key={w}>{w}</span>)}
+          </div>
+          <div className="grid grid-cols-7 gap-1">
+            {Array.from({ length: view.leadingBlanks }, (_, i) => <span key={`blank-${i}`} />)}
+            {view.days.map(x => <DayCell key={x.date} day={x} picked={x.date === shown} onPick={() => setPicked(x.date)} />)}
+          </div>
+          <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-brand-charcoal/60">
+            <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-brand-forest" aria-hidden />有打卡</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded border-2 border-amber-500" aria-hidden />今天</span>
+          </p>
+          {view.days.some(x => x.state === 'outside') && (
+            <p className="mt-1 text-[11px] text-brand-charcoal/60">{dayLabel(d.grid[0].weekStart)}以前的打卡这里不列。</p>
+          )}
+        </div>
+        <div className="border-t border-brand-stone pt-3 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">
+          {shown ? (
+            <DayCheckins d={d} date={shown} />
+          ) : (
+            <p className="text-xs text-brand-charcoal/60">{view.practicedDays > 0 ? '点深色的日子，看那天练了什么。' : '这个月没有打卡。'}</p>
+          )}
+        </div>
+      </div>
     </Sub>
+  );
+}
+
+function DayCell({ day: x, picked, onPick }: { day: CheckinDay; picked: boolean; onPick: () => void }) {
+  const box = `flex h-11 flex-col items-center justify-center rounded-lg text-xs leading-tight tabular-nums ${x.isToday ? 'border-2 border-amber-500' : ''}`;
+  if (x.state === 'done') {
+    return (
+      <button
+        type="button"
+        aria-pressed={picked}
+        aria-label={`${dayLabel(x.date)}${x.isToday ? '（今天）' : ''}，打了 ${x.count} 次卡`}
+        onClick={onPick}
+        className={`${box} bg-brand-forest font-bold text-white transition hover:opacity-90 ${picked ? 'ring-2 ring-brand-forest ring-offset-2' : ''}`}
+      >
+        {x.day}
+        <span className="text-[10px] font-normal">{x.count} 次</span>
+      </button>
+    );
+  }
+  const muted = x.state === 'none' ? 'text-brand-charcoal' : 'text-brand-charcoal/30';
+  return (
+    <span className={`${box} ${muted}`}>
+      {x.day}
+      {x.isToday && <span className="sr-only">今天，还没打卡</span>}
+    </span>
+  );
+}
+
+/** 點開的那一天：練了哪幾支、孩子心情。明細只帶最近 60 筆，更早的只有次數，照實說。 */
+function DayCheckins({ d, date }: { d: TrainingDetail; date: string }) {
+  const { count, rows, missing } = checkinsOn(d, date);
+  return (
+    <div aria-live="polite">
+      <p className="text-xs font-bold text-brand-forest">{dayLabel(date)}打了 {count} 次卡</p>
+      {rows.length > 0 && (
+        <ul className="mt-1.5 divide-y divide-brand-stone/60">
+          {rows.map(c => (
+            <li key={c.id} className="flex items-baseline justify-between gap-3 py-1.5 text-xs">
+              <span className="min-w-0 font-bold text-brand-charcoal">{c.title}</span>
+              <MoodText mood={c.mood} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {missing > 0 && (
+        <p className="mt-1.5 text-[11px] leading-relaxed text-brand-charcoal/60">
+          {rows.length > 0 ? `另外 ${missing} 次比较早，` : '这一天比较早，'}只留了次数，看不到练了哪几支（活动明细只列最近 {RECENT_CHECKINS_MAX} 笔）。
+        </p>
+      )}
+    </div>
+  );
+}
+
+function MoodText({ mood }: { mood: TrainingDetail['checkins'][number]['mood'] }) {
+  return (
+    <span className={`shrink-0 ${mood === 'reluctant' ? 'font-bold text-amber-800' : mood ? 'text-brand-charcoal/80' : 'text-brand-charcoal/50'}`}>
+      {mood ? MOOD_LABEL[mood] : '没选心情'}
+    </span>
   );
 }
 
@@ -250,9 +320,7 @@ function Checkins({ d }: { d: TrainingDetail }) {
                 <span className="mr-2 inline-block tabular-nums text-brand-charcoal/60">{shortDate(c.date, d.today)}</span>
                 <span className="font-bold text-brand-charcoal">{c.title}</span>
               </span>
-              <span className={`shrink-0 ${c.mood === 'reluctant' ? 'font-bold text-amber-800' : c.mood ? 'text-brand-charcoal/80' : 'text-brand-charcoal/50'}`}>
-                {c.mood ? MOOD_LABEL[c.mood] : '没选心情'}
-              </span>
+              <MoodText mood={c.mood} />
             </div>
             {c.progress.texts.map(t => (
               <p key={t} className="mt-0.5 text-[11px] leading-relaxed text-brand-charcoal/70">看到的进步：{t}</p>

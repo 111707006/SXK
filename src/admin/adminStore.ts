@@ -28,6 +28,9 @@ import type { ActivityPatch } from '../utils/activityAdmin';
 import type { Activity } from '../t2/types';
 import { isPassMonths, nextPassRange, PASS_SOURCES, type PassSource, type TrainingPass } from '../t2/trainingPass';
 import { homeMediaFromRow, type HomeMediaItem, type HomeMediaKind, type HomeMediaSlot } from '../homeMedia/shape';
+import { productFromRow, type MallProduct } from '../mall/shape';
+import type { ProductFields, ProductPatch } from '../mall/adminInput';
+import type { StarterProduct } from '../mall/starter';
 import type { SummarySource } from './parentSummary';
 import type { PlanPick, TrainingDetailSource, TrainingSource } from './trainingStatus';
 import { checkinFromRow } from '../db/t2Checkins';
@@ -1649,6 +1652,95 @@ export async function updateHomeMedia(
     await p.execute(`UPDATE home_media SET ${sets.join(', ')} WHERE id = ?`, [...args, id]);
   }
   return findHomeMedia(id);
+}
+
+// ── 商城商品（2026-12-25，`MALL_V2`）──
+//
+// `mall_products` 是全站一套的商品清單，同首頁素材：不屬於任何一家合作公司、不含任何一位家長的資料，
+// 所以不帶 `${scope.sql}`（列在 `GLOBAL_TABLES`）；路由層限定全域管理員。家長端的讀取在 `src/db/mallProducts.ts`。
+
+/** 全部（含停用的），依排序。 */
+export async function listMallProducts(): Promise<MallProduct[]> {
+  const p = requirePool();
+  const [rows] = await p.execute('SELECT * FROM mall_products ORDER BY sort_order ASC, id ASC', []);
+  return (rows as Record<string, unknown>[]).map(productFromRow).filter((x): x is MallProduct => x !== null);
+}
+
+export async function findMallProduct(id: number): Promise<MallProduct | null> {
+  const p = requirePool();
+  const [rows] = await p.execute('SELECT * FROM mall_products WHERE id = ? LIMIT 1', [id]);
+  const row = (rows as Record<string, unknown>[])[0];
+  return row ? productFromRow(row) : null;
+}
+
+/** 欄位 → 資料表的欄與值（新增與修改共用；沒帶的不動）。 */
+function mallColumns(patch: ProductPatch): Array<[string, string | number | null]> {
+  const out: Array<[string, string | number | null]> = [];
+  if (patch.name !== undefined) out.push(['name', patch.name]);
+  if (patch.summary !== undefined) out.push(['summary', patch.summary]);
+  if (patch.details !== undefined) out.push(['details', patch.details]);
+  if (patch.specs !== undefined) out.push(['specs', JSON.stringify(patch.specs)]);
+  if (patch.imageUrl !== undefined) out.push(['image_url', patch.imageUrl]);
+  if (patch.priceFen !== undefined) out.push(['price_fen', patch.priceFen]);
+  if (patch.originalPriceFen !== undefined) out.push(['original_price_fen', patch.originalPriceFen]);
+  if (patch.link !== undefined) out.push(['link', patch.link]);
+  if (patch.activityIds !== undefined) out.push(['activity_ids', JSON.stringify(patch.activityIds)]);
+  if (patch.dimensions !== undefined) out.push(['dimensions', JSON.stringify(patch.dimensions)]);
+  if (patch.keywords !== undefined) out.push(['keywords', JSON.stringify(patch.keywords)]);
+  if (patch.sortOrder !== undefined) out.push(['sort_order', patch.sortOrder]);
+  if (patch.active !== undefined) out.push(['active', patch.active ? 1 : 0]);
+  return out;
+}
+
+async function nextMallSortOrder(): Promise<number> {
+  const p = requirePool();
+  const [rows] = await p.execute('SELECT COALESCE(MAX(sort_order), 0) AS m FROM mall_products', []);
+  return Number((rows as any[])[0]?.m ?? 0) + 1;
+}
+
+/** 新增一件，排在最後面。回整件。 */
+export async function createMallProduct(product: Omit<ProductFields, 'sortOrder'>): Promise<MallProduct | null> {
+  const p = requirePool();
+  const cols = mallColumns({ ...product, sortOrder: await nextMallSortOrder() });
+  const [result] = await p.execute(
+    `INSERT INTO mall_products (${cols.map(c => c[0]).join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
+    cols.map(c => c[1]),
+  );
+  return findMallProduct((result as ResultSetHeader).insertId);
+}
+
+/**
+ * 帶入原來商城的商品。`starter_key` 是唯一鍵＋`INSERT IGNORE`：連按兩次、兩個人同時按都只會有一份。
+ * 回這一次真的新增了幾件。
+ */
+export async function importStarterProducts(items: ReadonlyArray<StarterProduct>): Promise<number> {
+  const p = requirePool();
+  let order = await nextMallSortOrder();
+  let added = 0;
+  for (const { key, product } of items) {
+    const cols = [...mallColumns({ ...product, sortOrder: order }), ['starter_key', key] as [string, string]];
+    const [result] = await p.execute(
+      `INSERT IGNORE INTO mall_products (${cols.map(c => c[0]).join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
+      cols.map(c => c[1]),
+    );
+    if ((result as ResultSetHeader).affectedRows > 0) { added += 1; order += 1; }
+  }
+  return added;
+}
+
+/** 局部更新：帶了才改。回整件；不存在回 null。 */
+export async function updateMallProduct(id: number, patch: ProductPatch): Promise<MallProduct | null> {
+  const p = requirePool();
+  const cols = mallColumns(patch);
+  if (cols.length > 0) await p.execute(`UPDATE mall_products SET ${cols.map(c => `${c[0]} = ?`).join(', ')} WHERE id = ?`, [...cols.map(c => c[1]), id]);
+  return findMallProduct(id);
+}
+
+/** 刪一件（只刪那一列；圖檔由路由層另外刪）。回有沒有刪到。 */
+export async function deleteMallProduct(id: number): Promise<boolean> {
+  const p = requirePool();
+  const [result] = await p.execute('DELETE FROM mall_products WHERE id = ?', [id]);
+  return (result as ResultSetHeader).affectedRows > 0;
 }
 
 // ── 推薦人（客戶 10/22，#93）──

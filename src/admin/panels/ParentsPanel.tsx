@@ -636,7 +636,7 @@ export function ParentDetailModal({
           className="flex max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-brand-stone bg-white"
           onClick={e => e.stopPropagation()}
         >
-          <header className={`flex shrink-0 items-start justify-between gap-3 px-4 pb-3 pt-4 sm:px-5 ${showTraining ? 'flex-wrap' : ''}`}>
+          <header className="flex shrink-0 flex-wrap items-start justify-between gap-3 px-4 pb-3 pt-4 sm:px-5">
             <div>
               <h3 className="text-sm font-bold text-brand-forest">
                 {data?.parent.childName || (loading ? '载入中…' : '家长资料')}
@@ -1000,7 +1000,7 @@ export function ParentReports({ parent }: { parent: AdminParentDetail }) {
             <p className="text-xs text-brand-charcoal/50">尚未完成筛查。</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[420px] text-left text-xs">
+              <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-brand-stone text-[10px] uppercase tracking-wide text-brand-charcoal/45">
                     <th className="py-1.5 pr-3 font-bold">维度</th>

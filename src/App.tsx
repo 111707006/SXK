@@ -145,6 +145,8 @@ export default function App() {
   const homeV2 = PRODUCT.features.home && homeConfigOn;
   /** A 開了合作公司（`A_COMPANIES`，#90）：頁首要畫家長歸屬那家的徽章。由同一支 `/api/home/config` 帶回來。 */
   const [companiesOn, setCompaniesOn] = useState(false);
+  /** 跨站免登入（`SSO_SECRET`，2026-12-25）：首頁「心理情绪」的連結要不要先換碼。同一支端點帶回來，關著沒有這一欄。 */
+  const [ssoOn, setSsoOn] = useState(false);
   /** 未登入時：開關開著先給首頁；點了卡或「登录／注册」才是登入頁。 */
   const [homeLoginOpen, setHomeLoginOpen] = useState(false);
   /** 未登入點的那張卡：登入後帶過去（`viewAfterLogin`）。 */
@@ -449,6 +451,7 @@ export default function App() {
           const body = await resp.json();
           on = body?.enabled === true;
           if (!cancelled) setCompaniesOn(body?.companies === true);
+          if (!cancelled) setSsoOn(body?.sso === true);
         }
       } catch {
         // 網路斷了：當成關著。
@@ -1756,6 +1759,7 @@ export default function App() {
                     onOpen={openHomeTarget}
                     childName={child?.name}
                     scores={panelScores}
+                    sso={ssoOn}
                     onOpenReport={completedScores.length > 0 ? navItems.find(i => i.key === 'report')?.onClick : undefined}
                   />
                 ) : (

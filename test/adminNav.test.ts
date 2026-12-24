@@ -41,10 +41,11 @@ const SHAPES: Record<string, AdminCenterShape> = {
 };
 const COMBOS = Object.entries(SHAPES).flatMap(([system, shape]) =>
   Object.entries(IDENTITIES).flatMap(([who, identity]) =>
-    [false, true].map(unitsMerged => ({
-      name: `${system}／${who}${unitsMerged ? '／帳號併進合作单位' : ''}`,
+    // 总览只有新版後台有（`overview`）；側邊欄的規則不管有沒有它都要成立。
+    [[false, false], [true, false], [true, true]].map(([unitsMerged, overview]) => ({
+      name: `${system}／${who}${unitsMerged ? '／帳號併進合作单位' : ''}${overview ? '／新版' : ''}`,
       shape,
-      tabs: visibleTabs(identity, shape, { unitsMerged }),
+      tabs: visibleTabs(identity, shape, { unitsMerged, overview }),
     }))
   )
 );

@@ -29,17 +29,27 @@ import type { Activity } from '../t2/types';
 import type { ScreeningTotal } from './adminView';
 import type { T2ReportEntry } from '../components/T2Report';
 import type { SummaryOptions, SummaryPage } from './parentSummary';
+import type { Overview } from './overview';
+import type { SearchUnit } from './search';
 import type { AdhdAdminPage } from '../adhd/adminRows';
 import type { TrainingBadge, TrainingDetail, TrainingOptions, TrainingPage } from './trainingStatus';
 
 const TOKEN_KEY = 'sxk_admin_token';
+
+export interface AdminSearchResult {
+  /** `phone` 是遮過的。`service` 只有服務關係開著才帶（null＝直屬）。 */
+  parents: Array<{ id: number; childName: string | null; childAgeMonth: number | null; phone: string | null; companyId: number | null; service?: ServiceView }>;
+  more: boolean;
+  units: SearchUnit[];
+}
 
 export interface AdminIdentityView {
   /** `referrer`：推薦人（渠道商、治療師，#93），只看綁在自己名下的家長。 */
   role: 'global_admin' | 'company_member' | 'referrer';
   email: string;
   companyId: number | null;
-  selection: { kind: 'company'; companyId: number } | { kind: 'unassigned' } | null;
+  /** `all`：一次看全部單位的名單（ADR-0025），只有新版後台選得到。 */
+  selection: { kind: 'company'; companyId: number } | { kind: 'unassigned' } | { kind: 'all' } | null;
   /** 單位管理者同時是推薦人（個人治療師單位的那個帳號，#117）；只有這種帳號才帶，值恆為 true。 */
   referrer?: true;
 }
@@ -402,13 +412,19 @@ export const adminApi = {
 
   me: () => request<{ identity: AdminIdentityView; companies: AdminCompany[]; shape?: AdminCenterShape }>('/me'),
 
-  selectCompany: (selection: { companyId: number } | 'unassigned' | null) =>
+  selectCompany: (selection: { companyId: number } | 'unassigned' | 'all' | null) =>
     withRotatedToken(
       request<{ token: string; identity: AdminIdentityView }>('/select-company', {
         method: 'POST',
         body: JSON.stringify({ selection }),
       })
     ),
+
+  /** 总览（新版後台第二批）。 */
+  overview: () => request<{ overview: Overview }>('/overview'),
+
+  /** 全站搜尋。POST：手機號不進網址。 */
+  search: (q: string) => request<AdminSearchResult>('/search', { method: 'POST', body: JSON.stringify({ q }) }),
 
   /** `assigned`（#119，服務關係開關開著才有作用）：`unassigned` 只列單位裡還沒標注推薦人的。 */
   parents: (sort: 'newest' | 'oldest', booked: 'all' | 'booked' | 'not_booked', assigned: 'all' | 'unassigned' = 'all') =>

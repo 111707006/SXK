@@ -318,7 +318,7 @@ export function Field({
 const CONTROL =
   '[:where(&)]:w-full rounded-xl border border-brand-stone bg-brand-cream/40 px-3 py-2 text-xs text-brand-charcoal outline-none transition focus:border-brand-moss';
 
-export function TextInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
+export function TextInput(props: React.ComponentPropsWithRef<'input'>) {
   return <input {...props} className={`${CONTROL} ${props.className || ''}`} />;
 }
 

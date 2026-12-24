@@ -43,13 +43,20 @@ function matchesResult(p: Flagged, filter: ResultFilter): boolean {
 /** 手機要打到 4 碼才比對：一兩碼幾乎每個人都對得上。 */
 export const PHONE_SEARCH_MIN = 4;
 
+/** 「全部單位」時手機是遮過的（`138****1234`）：打後面幾碼、或整支號碼，照樣找得到。 */
+function phoneMatches(phone: string, digits: string): boolean {
+  const mask = /^(\d{3})\*{4}(\d{4})$/.exec(phone);
+  if (!mask) return phone.includes(digits);
+  return digits === mask[2] || (digits.length === 11 && digits.startsWith(mask[1]) && digits.endsWith(mask[2]));
+}
+
 function matchesText(p: Pick<AdminParentListItem, 'childName' | 'phone' | 'email' | 'service'>, q: string): boolean {
   const text = q.trim().toLowerCase();
   if (text === '') return true;
   const has = (v: string | null | undefined) => v?.toLowerCase().includes(text) ?? false;
   const digits = text.replace(/[\s-]/g, '');
-  const byPhone = /^\d+$/.test(digits) && digits.length >= PHONE_SEARCH_MIN && (p.phone ?? '').includes(digits);
-  return byPhone || has(p.childName) || has(p.email) || has(p.service?.referrerName);
+  const byPhone = /^\d+$/.test(digits) && digits.length >= PHONE_SEARCH_MIN && phoneMatches(p.phone ?? '', digits);
+  return byPhone || has(p.childName) || has(p.email) || has(p.service?.referrerName) || has(p.service?.companyName);
 }
 
 export function filterParents(list: AdminParentListItem[], options: { q: string; result: ResultFilter }): AdminParentListItem[] {

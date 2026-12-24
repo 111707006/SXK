@@ -33,6 +33,8 @@ export interface ParentPageProps {
   serviceRelations: boolean;
   canRemoveRelation: boolean;
   showTraining: boolean;
+  /** 「全部单位」才給：沒有「由谁服务」那一塊的系統，在名字下面寫出單位。 */
+  unitName?: (companyId: number | null) => string;
 }
 
 interface Tile {
@@ -46,7 +48,7 @@ interface Tile {
 }
 
 export default function ParentPage(props: ParentPageProps) {
-  const { id, part, onOpenPart, onClosePart, onBack, onGone, onDirty, onError, readOnly, serviceRelations, canRemoveRelation, showTraining } = props;
+  const { id, part, onOpenPart, onClosePart, onBack, onGone, onDirty, onError, readOnly, serviceRelations, canRemoveRelation, showTraining, unitName } = props;
   const load = useCallback(() => adminApi.parent(id), [id]);
   const { data, loading, failure, reload } = useAsyncData(load, [id], onError);
   const parent = data?.parent;
@@ -68,7 +70,7 @@ export default function ParentPage(props: ParentPageProps) {
   const back = (
     <button type="button" onClick={onBack} className="mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg pr-3 text-xs text-brand-charcoal/80 outline-none hover:text-brand-forest focus-visible:ring-2 focus-visible:ring-brand-forest">
       <ArrowLeft size={16} aria-hidden />
-      返回列表
+      返回
     </button>
   );
   if (!parent) return <>{back}{loading ? <Spinner /> : <ErrorNote message={failure ?? '找不到该家长。'} onRetry={reload} />}</>;
@@ -144,7 +146,7 @@ export default function ParentPage(props: ParentPageProps) {
         <div className="min-w-0">
           <h1 className="text-[22px] font-bold leading-tight text-brand-forest">{parent.childName ?? '未填姓名'}</h1>
           <p className="mt-1 text-xs text-brand-charcoal/80">
-            {parent.childAgeMonth === null ? '月龄未填' : formatAge(parent.childAgeMonth)} · {genderLabel(parent.childGender)} · {formatDateTime(parent.registeredAt).slice(0, 10)} 注册
+            {parent.childAgeMonth === null ? '月龄未填' : formatAge(parent.childAgeMonth)} · {genderLabel(parent.childGender)} · {formatDateTime(parent.registeredAt).slice(0, 10)} 注册{unitName && !serviceRelations && ` · ${unitName(parent.companyId)}`}
           </p>
         </div>
         {!readOnly && (

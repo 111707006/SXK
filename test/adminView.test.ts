@@ -345,7 +345,7 @@ describe('公司切換選單', () => {
     expect(parseSwitcherValue('company:')).toBeNull();
     expect(parseSwitcherValue('company:abc')).toBeNull();
     expect(parseSwitcherValue('company:9.5')).toBeNull();
-    expect(parseSwitcherValue('all')).toBeNull();
+    expect(parseSwitcherValue('ALL')).toBeNull();
   });
 });
 

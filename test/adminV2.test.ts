@@ -4,9 +4,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'fs';
 import { BOTTOM_NAV_MAX, SECTION_OF, adminSections } from '../src/admin/v2/sections';
 import { parentRouteHref, readParentRoute, withoutParent } from '../src/admin/v2/parentRoute';
+import { readShow, withShow } from '../src/admin/v2/show';
 import { dayLabel, filterParents, flagSummary, flaggedNames } from '../src/admin/v2/parentList';
 import { DeleteParentModal } from '../src/admin/panels/ParentsPanel';
-import { visibleTabs, type AdminTabId } from '../src/admin/adminView';
+import { parseSwitcherValue, scopeKey, selectionLabel, switcherOptions, visibleTabs, type AdminTabId } from '../src/admin/adminView';
 import type { AdminIdentityView, AdminParentDetail, AdminParentListItem } from '../src/admin/adminApi';
 import type { AdminCenterShape } from '../src/admin/companyScope';
 import { assertValidAdminV2 } from '../vite.config';
@@ -22,14 +23,14 @@ const A: AdminCenterShape = { multiCompany: true, projectA: true, serviceRelatio
 const B: AdminCenterShape = { multiCompany: true, siteMedia: true };
 const ADULT: AdminCenterShape = { multiCompany: true, adhd: true };
 const labels = (who: AdminIdentityView, shape: AdminCenterShape, unitsMerged = false) =>
-  adminSections(visibleTabs(who, shape, { unitsMerged }), shape).map(s => s.label);
+  adminSections(visibleTabs(who, shape, { unitsMerged, overview: true }), shape).map(s => s.label);
 
 describe('主選單', () => {
   it('每一種系統、每一種帳號：看得到的分頁恰好出現一次', () => {
     for (const shape of [A, { multiCompany: false } as AdminCenterShape, B, ADULT]) {
       for (const who of [GLOBAL, MEMBER, SOLO, REFERRER]) {
         for (const unitsMerged of [false, true]) {
-          const tabs = visibleTabs(who, shape, { unitsMerged });
+          const tabs = visibleTabs(who, shape, { unitsMerged, overview: true });
           const shown = adminSections(tabs, shape).flatMap(s => s.tabs.map(t => t.id));
           expect([...shown].sort()).toEqual(tabs.map(t => t.id).sort());
           expect(new Set(shown).size).toBe(shown.length);
@@ -39,18 +40,59 @@ describe('主選單', () => {
   });
 
   it('森心康、合作單位、推薦人各看到哪幾個入口', () => {
-    expect(labels(GLOBAL, A, true)).toEqual(['家长', '训练跟进', '合作单位', '收入', '内容', '设置']);
-    expect(labels(MEMBER, A, true)).toEqual(['家长', '训练跟进', '兑换码']);
-    expect(labels(REFERRER, A, true)).toEqual(['家长', '训练跟进', '兑换码']);
-    expect(labels(GLOBAL, B)).toEqual(['家长', '合作公司', '内容', '设置']);
-    expect(labels(MEMBER, B)).toEqual(['家长', '我的机构']);
+    expect(labels(GLOBAL, A, true)).toEqual(['总览', '家长', '训练跟进', '合作单位', '收入', '内容', '设置']);
+    expect(labels(MEMBER, A, true)).toEqual(['总览', '家长', '训练跟进', '兑换码']);
+    expect(labels(REFERRER, A, true)).toEqual(['总览', '家长', '训练跟进', '兑换码']);
+    expect(labels(GLOBAL, B)).toEqual(['总览', '家长', '合作公司', '内容', '设置']);
+    expect(labels(MEMBER, B)).toEqual(['总览', '家长', '我的机构']);
     expect(labels(GLOBAL, ADULT)).toEqual(['受评者', '合作公司', '设置']);
   });
 
+  it('总览只有新版後台有，而且排第一（登入後先看到它）；成人篩查沒有', () => {
+    for (const who of [GLOBAL, MEMBER, REFERRER]) {
+      expect(visibleTabs(who, A).some(t => t.id === 'overview')).toBe(false);
+      expect(visibleTabs(who, A, { overview: true })[0].id).toBe('overview');
+    }
+    expect(visibleTabs(GLOBAL, ADULT, { overview: true }).some(t => t.id === 'overview')).toBe(false);
+  });
+
   it('每天要用的家长、训练跟进排在手機底部放得下的那幾個', () => {
-    const first = adminSections(visibleTabs(GLOBAL, A), A).slice(0, BOTTOM_NAV_MAX).map(s => s.id);
+    const first = adminSections(visibleTabs(GLOBAL, A, { overview: true }), A).slice(0, BOTTOM_NAV_MAX).map(s => s.id);
     expect(first).toContain(SECTION_OF.parents);
     expect(first).toContain(SECTION_OF['training' as AdminTabId]);
+  });
+});
+
+describe('「全部單位」視野（ADR-0025）', () => {
+  const all: AdminIdentityView = { ...GLOBAL, selection: { kind: 'all' } };
+
+  it('新版後台才有這一項，排第一；選單值讀寫一致；篩查系統叫「全部公司」', () => {
+    expect(switcherOptions([], A).map(o => o.value)).toEqual(['unassigned']);
+    expect(switcherOptions([], A, { all: true })[0]).toEqual({ value: 'all', label: '全部单位' });
+    expect(parseSwitcherValue('all')).toBe('all');
+    expect(selectionLabel(all, [], A)).toBe('全部单位');
+    expect(selectionLabel(all, [], B)).toBe('全部公司');
+  });
+
+  it('識別碼跟任何一個單位、直屬、還沒選都不同（分頁要重掛）', () => {
+    const keys = [all, GLOBAL, { ...GLOBAL, selection: { kind: 'unassigned' } } as const, { ...GLOBAL, selection: { kind: 'company', companyId: 1 } } as const].map(i => scopeKey(i, A));
+    expect(new Set(keys).size).toBe(4);
+  });
+
+  it('手機遮過也找得到：後 4 碼、整支號碼；中間那幾碼不亂對', () => {
+    const list = [parent({ phone: '138****1234' })];
+    const hit = (q: string) => filterParents(list, { q, result: 'all' }).length;
+    expect([hit('1234'), hit('13800001234'), hit('138 0000 1234')]).toEqual([1, 1, 1]);
+    expect([hit('1381'), hit('8123'), hit('13900001234'), hit('234')]).toEqual([0, 0, 0, 0]);
+  });
+});
+
+describe('总览的「看全部」寫在網址上', () => {
+  it('讀寫一致，認不得的當沒寫；換分頁、開詳情就拿掉', () => {
+    expect(withShow('/admin?tab=parents', 'contact')).toBe('/admin?tab=parents&show=contact');
+    expect(readShow('?tab=training&show=silent')).toBe('silent');
+    expect(readShow('?show=nope')).toBeNull();
+    expect(withoutParent({ pathname: '/admin', search: '?tab=parents&show=contact' }).search).toBe('tab=parents');
   });
 });
 

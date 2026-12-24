@@ -41,6 +41,11 @@ export type AdminScreen =
   | { kind: 'needs_company' }
   | { kind: 'ready' };
 
+/** 「全部單位」（ADR-0025）在選單與畫面上叫什麼。 */
+const ALL_VALUE = 'all';
+export const allUnitsLabel = (shape: AdminCenterShape) => (unitsEnabled(shape) ? '全部单位' : '全部公司');
+export const isAllUnitsView = (identity: AdminIdentityView) => identity.role === 'global_admin' && identity.selection?.kind === 'all';
+
 /**
  * 決定整個後台當下該顯示哪一個畫面。
  *
@@ -89,7 +94,7 @@ export function scopeKey(identity: AdminIdentityView, shape: AdminCenterShape): 
   // 而後端撈的是未歸屬 —— 兩邊講不同的事，錯的時候看起來完全正常。
   if (!shape.multiCompany) return UNASSIGNED_VALUE;
   if (identity.selection === null) return 'none';
-  if (identity.selection.kind === 'unassigned') return UNASSIGNED_VALUE;
+  if (identity.selection.kind !== 'company') return identity.selection.kind;
   return `company:${identity.selection.companyId}`;
 }
 
@@ -98,6 +103,7 @@ export function scopeKey(identity: AdminIdentityView, shape: AdminCenterShape): 
 // ══════════════════════════════════════════════
 
 export type AdminTabId =
+  | 'overview'
   | 'parents'
   | 'training'
   | 'specialists'
@@ -122,6 +128,8 @@ export interface AdminTab {
 
 /** 看得到家長資料的分頁。**每一個都要先有公司條件**，見 `tabNeedsCompany`。 */
 const SCOPED_TABS: AdminTab[] = [
+  // 总览（2026-12-25）：只有新版後台有（`visibleTabs` 的 `overview`）。
+  { id: 'overview', label: '总览' },
   { id: 'parents', label: '家长列表' },
   // 训练情况（使用者 2026-12-22，docs/specs/admin-training-status.md）：只在 A、`TRAINING_PLAN` 開著（`shape.trainingStatus`）。
   { id: 'training', label: '训练情况' },
@@ -154,6 +162,7 @@ const GLOBAL_TABS: AdminTab[] = [
  * 「我的兑换码」「代填」由 #110、#112 接上；分頁先列出來，端點不在時畫面說一句。
  */
 const REFERRER_TABS: AdminTab[] = [
+  { id: 'overview', label: '总览' },
   { id: 'parents', label: '我的家长' },
   { id: 'training', label: '训练情况' },
   { id: 'myCodes', label: '我的兑换码与优惠券' },
@@ -192,11 +201,16 @@ export function unitsMergedView(flag: boolean, shape: AdminCenterShape): boolean
 export function visibleTabs(
   identity: AdminIdentityView,
   shape: AdminCenterShape,
-  /** `unitsMerged`：建置期開關 `VITE_ADMIN_UNITS_MERGED` 的值（`PRODUCT.features.adminUnitsMerged`）；不給＝關。 */
-  options: { unitsMerged?: boolean } = {}
+  /** `unitsMerged`：建置期開關 `VITE_ADMIN_UNITS_MERGED` 的值（`PRODUCT.features.adminUnitsMerged`）；`overview`：新版後台才有的「总览」。不給＝關。 */
+  options: { unitsMerged?: boolean; overview?: boolean } = {}
 ): AdminTab[] {
+  if (options.overview !== true) return tabsOf(identity, shape, options).filter(t => t.id !== 'overview');
+  return tabsOf(identity, shape, options);
+}
+
+function tabsOf(identity: AdminIdentityView, shape: AdminCenterShape, options: { unitsMerged?: boolean }): AdminTab[] {
   if (shape.adhd) {
-    return visibleTabs(identity, { ...shape, adhd: false }, options)
+    return tabsOf(identity, { ...shape, adhd: false }, options)
       .filter(t => ADHD_TABS.includes(t.id))
       .map(t => (t.id === 'parents' ? { ...t, label: '受评者列表' } : t));
   }
@@ -256,6 +270,11 @@ export function tabNeedsCompany(tab: AdminTabId): boolean {
   return SCOPED_TABS.some(t => t.id === tab);
 }
 
+/** 「全部單位」時還是要先選一個單位的分頁：設定的就是某一個單位自己的東西（ADR-0025）。 */
+export function tabNeedsOneUnit(tab: AdminTabId): boolean {
+  return tab === 'specialists' || tab === 'company';
+}
+
 // ══════════════════════════════════════════════
 // 公司切換
 // ══════════════════════════════════════════════
@@ -272,19 +291,20 @@ export interface SwitcherOption {
  * 管理員看得到；少了這個選項，他們就從整個後台消失，而「消失」與「不存在」
  * 在畫面上分不出來。
  *
- * 刻意**沒有「全部公司」**這一項 —— 與 `CompanyCondition` 型別上沒有那個值
- * 是同一個決定：看別家的資料必須是一個明確的動作。
+ * 「全部單位」（ADR-0025）只有新版後台給（`all`）：舊畫面的列表寫不出每一位是哪個單位的。
  */
-export function switcherOptions(companies: AdminCompany[], shape?: AdminCenterShape): SwitcherOption[] {
+export function switcherOptions(companies: AdminCompany[], shape?: AdminCenterShape, options: { all?: boolean } = {}): SwitcherOption[] {
   return [
+    ...(options.all && shape ? [{ value: ALL_VALUE, label: allUnitsLabel(shape) }] : []),
     ...companies.map(c => ({ value: `company:${c.id}`, label: c.name })),
     { value: UNASSIGNED_VALUE, label: shape ? unassignedLabel(shape) : UNASSIGNED_LABEL },
   ];
 }
 
 /** 選單值 → `POST /select-company` 收得下的形狀。認不得就回 `null`，不猜。 */
-export function parseSwitcherValue(value: string): { companyId: number } | 'unassigned' | null {
+export function parseSwitcherValue(value: string): { companyId: number } | 'unassigned' | 'all' | null {
   if (value === UNASSIGNED_VALUE) return 'unassigned';
+  if (value === ALL_VALUE) return 'all';
   if (!value.startsWith('company:')) return null;
   const raw = value.slice('company:'.length);
   // 只收正整數。`Number('')` 是 0 而 0 是整數 —— 少了這個檢查，一個空的
@@ -313,6 +333,7 @@ export function selectionLabel(
   if (!shape.multiCompany) return UNASSIGNED_LABEL;
 
   if (identity.selection === null) return '尚未选定';
+  if (identity.selection.kind === 'all') return allUnitsLabel(shape);
   if (identity.selection.kind === 'unassigned') return unassignedLabel(shape);
   return nameOf(identity.selection.companyId) ?? `公司 #${identity.selection.companyId}`;
 }

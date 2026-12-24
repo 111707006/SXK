@@ -16,6 +16,7 @@ export type AdminNavGroupId = 'people' | 'orgs' | 'content' | 'money';
  * 也不可能同時屬於兩組。**鍵的順序就是組內的先後**（常用的在前）。
  */
 export const NAV_GROUP_OF: Record<AdminTabId, AdminNavGroupId> = {
+  overview: 'people',
   parents: 'people',
   training: 'people',
   proxy: 'people',

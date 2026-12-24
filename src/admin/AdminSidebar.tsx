@@ -12,6 +12,7 @@ import {
   FileText,
   Hospital,
   Images,
+  LayoutDashboard,
   Library,
   ListChecks,
   Loader2,
@@ -32,6 +33,7 @@ import type { AdminTab, AdminTabId, SwitcherOption } from './adminView';
 import type { AdminCenterShape } from './companyScope';
 
 const TAB_ICONS: Record<AdminTabId, LucideIcon> = {
+  overview: LayoutDashboard,
   parents: Users,
   training: ListChecks,
   proxy: ClipboardPenLine,

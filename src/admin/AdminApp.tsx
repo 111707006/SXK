@@ -19,6 +19,8 @@ import {
   type AdminIdentityView,
 } from './adminApi';
 import {
+  allUnitsLabel,
+  isAllUnitsView,
   parentPrintIdFromPath,
   parseSwitcherValue,
   resolveScreen,
@@ -27,6 +29,7 @@ import {
   showCompanySwitcher,
   switcherOptions,
   tabNeedsCompany,
+  tabNeedsOneUnit,
   unassignedLabel,
   unitsMergedView,
   visibleTabs,
@@ -59,7 +62,11 @@ import { ReferrerCouponsBlock, useCouponBatches } from './panels/CouponsPanel';
 import RevenueSplitPanel from './panels/RevenueSplitPanel';
 import ProxyPanel from './panels/ProxyPanel';
 import AdminShellV2 from './v2/AdminShellV2';
+import OverviewPage from './v2/OverviewPage';
 import ParentTab from './v2/ParentTab';
+import SearchDialog from './v2/SearchDialog';
+import { SHOW_TAB, readShow, withShow } from './v2/show';
+import type { OverviewTodoKey } from './overview';
 import { useParentRoute, withoutParent } from './v2/parentRoute';
 // 成人 ADHD 的受評者列表：只有 adhd 的建置用得到，lazy 讓 A、B 的後台不多載一份。
 const AdhdPeoplePanel = lazy(() => import('../adhd/AdhdPeoplePanel'));
@@ -139,6 +146,7 @@ function AdminCenter() {
   const [shape, setShape] = useState<AdminCenterShape>(BUILD_SHAPE);
   // 新版後台（`VITE_ADMIN_V2`）：家長詳情是一頁，寫在網址上（`&parent=12&part=t1`）。
   const parentRoute = useParentRoute();
+  const [searching, setSearching] = useState(false);
 
   const boot = useCallback(async () => {
     if (!getAdminToken()) {
@@ -148,8 +156,13 @@ function AdminCenter() {
     }
     try {
       const result = await adminApi.me();
-      setShape(shapeFrom(result.shape));
-      setIdentity(result.identity);
+      const nextShape = shapeFrom(result.shape);
+      // 新版後台登入後先看全部單位（ADR-0025）；選不成就照舊請他先選一個。
+      const all = V2 && !nextShape.adhd && nextShape.multiCompany && result.identity.role === 'global_admin' && result.identity.selection === null
+        ? await adminApi.selectCompany('all').catch(() => null)
+        : null;
+      setShape(nextShape);
+      setIdentity(all?.identity ?? result.identity);
       setCompanies(result.companies);
       setUnavailable(false);
     } catch (err) {
@@ -173,7 +186,7 @@ function AdminCenter() {
 
   // 「后台帐号」併進「合作单位」（建置期 `VITE_ADMIN_UNITS_MERGED`，只在 A 開了合作單位時）。
   const unitsMerged = unitsMergedView(PRODUCT.features.adminUnitsMerged, shape);
-  const tabs = identity ? visibleTabs(identity, shape, { unitsMerged }) : [];
+  const tabs = identity ? visibleTabs(identity, shape, { unitsMerged, overview: V2 }) : [];
   const activeTab = resolveTab(requestedTab, tabs);
   const activeLabel = tabs.find(t => t.id === activeTab)?.label;
 
@@ -204,6 +217,20 @@ function AdminCenter() {
     window.scrollTo(0, 0);
   }
 
+  /** 总览、搜尋裡點一位：直接到詳情，返回鍵回到原來那一頁。 */
+  function openParentIn(tab: 'parents' | 'training', id: number) {
+    setSearching(false);
+    parentRoute.jumpTo(tabHref(withoutParent(window.location), tab), id);
+    setRequestedTab(tab);
+  }
+
+  /** 总览的「看全部」：到那一頁、篩好。 */
+  function openShow(key: OverviewTodoKey) {
+    window.history.pushState(null, '', withShow(tabHref(withoutParent(window.location), SHOW_TAB[key]), key));
+    setRequestedTab(SHOW_TAB[key]);
+    window.scrollTo(0, 0);
+  }
+
   /** 分頁把處理不了的錯誤丟上來 —— 401 與 503 不該由分頁自己畫一個紅框。 */
   const handleError = useCallback(
     (view: AdminErrorView) => {
@@ -223,9 +250,9 @@ function AdminCenter() {
   // 只有全域管理員在那一頁時才打網路（hook 要在下面的提早 return 之前）。
   const couponState = useCouponBatches(identity?.role === 'global_admin' && activeTab === 'referrers', handleError);
 
-  async function switchScope(value: string) {
+  async function switchScope(value: string): Promise<boolean> {
     const selection = parseSwitcherValue(value);
-    if (!selection) return;
+    if (!selection) return false;
     setSwitching(true);
     setNotice(null);
     try {
@@ -233,8 +260,10 @@ function AdminCenter() {
       const result = await adminApi.selectCompany(selection);
       if (parentRoute.parentId !== null) parentRoute.leave();
       setIdentity(result.identity);
+      return true;
     } catch (err) {
       handleError(toErrorView(err));
+      return false;
     } finally {
       setSwitching(false);
     }
@@ -253,6 +282,7 @@ function AdminCenter() {
     setIdentity(null);
     setCompanies([]);
     setNotice(null);
+    setSearching(false);
     // 下一個登入的人從自己的第一頁開始，不接著看上一個人停的那一頁。
     window.history.replaceState(null, '', tabHref(withoutParent(window.location), null));
     parentRoute.leave();
@@ -318,13 +348,21 @@ function AdminCenter() {
     ? '那些是现在没有由任何合作单位服务的家长'
     : `那些是没有从合作${unitWord}连结进站的${personWord}`;
 
+  // 「全部单位」：每一位要寫得出是哪個單位的。
+  const allUnits = isAllUnitsView(current);
+  const unitName = allUnits
+    ? (id: number | null) => (id === null ? unassignedLabel(shape).replace(/的?家长$/, '') : companies.find(c => c.id === id)?.name ?? `${unitWord} #${id}`)
+    : undefined;
+  const pickFirst = screen.kind === 'needs_company' ? tabNeedsCompany(activeTab) : allUnits && tabNeedsOneUnit(activeTab);
+  const canSearch = V2 && !shape.adhd && screen.kind === 'ready';
+
   const parentTab = V2 && !shape.adhd && (activeTab === 'parents' || activeTab === 'training');
 
   const scope: ScopeSwitch | undefined = showCompanySwitcher(current, shape)
     ? {
         value: scopeValue(current),
         placeholder: `选择要查看的合作${unitWord}`,
-        options: switcherOptions(companies, shape),
+        options: switcherOptions(companies, shape, { all: V2 && !shape.adhd }),
         busy: switching,
         onChange: value => void switchScope(value),
       }
@@ -347,22 +385,46 @@ function AdminCenter() {
         onSignOut: signOut,
       }}
       detailOpen={parentTab && parentRoute.parentId !== null}
+      onSearch={canSearch ? () => setSearching(true) : undefined}
     >
+      {searching && canSearch && (
+        <SearchDialog
+          scopeLabel={selectionLabel(current, companies, shape)}
+          scopeId={scopeKey(current, shape)}
+          withUnits={showCompanySwitcher(current, shape)}
+          searchAll={scope && !allUnits ? { label: `在${allUnitsLabel(shape)}里找`, onClick: () => void switchScope('all') } : undefined}
+          unitName={unitName}
+          onOpenParent={id => openParentIn('parents', id)}
+          onOpenUnit={id => {
+            void switchScope(`company:${id}`).then(ok => {
+              if (!ok) return;
+              setSearching(false);
+              selectTab('parents');
+            });
+          }}
+          onError={handleError}
+          onClose={() => setSearching(false)}
+        />
+      )}
       {notice && (
         <div className="mb-4">
           <ErrorNote message={notice} />
         </div>
       )}
 
-      {screen.kind === 'needs_company' && tabNeedsCompany(activeTab) ? (
+      {pickFirst ? (
         <div className="rounded-3xl border border-brand-stone bg-white p-8 text-center">
           <Building2 size={26} className="mx-auto text-brand-moss" />
           <p className="mt-3 text-xs font-bold text-brand-forest">请先选定要查看的合作{unitWord}</p>
+          {allUnits ? (
+            <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-brand-charcoal/80">这一页的资料属于某一个{unitWord}，不能一次看全部。</p>
+          ) : (
           <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-brand-charcoal/80">
             全域管理员没有「同时看全部{unitWord}」这个状态。请选定一{unitWord === '单位' ? '个' : '家'}合作{unitWord}，或选择「{unassignedLabel(shape)}」——{unassignedHint}。
             <br />
             每一次切换都会被记录下来。
           </p>
+          )}
           {scope && <div className="mx-auto mt-4 max-w-xs text-left"><ScopeSelect scope={scope} /></div>}
         </div>
       ) : (
@@ -373,6 +435,9 @@ function AdminCenter() {
             <LazyBoundary>
               <AdhdPeoplePanel onError={handleError} isGlobal={current.role === 'global_admin'} />
             </LazyBoundary>
+          )}
+          {activeTab === 'overview' && (
+            <OverviewPage onError={handleError} onOpenParent={openParentIn} onShowAll={openShow} onOpenList={() => selectTab('parents')} unitName={unitName} />
           )}
           {parentTab && (
             <ParentTab
@@ -386,6 +451,8 @@ function AdminCenter() {
               serviceRelations={shape.serviceRelations === true}
               canRemoveRelation={current.role === 'global_admin'}
               showTraining={isProjectA(shape) && shape.trainingStatus === true}
+              unitName={unitName}
+              show={readShow(window.location.search)}
             />
           )}
           {activeTab === 'parents' && !shape.adhd && !parentTab && (
@@ -483,14 +550,12 @@ function AdminCenter() {
 /** 下拉目前該選到哪一項。未選定時是空字串，讓那個 disabled 的提示項顯示出來。 */
 function scopeValue(identity: AdminIdentityView): string {
   if (identity.role !== 'global_admin' || identity.selection === null) return '';
-  return identity.selection.kind === 'unassigned'
-    ? 'unassigned'
-    : `company:${identity.selection.companyId}`;
+  return identity.selection.kind === 'company' ? `company:${identity.selection.companyId}` : identity.selection.kind;
 }
 
 /** `nav` 給了才有導覽：載入中、不可用、登入這三個畫面沒有。內容上限 1680px：超寬螢幕上一列拉太長會對不到同一行。 */
-function Shell({ nav, detailOpen = false, children }: { nav?: AdminNavProps; detailOpen?: boolean; children: React.ReactNode }) {
-  if (V2 && nav) return <AdminShellV2 nav={nav} detailOpen={detailOpen} footer={<BeianFooter />}>{children}</AdminShellV2>;
+function Shell({ nav, detailOpen = false, onSearch, children }: { nav?: AdminNavProps; detailOpen?: boolean; onSearch?: () => void; children: React.ReactNode }) {
+  if (V2 && nav) return <AdminShellV2 nav={nav} detailOpen={detailOpen} onSearch={onSearch} footer={<BeianFooter />}>{children}</AdminShellV2>;
   const width = nav ? 'max-w-[1680px]' : 'mx-auto max-w-6xl';
   const page = (
     <div className={`min-w-0 flex-1 px-4 py-6 sm:px-6 ${nav ? '' : 'sm:py-8'}`}>

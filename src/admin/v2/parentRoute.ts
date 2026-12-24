@@ -23,11 +23,12 @@ export function readParentRoute(search: string): ParentRoute {
   return { parentId: Number(raw), part: PARENT_PARTS.find(p => p === part) ?? null };
 }
 
-/** 換分頁、換單位時：同一個網址拿掉詳情那兩個參數。 */
+/** 換分頁、換單位時：同一個網址拿掉詳情那兩個參數，與总览帶來的篩選（`show`）。 */
 export function withoutParent(location: { pathname: string; search: string }): { pathname: string; search: string } {
   const params = new URLSearchParams(location.search);
   params.delete('parent');
   params.delete('part');
+  params.delete('show');
   return { pathname: location.pathname, search: params.toString() };
 }
 
@@ -66,6 +67,13 @@ export function useParentRoute() {
 
   return {
     ...route,
+    /** 從別的分頁（总览、搜尋）直接打開一位：分頁與編號一起推成一格，返回鍵回到原來那一頁。 */
+    jumpTo: useCallback((href: string, parentId: number) => {
+      const next = { parentId, part: null };
+      const base = new URL(href, window.location.origin);
+      window.history.pushState({ [PUSHED]: true }, '', parentRouteHref(base, next));
+      setRoute(next);
+    }, []),
     openParent: useCallback((parentId: number) => push({ parentId, part: null }), [push]),
     openPart: useCallback((parentId: number, part: ParentPart) => push({ parentId, part }), [push]),
     /** 關掉彈窗。 */

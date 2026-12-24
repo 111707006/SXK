@@ -3,7 +3,7 @@
  * 有哪些入口由 `sections.ts` 決定，這裡只管畫。
  */
 import { useState, type ReactNode } from 'react';
-import { Activity, Building2, Images, LogOut, MoreHorizontal, Settings, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { Activity, Building2, Images, LayoutDashboard, LogOut, MoreHorizontal, Search, Settings, Users, Wallet, type LucideIcon } from 'lucide-react';
 import { ScopeSelect, type AdminNavProps } from '../AdminSidebar';
 import { tabHref } from '../adminNav';
 import type { AdminTab } from '../adminView';
@@ -13,6 +13,7 @@ import { BOTTOM_NAV_MAX, SECTION_OF, adminSections, type AdminSection, type Sect
 import './adminV2.css';
 
 const ICONS: Record<SectionId, LucideIcon> = {
+  overview: LayoutDashboard,
   people: Users,
   training: Activity,
   orgs: Building2,
@@ -39,8 +40,10 @@ function TabLink({ tab, onSelect, children, ...rest }: { tab: AdminTab; onSelect
   );
 }
 
-export default function AdminShellV2({ nav, detailOpen, footer, children }: {
+export default function AdminShellV2({ nav, detailOpen, onSearch, footer, children }: {
   nav: AdminNavProps;
+  /** 打開全站搜尋；成人篩查沒有。 */
+  onSearch?: () => void;
   /** 正在看某一位家長：上方的分頁列先收起來，那一頁有自己的「返回」。 */
   detailOpen: boolean;
   footer: ReactNode;
@@ -93,13 +96,26 @@ export default function AdminShellV2({ nav, detailOpen, footer, children }: {
         ) : (
           <p className="px-2 text-[12px] text-brand-charcoal/80">{scopeLabel}</p>
         )}
+        {onSearch && (
+          <button type="button" onClick={onSearch} aria-haspopup="dialog" className={`mx-1 flex min-h-10 items-center gap-2 rounded-xl border border-brand-stone bg-white px-3 text-xs text-brand-charcoal/80 hover:bg-brand-cream ${FOCUS}`}>
+            <Search size={15} aria-hidden />
+            搜索
+          </button>
+        )}
         <nav aria-label="主选单" className="min-h-0 flex-1 overflow-y-auto"><ul className="space-y-0.5">{sections.map(s => sideItem(s))}</ul></nav>
         {account}
       </aside>
 
       <div className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-brand-stone bg-white px-4 print:hidden lg:hidden">
         <p className="shrink-0 text-base font-bold text-brand-forest">{section?.label}</p>
-        {scope ? <div className="w-44 min-w-0"><ScopeSelect scope={scope} /></div> : <p className="min-w-0 truncate text-[12px] text-brand-charcoal/80">{scopeLabel}</p>}
+        <div className="flex min-w-0 items-center gap-1">
+          {scope ? <div className="w-40 min-w-0"><ScopeSelect scope={scope} /></div> : <p className="min-w-0 truncate text-[12px] text-brand-charcoal/80">{scopeLabel}</p>}
+          {onSearch && (
+            <button type="button" onClick={onSearch} aria-haspopup="dialog" aria-label="搜索" className={`-mr-2 grid size-11 shrink-0 place-items-center rounded-lg text-brand-forest ${FOCUS}`}>
+              <Search size={20} aria-hidden />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="min-w-0 flex-1 px-4 pb-24 pt-4 sm:px-6 lg:pb-8 lg:pt-6">

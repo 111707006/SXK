@@ -12,6 +12,7 @@ import { InviteBar } from '../panels/ParentsPanel';
 import ParentSummaryView from '../panels/ParentSummaryView';
 import { TrainingCell } from '../panels/TrainingBits';
 import { Button, EmptyState, ErrorNote, Select, Spinner, StatusBadge, TextInput, useAsyncData } from '../ui';
+import type { OverviewTodoKey } from '../overview';
 import { RESULT_FILTERS, dayLabel, filterParents, flagCounts, flaggedNames, type ResultFilter } from './parentList';
 import { parentRouteHref } from './parentRoute';
 
@@ -31,13 +32,17 @@ export interface ParentsListProps {
   readOnly: boolean;
   serviceRelations: boolean;
   showTraining: boolean;
+  /** 「全部单位」（ADR-0025）：每一位寫出單位；匯總、導出、邀請要先選一個單位。看單一單位時不給。 */
+  unitName?: (companyId: number | null) => string;
+  /** 从总览点「看全部」来的：一進來就篩好。 */
+  show?: OverviewTodoKey | null;
 }
 
-export default function ParentsListV2({ onError, onOpenParent, refreshKey, canInvite, showSource, readOnly, serviceRelations, showTraining }: ParentsListProps) {
+export default function ParentsListV2({ onError, onOpenParent, refreshKey, canInvite, showSource, readOnly, serviceRelations, showTraining, unitName, show }: ParentsListProps) {
   const [sort, setSort] = useState<Sort>('newest');
-  const [booked, setBooked] = useState<Booked>('all');
-  const [assigned, setAssigned] = useState<'all' | 'unassigned'>('all');
-  const [result, setResult] = useState<ResultFilter>('all');
+  const [booked, setBooked] = useState<Booked>(show === 'contact' ? 'not_booked' : 'all');
+  const [assigned, setAssigned] = useState<'all' | 'unassigned'>(show === 'unassigned' ? 'unassigned' : 'all');
+  const [result, setResult] = useState<ResultFilter>(show === 'contact' ? 'delay' : 'all');
   const [q, setQ] = useState('');
   const [view, setView] = useState<'list' | 'summary'>('list');
 
@@ -84,19 +89,21 @@ export default function ParentsListV2({ onError, onOpenParent, refreshKey, canIn
     <>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h1 className="text-[22px] font-bold leading-tight text-brand-forest">{readOnly ? '我的家长' : view === 'summary' ? '家长汇总' : '家长'}</h1>
-        {!readOnly && (
+        {!readOnly && !unitName && (
           <Button variant="ghost" className="ml-auto min-h-10" onClick={() => setView(view === 'list' ? 'summary' : 'list')}>
             {view === 'list' ? '九个方面汇总与导出' : '回到家长列表'}
           </Button>
         )}
       </div>
 
+      {unitName && <p className="-mt-2 mb-4 text-[13px] text-brand-charcoal/80">手机号只显示头尾，打开那一位才看得到完整的，每次打开会留纪录。汇总与导出要先选一个单位。</p>}
+
       <div className="mb-3 grid grid-cols-2 gap-2 md:flex md:flex-wrap">
         {view === 'list' && (
           <label className="relative col-span-2 min-w-0 md:w-72">
             <span className="sr-only">搜索</span>
             <Search size={15} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand-charcoal/80" />
-            <TextInput type="search" value={q} maxLength={40} onChange={e => setQ(e.target.value)} placeholder={showReferrer ? '孩子姓名、手机号、推荐人' : '孩子姓名、手机号'} className="min-h-10 bg-white pl-9" />
+            <TextInput type="search" value={q} maxLength={40} onChange={e => setQ(e.target.value)} placeholder={showReferrer ? (unitName ? '孩子姓名、手机后 4 位、单位' : '孩子姓名、手机号、推荐人') : unitName ? '孩子姓名、手机后 4 位' : '孩子姓名、手机号'} className="min-h-10 bg-white pl-9" />
           </label>
         )}
         {view === 'list' && (
@@ -161,7 +168,7 @@ export default function ParentsListV2({ onError, onOpenParent, refreshKey, canIn
                       <Th>孩子</Th>
                       <Th>筛查结果</Th>
                       {showTraining && <Th>居家训练</Th>}
-                      {serviceRelations && <Th>{readOnly ? '筛查渠道' : '推荐人'}</Th>}
+                      {serviceRelations ? <Th>{readOnly ? '筛查渠道' : unitName ? '单位与推荐人' : '推荐人'}</Th> : unitName && <Th>单位</Th>}
                       <Th>最近筛查</Th>
                       <Th>预约</Th>
                       {inviting && <Th>深度评估邀请</Th>}
@@ -202,11 +209,13 @@ export default function ParentsListV2({ onError, onOpenParent, refreshKey, canIn
                           {showTraining && <Td className={p.training === null ? 'max-md:hidden' : 'max-md:order-1 max-md:basis-full'}><TrainingCell training={p.training} /></Td>}
                           {serviceRelations && (
                             <Td className="max-md:order-2 max-md:basis-[60%]">
-                              {!readOnly && <Referrer parent={p} />}
+                              {!readOnly && unitName && <span className="block">{unitName(p.service?.companyId ?? null)}</span>}
+                              {!readOnly && !(unitName && !p.service) && <Referrer parent={p} />}
                               {p.screeningChannel && <span className="block text-[13px] text-brand-charcoal/80">{readOnly ? '' : '筛查：'}{p.screeningChannel}</span>}
                               {showSource && p.handoffSource && <span className="block text-[13px] text-brand-charcoal/80">从筛查系统转入</span>}
                             </Td>
                           )}
+                          {!serviceRelations && unitName && <Td className="max-md:order-2 max-md:basis-[60%]">{unitName(p.companyId)}</Td>}
                           <Td className="whitespace-nowrap tabular-nums max-md:order-3 max-md:ml-auto max-md:text-[13px]">
                             <span title={formatDateTime(p.screenedAt)}>{p.screeningTotal === null ? '—' : dayLabel(formatDateTime(p.screenedAt), now)}</span>
                           </Td>

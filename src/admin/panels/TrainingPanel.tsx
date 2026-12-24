@@ -55,6 +55,8 @@ export default function TrainingPanel({
   canRemoveRelation = false,
   refreshKey = 0,
   onOpenParent,
+  unitName,
+  initialFilter = 'all',
 }: {
   onError: (view: AdminErrorView) => void;
   /** 推薦人：不能導出、詳情不能刪除與列印（同「我的家长」）。 */
@@ -65,8 +67,12 @@ export default function TrainingPanel({
   refreshKey?: number;
   /** 新版後台：點一列到詳情那一頁；沒給就照舊開抽屜。 */
   onOpenParent?: (userId: number) => void;
+  /** 「全部单位」才給（ADR-0025）：每一位寫出單位；導出要先選一個單位。 */
+  unitName?: (companyId: number | null) => string;
+  /** 从总览点进来的：一進來就篩好。 */
+  initialFilter?: TrainingFilter;
 }) {
-  const [filter, setFilter] = useState<TrainingFilter>('all');
+  const [filter, setFilter] = useState<TrainingFilter>(initialFilter);
   const [sort, setSort] = useState<TrainingSort>('follow_up');
   const [typed, setTyped] = useState('');
   const [q, setQ] = useState('');
@@ -107,7 +113,7 @@ export default function TrainingPanel({
       <Panel
         title="训练情况"
         description="开通过线上家庭训练（付款、兑换码、代填、深度评估附送）或打过卡的家长。打卡是家长练完自己按的，没打卡不一定没练。"
-        action={!readOnly ? <ExportButton options={options} disabled={!data || data.total === 0} onError={onError} /> : undefined}
+        action={!readOnly && !unitName ? <ExportButton options={options} disabled={!data || data.total === 0} onError={onError} /> : undefined}
       >
         {notice && (
           <p className="mb-3 rounded-xl border border-brand-moss/30 bg-brand-cream/60 px-4 py-2.5 text-xs text-brand-forest" role="status">
@@ -181,7 +187,7 @@ export default function TrainingPanel({
           <Empty counts={data.counts} filtered={filter !== 'all' || q !== ''} onClear={() => { pick('all'); setTyped(''); setQ(''); }} />
         ) : (
           <div className={loading ? 'opacity-50' : ''} aria-busy={loading}>
-            <Table rows={data.rows} today={data.today} freeAccess={data.freeAccess} showReferrer={showReferrer} onOpen={row => (onOpenParent ? onOpenParent(row.userId) : setOpen(row))} />
+            <Table rows={data.rows} today={data.today} freeAccess={data.freeAccess} showReferrer={showReferrer} unitName={unitName} onOpen={row => (onOpenParent ? onOpenParent(row.userId) : setOpen(row))} />
             <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-brand-charcoal/60">
               <span>
                 共 {data.total} 位{lastPage > 1 && `，第 ${data.page}／${lastPage} 页`}
@@ -292,6 +298,7 @@ interface RowProps {
   today: string;
   freeAccess: boolean;
   showReferrer: boolean;
+  unitName?: (companyId: number | null) => string;
   onOpen: (row: TrainingRow) => void;
 }
 
@@ -303,7 +310,8 @@ function planLabel(r: TrainingRow): string {
   return r.plan.weekIndex > r.plan.totalWeeks ? `${period}已满 ${r.plan.totalWeeks} 周` : `${period}第 ${r.plan.weekIndex}／${r.plan.totalWeeks} 周`;
 }
 
-function referrerLabel(r: TrainingRow): string {
+function referrerLabel(r: TrainingRow, unitName?: (companyId: number | null) => string): string {
+  if (unitName) return [unitName(r.service?.companyId ?? null), r.service && referrerLabel(r)].filter(Boolean).join(' · ');
   if (!r.service) return '—';
   if (r.service.referrerId === null) return '还没标注';
   return r.service.referrerName ?? `推荐人 #${r.service.referrerId}`;
@@ -320,6 +328,8 @@ function expiryLabel(r: TrainingRow, today: string, freeAccess: boolean): { date
 
 function PhoneLink({ phone }: { phone: string | null }) {
   if (!phone) return <span className="text-brand-charcoal/50">没有手机号</span>;
+  // 「全部单位」時手機是遮過的，撥不出去。
+  if (phone.includes('*')) return <span className="tabular-nums text-brand-charcoal/80">{phone}</span>;
   return (
     <a href={`tel:${phone}`} onClick={e => e.stopPropagation()} className="inline-flex items-center gap-1 tabular-nums text-brand-charcoal/80 underline-offset-2 hover:underline">
       <Phone size={11} aria-hidden />
@@ -338,8 +348,8 @@ function LastCheckin({ row, today }: { row: TrainingRow; today: string }) {
   );
 }
 
-function Table({ rows, today, freeAccess, showReferrer, onOpen }: { rows: TrainingRow[] } & Omit<RowProps, 'row'>) {
-  const common = { today, freeAccess, showReferrer, onOpen };
+function Table({ rows, today, freeAccess, showReferrer, unitName, onOpen }: { rows: TrainingRow[] } & Omit<RowProps, 'row'>) {
+  const common = { today, freeAccess, showReferrer, unitName, onOpen };
   return (
     <>
       <div className="hidden overflow-x-auto lg:block">
@@ -353,7 +363,7 @@ function Table({ rows, today, freeAccess, showReferrer, onOpen }: { rows: Traini
               <th className="py-2 pr-3 font-bold">最近心情</th>
               <th className="py-2 pr-3 font-bold">计划</th>
               <th className="py-2 pr-3 font-bold">到期</th>
-              {showReferrer && <th className="py-2 pr-3 font-bold">推荐人</th>}
+              {showReferrer && <th className="py-2 pr-3 font-bold">{unitName ? '单位与推荐人' : '推荐人'}</th>}
               <th className="py-2"><span className="sr-only">打开</span></th>
             </tr>
           </thead>
@@ -373,7 +383,7 @@ function Table({ rows, today, freeAccess, showReferrer, onOpen }: { rows: Traini
   );
 }
 
-function DesktopRow({ row: r, today, freeAccess, showReferrer, onOpen }: RowProps) {
+function DesktopRow({ row: r, today, freeAccess, showReferrer, unitName, onOpen }: RowProps) {
   const expiry = expiryLabel(r, today, freeAccess);
   return (
     // 整列點得開是給滑鼠的方便；鍵盤與讀屏走名字那顆按鈕。
@@ -403,13 +413,13 @@ function DesktopRow({ row: r, today, freeAccess, showReferrer, onOpen }: RowProp
         {expiry.date}
         {expiry.note && <span className="block text-[11px] text-brand-charcoal/60">{expiry.note}</span>}
       </td>
-      {showReferrer && <td className="py-2.5 pr-3 text-brand-charcoal/80">{referrerLabel(r)}</td>}
+      {showReferrer && <td className="py-2.5 pr-3 text-brand-charcoal/80">{referrerLabel(r, unitName)}</td>}
       <td className="py-2.5 text-right text-brand-charcoal/50"><ChevronRight size={14} aria-hidden className="inline" /></td>
     </tr>
   );
 }
 
-function MobileCard({ row: r, today, freeAccess, showReferrer, onOpen }: RowProps) {
+function MobileCard({ row: r, today, freeAccess, showReferrer, unitName, onOpen }: RowProps) {
   const expiry = expiryLabel(r, today, freeAccess);
   return (
     <li className="rounded-2xl border border-brand-stone bg-white p-3 text-xs" onClick={() => onOpen(r)}>
@@ -431,7 +441,7 @@ function MobileCard({ row: r, today, freeAccess, showReferrer, onOpen }: RowProp
         <Pair label="计划">{planLabel(r)}</Pair>
         <Pair label="到期">{expiry.date}</Pair>
         {r.lastMood && <Pair label="最近心情">{MOOD_LABEL[r.lastMood.mood]}</Pair>}
-        {showReferrer && <Pair label="推荐人">{referrerLabel(r)}</Pair>}
+        {showReferrer && <Pair label={unitName ? '单位与推荐人' : '推荐人'}>{referrerLabel(r, unitName)}</Pair>}
       </dl>
     </li>
   );

@@ -8,10 +8,12 @@ import type { AdminCenterShape } from '../companyScope';
 import type { AdminTab, AdminTabId } from '../adminView';
 import { unitsEnabled } from '../units';
 
-export type SectionId = 'people' | 'training' | 'orgs' | 'money' | 'content' | 'settings';
+export type SectionId = 'overview' | 'people' | 'training' | 'orgs' | 'money' | 'content' | 'settings';
 
 /** 用 `Record` 列完：新增分頁沒寫進來就編譯不過。**鍵的順序就是入口裡分頁的先後。** */
 export const SECTION_OF: Record<AdminTabId, SectionId> = {
+  overview: 'overview',
+
   parents: 'people',
   proxy: 'people',
 
@@ -35,7 +37,7 @@ export const SECTION_OF: Record<AdminTabId, SectionId> = {
   legal: 'settings',
 };
 
-const SECTION_ORDER: readonly SectionId[] = ['people', 'training', 'orgs', 'money', 'content', 'settings'];
+const SECTION_ORDER: readonly SectionId[] = ['overview', 'people', 'training', 'orgs', 'money', 'content', 'settings'];
 const TAB_ORDER = Object.keys(SECTION_OF) as AdminTabId[];
 
 /** 手機底部放得下幾個入口；其餘與帳號收在「更多」。 */
@@ -50,6 +52,8 @@ export interface AdminSection {
 function labelOf(id: SectionId, tabs: AdminTab[], shape: AdminCenterShape): string {
   const has = (tab: AdminTabId) => tabs.some(t => t.id === tab);
   switch (id) {
+    case 'overview':
+      return '总览';
     case 'people':
       return shape.adhd ? '受评者' : '家长';
     case 'training':

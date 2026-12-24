@@ -15,6 +15,7 @@ import type { KitV3Bank } from '../t2/kitv3/types';
 import type { PlanV3Response } from '../t2/recommend/parentPlan';
 import type { Rater } from '../t2/types';
 import { useDesktopLayout } from '../desktop/useDesktopLayout';
+import { replaceableArt, useHomeMedia } from '../home/homeMediaClient';
 
 interface T2AssessmentV3Props {
   plan: PlanV3Response;
@@ -79,6 +80,8 @@ export default function T2AssessmentV3({ plan, onBack, onOpenReport }: T2Assessm
   /** 這一份是接著上次的草稿答的（表單上方出一行字）。 */
   const [resumed, setResumed] = useState(false);
   const owner = useMemo(draftOwner, []);
+  // 清單最上面那張圖可以在後台換（客戶 12/24，槽位 card_t2）；沒設用內建的插畫。
+  const listArtUrl = replaceableArt(useHomeMedia(), m => m.cards.t2, LEDO_ART.deepAssessment);
 
   useEffect(() => {
     let cancelled = false;
@@ -498,7 +501,7 @@ export default function T2AssessmentV3({ plan, onBack, onOpenReport }: T2Assessm
     <>
       {ledo && (
         <div className="relative aspect-video w-full overflow-hidden rounded-[28px] bg-ledo-mild">
-          <img src={LEDO_ART.deepAssessment} alt="" className="absolute inset-0 h-full w-full object-cover" />
+          {listArtUrl && <img src={listArtUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />}
           <span className="absolute inset-x-3 bottom-3 flex">
             <Chip tone="white">已完成 {doneCount} / {tools.length} 份{plan.totalMinutes > 0 ? ` · 约 ${plan.totalMinutes} 分钟` : ''}</Chip>
           </span>

@@ -35,6 +35,7 @@ const SLOT_TITLE: Record<HomeMediaSlot, string> = {
   card_training: '首页卡片：线上家庭个性化训练',
   card_plan: '线上家庭训练页 · 活动计划卡的图',
   card_report: '评估报告页 · 「查看最新评估报告」卡的图',
+  card_t2: '深度评估页 · 问卷清单上的图',
   login: '登录页的图',
   ad: '广告横幅',
 };
@@ -45,6 +46,7 @@ const SLOT_HINT: Record<HomeMediaSlot, string> = {
   card_training: '首页「线上家庭个性化训练」那张宽卡左边的图，只收图片；只用启用中排在最前的那一张，全部停用时用内建的图。',
   card_plan: '「线上家庭训练」页最上面那张大卡（「查看…的活动计划」）的图。这里没有启用中的图时，跟着上面「线上家庭训练卡的图」走；要和首页那张不一样，再在这里另外上传。只收图片；只用启用中排在最前的那一张。建议上传 16:9 的横图（例如 1600×900），主体放在正中间：这张卡固定是 16:9，别的比例会裁掉上下或左右。',
   card_report: '「评估报告」页上「查看最新评估报告」那张大卡的图，点了打开最新的报告。只收图片；只用启用中排在最前的那一张，全部停用时用内建的图。建议上传 4:3 的横图（例如 1600×1200），主体放在正中间，下方会盖一行「这次的报告」小标签。',
+  card_t2: '「深度评估」问卷清单最上面那张图（下方盖着「已完成几份」的小标签）。只收图片；只用启用中排在最前的那一张，全部停用时用内建的图。建议上传 16:9 的横图（例如 1600×900），主体放在正中间，别的比例会裁掉上下或左右。',
   login: '登录页的图：电脑版在左半边（直幅），手机版在最上面（横幅，裁中间），主体请放中间。只收图片；只用启用中排在最前的那一张。这里没有启用中的图时：家庭评估与训练平台跟着「线上家庭训练卡的图」走，都没有才用内建的图。',
   ad: '家长登录后的评估面板与报告页上的横幅，只收图片；点下去开连结。同一家有好几张启用中的会轮流出现。',
 };
@@ -52,7 +54,7 @@ const SLOT_HINT: Record<HomeMediaSlot, string> = {
 /**
  * 後台畫各區塊的先後（照家長走過的頁面排）。`HOME_MEDIA_SLOTS` 的順序跟著資料庫 ENUM（新的值只能接在最後），不拿來排畫面。
  */
-const DISPLAY_ORDER: ReadonlyArray<HomeMediaSlot> = ['splash', 'banner', 'card_t1', 'card_training', 'card_plan', 'card_report', 'login', 'ad'];
+const DISPLAY_ORDER: ReadonlyArray<HomeMediaSlot> = ['splash', 'banner', 'card_t1', 'card_training', 'card_plan', 'card_report', 'card_t2', 'login', 'ad'];
 // 漏列一個槽位就整塊不出現：型別擋不到，啟動時擋。
 if (HOME_MEDIA_SLOTS.some(s => !DISPLAY_ORDER.includes(s))) throw new Error('HomeMediaPanel 的 DISPLAY_ORDER 漏了槽位');
 
@@ -80,7 +82,7 @@ function Preview({ item, slot }: { item: HomeMediaItem; slot: HomeMediaSlot }) {
     slot === 'splash' ? 'w-[96px] aspect-[9/19.5]'
     : slot === 'login' ? 'w-[112px] aspect-[4/5]'
     : slot === 'ad' ? 'w-[220px] aspect-[4/1]'
-    : slot === 'card_plan' ? 'w-[170px] aspect-video'
+    : slot === 'card_plan' || slot === 'card_t2' ? 'w-[170px] aspect-video'
     : HOME_CARD_SLOTS.includes(slot) ? 'w-[128px] aspect-[4/3]'
     : 'w-[170px] aspect-video';
   return (

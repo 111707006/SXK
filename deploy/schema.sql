@@ -774,7 +774,7 @@ CREATE TABLE IF NOT EXISTS `legal_documents` (
 -- 首页素材（客户 10/22，#87；迁移 deploy/migrations/2026-10-23-home-media.sql）。2026-12-21 起筛查系统也用（登录页的图、广告横幅，ADR-0024）。
 CREATE TABLE IF NOT EXISTS `home_media` (
   `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  `slot` ENUM('splash','banner','card_t1','card_training','card_plan','login','ad','card_report') NOT NULL,
+  `slot` ENUM('splash','banner','card_t1','card_training','card_plan','login','ad','card_report','card_t2') NOT NULL,
   `kind` ENUM('image','video') NOT NULL,
   `url` VARCHAR(255) NOT NULL,
   -- 短片的封面（后台浏览器抽的一格）；图片是 NULL。

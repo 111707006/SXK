@@ -302,10 +302,32 @@ export const CHILD_MODULES: readonly AdultModule[] = ['child', 'psych_child'];
  * 子網域 → 這個入口只顯示哪一個模組（使用者 2026-12-02：「子網域你決定」）。看網址的第一段：
  * - `adhd.` 開頭 → 成人 ADHD（`adhd.sxkscreen.com`、之後的 `adhd.arscreen.cn`）
  * - `psy.` 開頭 → 成人心理（`psy.sxkscreen.com`、之後的 `psy.arscreen.cn`）
+ * - `adhd-child.` 等四個 → 儿少或成人那一份（`AGE_SUBDOMAINS`）
  * - 其他（`arscreen.cn`、本機）→ `null`：成人篩查平台總入口，全部模組都列。
  * 只決定外殼先給哪一張卡；帳號、資料、後台在每個網址都一樣。
  */
 export const MODULE_SUBDOMAINS: Record<string, AdultModule> = { adhd: 'adhd', psy: 'psych' };
+
+/**
+ * 儿少、成人各自的網址（使用者 2026-12-25：「儿少跟成人可以做分网址吗」）。網址已經決定是哪一份，所以不出「儿少／成人」
+ * 選擇頁，也沒有回選擇頁的「回首页」。`adhd.`／`psy.` 照舊先選。帳號、資料、後台同一套。順序就是後台列連結的順序。
+ */
+export const AGE_SUBDOMAINS: Record<string, { module: AdultModule; label: string }> = {
+  'adhd-child': { module: 'child', label: '儿少 ADHD 筛查' },
+  'adhd-adult': { module: 'adhd', label: '成人 ADHD 筛查' },
+  'psy-child': { module: 'psych_child', label: '儿少情绪行为筛查' },
+  'psy-adult': { module: 'psych', label: '成人情绪行为筛查' },
+};
+
+function firstLabel(hostname: string): string {
+  return hostname.toLowerCase().split('.')[0];
+}
+
+/** 這個網址已經指定了儿少或成人（`adhd-child.` 那四個）→ 那一個模組；其他 `null`。 */
+export function ageModuleForHost(hostname: string): AdultModule | null {
+  const first = firstLabel(hostname);
+  return Object.hasOwn(AGE_SUBDOMAINS, first) ? AGE_SUBDOMAINS[first].module : null;
+}
 
 export interface AdultEntryLink {
   /** 給人看的名字（後台「进站连结」那一格）。 */
@@ -319,8 +341,9 @@ export interface AdultEntryLink {
  * 合作公司的進站連結，每個模組一條（使用者 2026-12-03：「没有得选 ADHD 还是情绪，产生的链接都是 ADHD 的」）。
  * 後台開在哪個網址都一樣：`adhd.sxkscreen.com`／`psy.sxkscreen.com` 都換成兩條子網域連結；
  * `arscreen.cn` 這種沒有子網域的在前面加。本機與 IP 沒有子網域可換，回總入口一條。
+ * `ageHosts`（建置期開關 `VITE_SCREENING_AGE_HOSTS`）開著就改給儿少、成人各自的四條；四個網址的解析與證書好了才開。
  */
-export function adultEntryLinks(origin: string, slug: string): AdultEntryLink[] {
+export function adultEntryLinks(origin: string, slug: string, ageHosts = false): AdultEntryLink[] {
   const u = new URL(origin);
   const host = u.hostname.toLowerCase();
   const port = u.port ? `:${u.port}` : '';
@@ -329,9 +352,12 @@ export function adultEntryLinks(origin: string, slug: string): AdultEntryLink[] 
   }
   const [first, ...rest] = host.split('.');
   // 後台開在 www.arscreen.cn 也一樣：www 不算網域的一段（2026-12-08，換到 arscreen.cn）。
-  const base = Object.hasOwn(MODULE_SUBDOMAINS, first) || first === 'www' ? rest.join('.') : host;
-  return Object.entries(MODULE_SUBDOMAINS).map(([sub, module]) => ({
-    label: ADULT_PAGES[module].label,
+  const base = moduleForHost(host) || first === 'www' ? rest.join('.') : host;
+  const entries = ageHosts
+    ? Object.entries(AGE_SUBDOMAINS).map(([sub, e]) => ({ sub, label: e.label }))
+    : Object.entries(MODULE_SUBDOMAINS).map(([sub, module]) => ({ sub, label: ADULT_PAGES[module].label }));
+  return entries.map(({ sub, label }) => ({
+    label,
     url: `${u.protocol}//${sub}.${base}${port}/?c=${slug}`,
     code: `${slug}-${sub}`,
   }));
@@ -339,15 +365,17 @@ export function adultEntryLinks(origin: string, slug: string): AdultEntryLink[] 
 
 /**
  * 子網域的網頁標題（2026-12-17）：建置只寫得出一個靜態 `<title>`（ADHD 的），`psy.` 的分享卡與開頁那一下會顯示成 ADHD。
- * 伺服器回 index.html 時照這個換掉；`null`＝照建置寫的（`adhd.`、總入口）。
+ * 伺服器回 index.html 時照這個換掉；`null`＝照建置寫的（`adhd.`、總入口）。儿少、成人各自的網址寫那一份的全名。
  */
 export function documentTitleForHost(hostname: string): string | null {
+  const fixed = ageModuleForHost(hostname);
+  if (fixed) return ADULT_PAGES[fixed].title;
   return moduleForHost(hostname) === 'psych' ? ADULT_PAGES.psych.title : null;
 }
 
 export function moduleForHost(hostname: string): AdultModule | null {
-  const first = hostname.toLowerCase().split('.')[0];
-  return Object.hasOwn(MODULE_SUBDOMAINS, first) ? MODULE_SUBDOMAINS[first] : null;
+  const first = firstLabel(hostname);
+  return ageModuleForHost(hostname) ?? (Object.hasOwn(MODULE_SUBDOMAINS, first) ? MODULE_SUBDOMAINS[first] : null);
 }
 
 /** 插進去的那一段（前後各一個換行，原檔其他位元組不動）。 */

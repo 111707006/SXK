@@ -5262,7 +5262,7 @@ if (SSO_TARGET_CONFIG) {
     fetchImpl: fetch,
     targetOf: req => {
       const module = moduleForHost(req.hostname);
-      return module === null ? null : module === 'psych' ? 'psy' : 'adhd';
+      return module === null ? null : module === 'psych' || module === 'psych_child' ? 'psy' : 'adhd';
     },
     // 一律未歸屬（`null`）：不看 `?c=`，也不找掛在合作公司底下的同一支手機。
     findUser: phone => withTimeout(findLoginAccount(null, phone), 2000),

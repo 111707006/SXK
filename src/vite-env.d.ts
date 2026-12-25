@@ -26,6 +26,8 @@ interface ImportMetaEnv {
   readonly VITE_ADMIN_V2?: string;
   /** 成人篩查：`adhd.` 子網域先選「儿少／成人」（`src/adhd/AdhdShell.tsx`，2026-12-13）。只收 `1`。 */
   readonly VITE_ADHD_AGE_HOME?: string;
+  /** 後台的進站連結改給儿少、成人各自的四條（`AGE_SUBDOMAINS`）。 */
+  readonly VITE_SCREENING_AGE_HOSTS?: string;
 
   /**
    * ICP 備案號，顯示在頁面底部並連回工信部查詢頁（`src/components/BeianFooter.tsx`）。

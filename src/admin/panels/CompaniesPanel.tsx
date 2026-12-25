@@ -315,9 +315,9 @@ export default function CompaniesPanel({
                   <td className="py-2.5 pr-3">
                     {/* 11/03 第 2 頁：連結旁加二維碼，可下載 PNG */}
                     {PRODUCT.mode === 'adhd' ? (
-                      // 成人篩查平台：每個模組一條（ADHD／情绪），子網域決定家長進去看到哪一項（2026-12-03）
+                      // 成人篩查平台：每個模組一條，子網域決定進去看到哪一項（2026-12-03）；儿少、成人各自的網址開了就是四條（2026-12-25）
                       <div className="space-y-3">
-                        {adultEntryLinks(origin, c.slug).map(link => (
+                        {adultEntryLinks(origin, c.slug, import.meta.env.VITE_SCREENING_AGE_HOSTS === '1').map(link => (
                           <div key={link.code}>
                             <p className="text-[11px] font-bold text-brand-forest">{link.label}</p>
                             <EntryLinkQr url={link.url} code={link.code} />

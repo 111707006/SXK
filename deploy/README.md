@@ -68,6 +68,13 @@ sudo bash setup-server.sh
 >    - 旧网址：`https://adhd.sxkscreen.com/?c=<代号>` 转到 `https://adhd.arscreen.cn/?c=<代号>`、`https://psy.sxkscreen.com/admin` 转到 `https://psy.arscreen.cn/admin`。
 >
 > ⚠️ 登入通行证存在浏览器、跟着网域走：从旧网址转过来的人要重新用手机验证码登入一次，资料都在。
+>
+> **儿少、成人各自的网址**（使用者 2026-12-25）：`adhd-child.`／`adhd-adult.`／`psy-child.`／`psy-adult.arscreen.cn`，进去直接是那一份，
+> 不出选择页；`adhd.`／`psy.` 照旧先选。同一个程序、资料库、后台，没有迁移。
+> 1. 阿里云 DNS（arscreen.cn）加 `adhd-child`、`adhd-adult`、`psy-child`、`psy-adult` 四笔 A 记录，指到同一台主机，等解析生效；
+> 2. 备份后在 `/etc/nginx/sites-available/sxk-adhd` 的 `server_name`（443 与 80 两段）加上四个网址，`nginx -t && systemctl reload nginx`；
+> 3. `certbot certonly --webroot -w /var/www/letsencrypt --cert-name arscreen.cn --expand` 加上原来四个与新的四个 `-d`，再 `systemctl reload nginx`；
+> 4. 四个网址用 https 都打得开之后，建置多带 `VITE_SCREENING_AGE_HOSTS=1`（后台的进站连结改给四条），换 `dist/`。
 
 **A 已经在服务了**（2026-08-11 实测：`https://sxkscreen.com` 回 200）。它的目录与
 进程名不对称，是因为它在双产品拆分之前就上线了。这里照实记录，不改成好看的

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ADULT_PAGES, PSYCH_TEXT_PATCHES, bridgeTag, moduleForHost, patchPage } from '../src/adhd/page';
+import { ADULT_PAGES, AGE_SUBDOMAINS, PSYCH_TEXT_PATCHES, ageModuleForHost, bridgeTag, documentTitleForHost, moduleForHost, patchPage } from '../src/adhd/page';
 import { buildPageFiles } from '../src/adhd/pageFiles';
 import { recolorPage } from '../src/adhd/recolor';
 import { PSYCH_AREAS, checkPsychPayload, psychResult } from '../src/adhd/psychPayload';
@@ -122,8 +122,28 @@ describe('子網域 → 只顯示哪一個模組（2026-12-02）', () => {
     ['127.0.0.1', null],
     ['psychology.example.com', null],
     ['constructor.example.com', null],
+    ['adhd-child.arscreen.cn', 'child'],
+    ['ADHD-adult.arscreen.cn', 'adhd'],
+    ['psy-child.arscreen.cn', 'psych_child'],
+    ['psy-adult.arscreen.cn', 'psych'],
+    ['adhd-teen.arscreen.cn', null],
   ])('%s → %s', (host, module) => {
     expect(moduleForHost(host)).toBe(module);
+  });
+
+  it('只有儿少、成人各自的網址算「已經指定」；四個模組各一個（2026-12-25）', () => {
+    for (const host of ['adhd.arscreen.cn', 'psy.arscreen.cn', 'arscreen.cn', 'localhost']) expect(ageModuleForHost(host)).toBeNull();
+    expect(ageModuleForHost('adhd-adult.arscreen.cn')).toBe('adhd');
+    expect(Object.values(AGE_SUBDOMAINS).map(e => e.module).sort()).toEqual(Object.keys(ADULT_PAGES).sort());
+  });
+
+  it('分享卡與分頁標題寫那一份的全名；adhd.、總入口照建置寫的', () => {
+    expect(documentTitleForHost('adhd-child.arscreen.cn')).toBe('儿少ADHD注意力与执行功能筛查');
+    expect(documentTitleForHost('adhd-adult.arscreen.cn')).toBe('成人ADHD注意力与执行功能筛查');
+    expect(documentTitleForHost('psy-child.arscreen.cn')).toBe('情绪行为综合筛查（儿少版）');
+    expect(documentTitleForHost('psy-adult.arscreen.cn')).toBe('情绪行为综合筛查');
+    expect(documentTitleForHost('adhd.arscreen.cn')).toBeNull();
+    expect(documentTitleForHost('arscreen.cn')).toBeNull();
   });
 });
 

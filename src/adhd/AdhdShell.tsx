@@ -12,7 +12,7 @@ import { BeianFooter } from '../components/BeianFooter';
 import SsoConsent from './SsoConsent';
 import { readSsoLink } from '../sso/link';
 import { acceptSso, redeemSso, SSO_COPY, type SsoOutcome } from '../sso/ssoClient';
-import { ADULT_MODULES, ADULT_PAGES, ASSESS_PATH, CHILD_MODULE_OF, CHILD_MODULES, moduleForHost, type AdultModule } from './page';
+import { ADULT_MODULES, ADULT_PAGES, ASSESS_PATH, CHILD_MODULE_OF, CHILD_MODULES, ageModuleForHost, moduleForHost, type AdultModule } from './page';
 
 /** 這幾個鍵 `bridge.js` 也用（`test/adhdShell.structure.test.ts` 比對兩邊一致）。 */
 export const USER_TOKEN_KEY = 'senxinkang_token';
@@ -209,9 +209,9 @@ function SsoNotice({ text }: { text: string }) {
 export default function AdhdShell() {
   // 子網域只顯示一個模組（`moduleForHost`）；總入口全部都列。
   const hostModule = moduleForHost(window.location.hostname);
-  /** 這個入口要先選「儿少／成人」。 */
+  /** 這個入口要先選「儿少／成人」。網址已經指定了哪一份（`adhd-child.` 那四個）就不選。 */
   const childModule = hostModule ? CHILD_MODULE_OF[hostModule] : undefined;
-  const ageHome = AGE_HOME && !!hostModule && !!childModule && !!AGE_HOME_COPY[hostModule];
+  const ageHome = AGE_HOME && !ageModuleForHost(window.location.hostname) && !!hostModule && !!childModule && !!AGE_HOME_COPY[hostModule];
   // 開頁那一刻讀一次：從家庭評估與訓練平台帶登入過來的（`/sso#code=…`）。
   const [ssoLink] = useState(() => readSsoLink(window.location.pathname, window.location.hash));
   const [sso, setSso] = useState<SsoStage | null>(() => (ssoLink ? { step: 'redeeming' } : null));

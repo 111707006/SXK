@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * 首頁與登入入口改版（issue #84，`VITE_UI_1022`）：兩張卡、T1 在前、有底框、新標題與副標；沒有線下服務點；
+ * 首頁與登入入口改版（issue #84，`VITE_UI_1022`）：T1 在前、有底框、新標題與副標；沒有線下服務點；
  * 大圖「今天也陪孩子训练一下」、按鈕「居家训练」；頁首一顆「登录／注册」。
  */
 
@@ -22,7 +22,7 @@ afterEach(() => {
 
 describe('1022 開著', () => {
   // 客戶 2026-11-13：訓練寬卡（¥199、选方案）下架、首頁的 T2 卡拿掉，訓練卡移到 T2 的位置，不標價。
-  it('T1、訓練兩張卡並排（T1 在前），沒有 T2 卡、沒有價錢與「选方案」，標題與副標是新字', async () => {
+  it('T1 大卡在前、訓練在後，沒有 T2 卡、沒有價錢與「选方案」，標題與副標是新字', async () => {
     const html = await renderHome('1');
     const t1 = html.indexOf('id="home-card-t1"');
     const training = html.indexOf('id="home-card-training"');
@@ -51,17 +51,31 @@ describe('1022 開著', () => {
     expect(renderToStaticMarkup(createElement(TrainingCardPrice, { priceFen: null }))).toBe('');
   });
 
-  it('沒有線下服務點；T1、訓練兩張一樣大的插畫卡並排、有底框', async () => {
+  // 使用者 2026-12-27：T1 佔滿一排，下面訓練與体适能兩格；標題放大、兩顆按鈕。
+  it('T1 佔滿一排，下面訓練、体适能並排、有底框；沒有線下服務點', async () => {
     const html = await renderHome('1');
     expect(html).not.toContain('home-card-offline');
     expect(html).not.toContain('线下服务点');
-    expect(html).toMatch(/<div class="grid grid-cols-2 gap-3 border-t border-ledo-line pt-4"><button type="button" id="home-card-t1" class="[^"]*border-\[1\.5px\] border-ledo-line[^"]*">/);
+    expect(html).toMatch(/<button type="button" id="home-card-t1" class="[^"]*w-full[^"]*border-\[1\.5px\] border-ledo-line[^"]*">/);
+    expect(html).toMatch(/<div class="grid grid-cols-2 gap-3"><button type="button" id="home-card-training"/);
     expect(html.match(/aspect-\[4\/3\]/g)).toHaveLength(2);
     // 插畫（使用者 2026-10-27），不是照片
     expect(html).toContain('/ledo/t1-a.jpg');
     expect(html).toContain('/ledo/training.jpg');
     expect(html).not.toContain('/ledo/t1-c.jpg');
     expect(html).not.toContain('/home/home-t1.jpg');
+  });
+
+  it('兩顆按鈕「开始评估」「开始训练」；体适能寫「待上线」、不是按鈕', async () => {
+    const html = await renderHome('1');
+    const at = (x: string) => html.indexOf(x);
+    expect(at('开始评估')).toBeGreaterThan(at('id="home-card-t1"'));
+    expect(at('开始评估')).toBeLessThan(at('id="home-card-training"'));
+    expect(at('开始训练')).toBeGreaterThan(at('id="home-card-training"'));
+    expect(at('id="home-card-fitness"')).toBeGreaterThan(at('开始训练'));
+    expect(html).toMatch(/<div id="home-card-fitness"/);
+    expect(html.slice(at('id="home-card-fitness"'))).toContain('待上线');
+    expect(html.slice(at('id="home-card-fitness"'))).not.toContain('<button');
   });
 
   it('大圖標題與按鈕', async () => {

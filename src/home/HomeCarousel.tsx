@@ -102,7 +102,7 @@ export default function HomeCarousel({ items, fill = false }: { items: HomeMedia
                 ref={el => {
                   videos.current[i] = el;
                 }}
-                className="absolute inset-0 h-full w-full object-cover"
+                className={`absolute inset-0 h-full w-full object-cover ${fill ? 'object-top' : ''}`}
                 src={reached.has(item.id) ? item.url : undefined}
                 poster={item.posterUrl ?? undefined}
                 muted
@@ -114,7 +114,7 @@ export default function HomeCarousel({ items, fill = false }: { items: HomeMedia
                 aria-hidden="true"
               />
             ) : (
-              <img src={item.url} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+              <img src={item.url} alt="" decoding="async" className={`absolute inset-0 h-full w-full object-cover ${fill ? 'object-top' : ''}`} />
             )}
           </button>
         ))}

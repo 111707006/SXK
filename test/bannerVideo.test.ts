@@ -35,6 +35,12 @@ describe('第一次畫出來', () => {
     expect(html).not.toContain('.mp4');
   });
 
+  it('電腦版（fill）的框比 16:9 扁，從上緣對齊，不切到人的頭；手機版不變', () => {
+    const wide = renderToStaticMarkup(createElement(HomeCarousel, { items: [video(1), video(2)], fill: true }));
+    expect(wide.match(/object-top/g)).toHaveLength(2);
+    expect(renderToStaticMarkup(createElement(HomeCarousel, { items: [video(1)] }))).not.toContain('object-top');
+  });
+
   it('還不知道有沒有輪播時，固定示範片只畫封面', () => {
     const html = renderToStaticMarkup(createElement(LedoHomePage, { onOpen: () => {} }));
     expect(html).toMatch(/<video[^>]*id="home-banner-video"[^>]*poster=/);

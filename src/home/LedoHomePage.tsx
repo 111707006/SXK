@@ -158,7 +158,7 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
         <video
           ref={videoRef}
           id="home-banner-video"
-          className="absolute inset-0 h-full w-full object-cover"
+          className={`absolute inset-0 h-full w-full object-cover ${desk ? 'object-top' : ''}`}
           src={demoVideo ? BANNER.video : undefined}
           poster={BANNER.poster}
           muted
@@ -268,7 +268,8 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
       <div id="home-page" className="mx-auto w-full max-w-6xl space-y-5 text-left animate-fade-in">
         <div className="px-1">{greeting}</div>
         <div className="grid grid-cols-12 gap-5">
-          <div className={`${overview ? 'col-span-7' : 'col-span-12'} min-w-0 [&>*]:h-full [&>*]:aspect-auto [&>*]:min-h-[340px]`}>{hero}</div>
+          {/* 短片是 16:9、人的頭都在畫面上緣：高度跟著寬度走，要裁只裁下面（object-top）。 */}
+          <div className={`${overview ? 'col-span-7 aspect-video w-full self-stretch' : 'col-span-12 aspect-[21/9]'} min-w-0 [&>*]:h-full [&>*]:aspect-auto`}>{hero}</div>
           {overview && <div className="col-span-5 flex min-w-0 flex-col gap-5">{overview}</div>}
         </div>
         {assessCards}

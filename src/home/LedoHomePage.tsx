@@ -56,7 +56,8 @@ const CARD_ART_1022: Record<string, string> = {
   t1: LEDO_ART.report,
   t2: LEDO_ART.deepAssessment,
   training: LEDO_ART.training,
-  fitness: LEDO_ART.panel,
+  // 使用者 2026-12-28 給的圖（右緣截圖的圓鈕已裁掉）。
+  fitness: '/ledo/fitness.jpg',
 };
 
 /** 1022 首頁卡片的外框（電腦版白底陰影、手機有底框）。 */
@@ -251,7 +252,7 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
 
               <div id="home-card-fitness" className={`${half} overflow-hidden bg-ledo-field ${desk ? 'rounded-[28px]' : 'rounded-3xl border-[1.5px] border-ledo-line'}`}>
                 <span className={halfArt}>
-                  <img src={CARD_ART_1022.fitness} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover opacity-50" />
+                  <img src={CARD_ART_1022.fitness} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
                 </span>
                 <div className={halfBody}>
                   <h3 className={`${halfTitle} text-ledo-ink-2`}>{WORDING_1022.home.fitnessCard.title}</h3>

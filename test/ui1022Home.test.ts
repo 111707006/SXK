@@ -75,6 +75,7 @@ describe('1022 開著', () => {
     expect(at('id="home-card-fitness"')).toBeGreaterThan(at('开始训练'));
     expect(html).toMatch(/<div id="home-card-fitness"/);
     expect(html.slice(at('id="home-card-fitness"'))).toContain('待上线');
+    expect(html.slice(at('id="home-card-fitness"'))).toContain('/ledo/fitness.jpg');
     expect(html.slice(at('id="home-card-fitness"'))).not.toContain('<button');
   });
 

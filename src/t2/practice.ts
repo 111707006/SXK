@@ -73,7 +73,8 @@ export type Read<T> = { ok: true; value: T } | { ok: false; code: string; error:
 
 const fail = (code: string, error: string): { ok: false; code: string; error: string } => ({ ok: false, code, error });
 
-const ACTIVITY_ID_PATTERN = /^[A-Za-z0-9]{1,8}$/;
+/** 'A017'、'SX-001'（欄位 VARCHAR(8)）。活動在不在由活動庫決定。 */
+const ACTIVITY_ID_PATTERN = /^[A-Za-z0-9-]{1,8}$/;
 
 /**
  * `POST /api/t2/checkins` 的 body：只認 `activityId`。

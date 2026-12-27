@@ -7,14 +7,43 @@
  */
 
 import type { Activity } from '../t2/types';
+import { SX_ACTIVITY_COUNT } from '../t2/activitySeed';
 import { MAX_TARGET_MONTH } from '../utils/activityAdmin';
 
+/** 檔名去掉副檔名、標點與空白，用來跟活動名稱比對。 */
+const plain = (s: string) => s.replace(/[\s\p{P}\p{S}]/gu, '').toLowerCase();
+
+/** 8 歲以上增補冊的編號：`SX-001`、`sx001`、`SX_1`。 */
+function sxIdFromFileName(base: string): string | null {
+  const m = /(?:^|[^A-Za-z])SX[-_ ]?(\d{1,3})(?!\d)/i.exec(base);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return n >= 1 && n <= SX_ACTIVITY_COUNT ? `SX-${String(n).padStart(3, '0')}` : null;
+}
+
 /**
- * 從檔名認活動編號。客戶的檔名可能是 `A001.mp4`、`a1.mp4`、`A001-我们来爬行.mp4`、`001 我们来爬行.mp4`。
+ * 檔名只有數字、沒有 A 或 SX（「001 我们来爬行.mp4」）：A001 與 SX-001 都可能，看檔名裡寫的是哪一支的名稱；
+ * 兩邊都對不上回 null —— 猜錯會把另一支已經上架的示範片蓋掉。
+ */
+function resolveBareNumber(fileName: string, titles: ReadonlyMap<string, string>): string | null | undefined {
+  const m = /^\s*(\d{1,3})(?!\d)(.*)$/.exec(fileName.replace(/\.[^.]+$/, ''));
+  if (!m || /(?:^|[^A-Za-z])(?:A|SX[-_ ]?)\d/i.test(m[2])) return undefined;
+  const no = m[1].padStart(3, '0');
+  const rest = plain(m[2]);
+  const both = [`A${no}`, `SX-${no}`].filter(id => titles.has(id));
+  if (both.length < 2) return both[0];
+  const hit = both.filter(id => rest !== '' && rest.includes(plain(titles.get(id) ?? '')));
+  return hit.length === 1 ? hit[0] : null;
+}
+
+/**
+ * 從檔名認活動編號。增補冊的 `SX-001.mp4` 先認。客戶的檔名可能是 `A001.mp4`、`a1.mp4`、`A001-我们来爬行.mp4`、`001 我们来爬行.mp4`。
  * 認的是「A 加 1–3 位數字」或「開頭 1–3 位數字」，補成三位；認不出、或超過 300 的回 null（畫面列出來請人改檔名）。
  */
 export function activityIdFromFileName(name: string, maxId = 300): string | null {
   const base = name.replace(/\.[^.]+$/, '');
+  const sx = sxIdFromFileName(base);
+  if (sx) return sx;
   const m = /(?:^|[^A-Za-z])[Aa](\d{1,3})(?!\d)/.exec(base) ?? /^\s*(\d{1,3})(?!\d)/.exec(base);
   if (!m) return null;
   const n = Number(m[1]);
@@ -37,9 +66,11 @@ export function monthOptions(): Array<{ value: number; label: string }> {
 
 /**
  * 手冊適齡給的建議目標月齡：適齡區間（`ageMonths`，由手冊適齡原文解析）的中間，取整數。
+ * 「8岁起」這種沒有上限的（增補冊）取起點：中間值會變成十三歲，八歲的孩子就排不到。
  * 只是建議 —— 存進去的永遠是人選的那一個。
  */
-export function suggestedTargetMonth(ageMonths: { min: number; max: number }): number {
+export function suggestedTargetMonth(ageMonths: { min: number; max: number }, ageLabel = ''): number {
+  if (ageLabel.endsWith('起')) return ageMonths.min;
   return Math.min(MAX_TARGET_MONTH, Math.round((ageMonths.min + Math.min(ageMonths.max, MAX_TARGET_MONTH)) / 2));
 }
 
@@ -107,14 +138,17 @@ export interface UploadItem {
  * 一批檔案 → 上傳清單。認不出編號的、活動庫沒有的、同一批裡同一個編號第二次出現的，標 `skipped` 並說明，不上傳。
  * 不是 mp4 的也不上傳（伺服器只收 mp4）。
  */
-export function planUploads(files: ReadonlyArray<File>, existingIds: ReadonlySet<string>): UploadItem[] {
+export function planUploads(files: ReadonlyArray<File>, activities: ReadonlyArray<Pick<Activity, 'id' | 'title'>>): UploadItem[] {
+  const titles = new Map(activities.map(a => [a.id, a.title]));
   const seen = new Set<string>();
   return files.map(file => {
-    const activityId = activityIdFromFileName(file.name);
+    const bare = resolveBareNumber(file.name, titles);
+    const activityId = bare === undefined ? activityIdFromFileName(file.name) : bare;
     const skip = (message: string): UploadItem => ({ file, activityId, status: 'skipped', progress: 0, message });
     if (!/\.mp4$/i.test(file.name)) return skip('只收 mp4 档');
-    if (!activityId) return skip('档名里认不出活动编号（请改成 A001.mp4 这样）');
-    if (!existingIds.has(activityId)) return skip(`活动库里没有 ${activityId}`);
+    if (bare === null) return skip('这个编号有两支活动，请在档名前面写 A 或 SX-（例如 A001.mp4、SX-001.mp4）');
+    if (!activityId) return skip('档名里认不出活动编号（请改成 A001.mp4 或 SX-001.mp4 这样）');
+    if (!titles.has(activityId)) return skip(`活动库里没有 ${activityId}`);
     if (seen.has(activityId)) return skip(`同一批里 ${activityId} 出现了两次，只传第一个`);
     seen.add(activityId);
     return { file, activityId, status: 'waiting', progress: 0, message: null };

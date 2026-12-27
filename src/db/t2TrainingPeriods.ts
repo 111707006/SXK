@@ -15,6 +15,7 @@
  */
 
 import { getPool } from './mysql';
+import { MODULE_TITLES } from '../t2/activitySeed';
 import { DIMENSION_CODES } from '../t2/types';
 import type { DimensionCode } from '../t2/types';
 import type { PeriodAdjustment, PeriodDimension, PeriodPlan, PeriodSlot } from '../t2/trainingPush';
@@ -113,6 +114,9 @@ function parseJson(raw: unknown): unknown {
   }
 }
 
+/** 模組編號照活動庫現有的那一份（手冊 1–15、8 歲以上增補冊 16–24），不另寫一個上限。 */
+const isModuleNo = (x: unknown): boolean => typeof x === 'number' && Object.hasOwn(MODULE_TITLES, x);
+
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isRange = (x: unknown): x is [number, number] =>
   Array.isArray(x) && x.length === 2 && x.every(n => typeof n === 'number' && Number.isFinite(n));
@@ -125,7 +129,7 @@ function dimensionFrom(raw: unknown): PeriodDimension | null {
   if (typeof source !== 'string' || !SOURCES.has(source)) return null;
   if (!isRange(window) || !Array.isArray(monthWindows) || monthWindows.length !== 3 || !monthWindows.every(isRange)) return null;
   if (typeof quota !== 'number' || !Number.isInteger(quota) || quota < 1) return null;
-  if (!Array.isArray(modules) || !modules.every(m => Number.isInteger(m) && m >= 1 && m <= 15)) return null;
+  if (!Array.isArray(modules) || !modules.every(isModuleNo)) return null;
   return raw as unknown as PeriodDimension;
 }
 
@@ -139,7 +143,7 @@ function slotFrom(raw: unknown): PeriodSlot | null {
   if (!isObject(reason) || typeof reason.color !== 'string' || !COLORS.has(reason.color)) return null;
   if (typeof reason.source !== 'string' || !SOURCES.has(reason.source) || !isRange(reason.window)) return null;
   if (typeof reason.relaxed !== 'boolean') return null;
-  if (reason.module !== null && !(Number.isInteger(reason.module) && (reason.module as number) >= 1 && (reason.module as number) <= 15)) return null;
+  if (reason.module !== null && !isModuleNo(reason.module)) return null;
   return raw as unknown as PeriodSlot;
 }
 

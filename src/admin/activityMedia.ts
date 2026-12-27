@@ -147,7 +147,7 @@ export async function saveUpload(
 
 /**
  * 把請求本體存成 `<dir>/activities/<id>.<ext>`。`contentType` 是請求的標頭（不認得的直接 415，一個位元組都不收）。
- * 檔名只由 `activityId` 決定，呼叫端要先確認它符合 `A\d{3}` 且活動庫裡有。
+ * 檔名只由 `activityId` 決定，呼叫端要先確認它符合 `ACTIVITY_ID_PATTERN` 且活動庫裡有。
  */
 export async function saveActivityMedia(
   body: Readable,

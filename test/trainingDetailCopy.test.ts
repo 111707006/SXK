@@ -22,20 +22,21 @@ import type { ModuleNo } from '../src/t2/types';
  */
 
 /**
- * `MODULE_TITLES` 裡出現的繁體字 → 簡體（逐字對照，只列這 15 個名稱用得到的）。
+ * `MODULE_TITLES` 裡出現的繁體字 → 簡體（逐字對照，只列這 24 個名稱用得到的）。
  * 這張表是這支測試自己的真相來源：它不從 `MODULE_TITLES_SC` 推，推出來的就等於拿程式驗程式。
  */
 const T2S: Record<string, string> = {
   體: '体', 動: '动', 與: '与', 協: '协', 調: '调', 氣: '气', 來: '来', 畫: '画', 寫: '写',
   聽: '听', 應: '应', 詞: '词', 彙: '汇', 說: '说', 認: '认', 識: '识', 緒: '绪', 麼: '么',
   辦: '办', 專: '专', 憶: '忆', 決: '决', 題: '题', 腦: '脑', 記: '记', 話: '话', 問: '问',
+  階: '阶', 執: '执', 覺: '觉', 統: '统', 適: '适', 達: '达', 學: '学', 習: '习', 敘: '叙', 節: '节', 參: '参', 別: '别',
 };
 
 describe('模組名（詳情標題「{標題} · {模組名} · {亲子}」）', () => {
-  it('15 個模組都有簡體名，逐字對得上 activitySeed 的繁體 MODULE_TITLES', () => {
+  it('24 個模組都有簡體名，逐字對得上 activitySeed 的繁體 MODULE_TITLES', () => {
     const numbers = Object.keys(MODULE_TITLES).map(Number).sort((a, b) => a - b);
     expect(Object.keys(MODULE_TITLES_SC).map(Number).sort((a, b) => a - b)).toEqual(numbers);
-    expect(numbers).toHaveLength(15);
+    expect(numbers).toHaveLength(24);
     for (const n of numbers as ModuleNo[]) {
       const expected = [...MODULE_TITLES[n]].map(ch => T2S[ch] ?? ch).join('');
       expect(MODULE_TITLES_SC[n], `模組 ${n}`).toBe(expected);

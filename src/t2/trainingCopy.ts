@@ -339,7 +339,7 @@ export const EXPERT_SHEET = {
 // ── 活動詳情（§3.3，票 7） ──────────────────────────────────────────────
 
 /**
- * 15 個模組的簡體名（詳情標題的「{模組名}」）。`activitySeed.ts` 的 `MODULE_TITLES` 是繁體（後台與
+ * 24 個模組的簡體名（詳情標題的「{模組名}」）。`activitySeed.ts` 的 `MODULE_TITLES` 是繁體（後台與
  * 規格用），家長端要簡體；客戶手冊抽出來的內容（`activityContent.ts`）沒有模組名，所以在這裡另放一份，
  * `test/trainingDetailCopy.test.ts` 逐字對 `MODULE_TITLES` 釘住兩份一一對應。
  */
@@ -359,6 +359,15 @@ export const MODULE_TITLES_SC: Readonly<Record<ModuleNo, string>> = {
   13: '专心与记忆',
   14: '看与想',
   15: '动脑与解决问题',
+  16: '高阶认知',
+  17: '执行功能',
+  18: '注意力与工作记忆',
+  19: '感觉统合与感官适配',
+  20: '情绪识别与表达',
+  21: '学习技巧',
+  22: '叙事能力',
+  23: '自我调节',
+  24: '动作适配与日常参与',
 };
 
 /** 詳情標題：「我们来爬行 · 身体动一动 · 亲子」。手冊沒填的那一段不出。 */
@@ -733,7 +742,8 @@ export function activityNo(id: string): string {
   return m ? m[1] : id;
 }
 
-const MODULE_NUMERALS = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五'];
+const MODULE_NUMERALS = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五',
+  '十六', '十七', '十八', '十九', '二十', '二十一', '二十二', '二十三', '二十四'];
 
 /** 片庫的組標題：「模组一 · 身体动一动」（模組名是票 7 的 `MODULE_TITLES_SC`）。 */
 export function moduleHeading(no: ModuleNo): string {

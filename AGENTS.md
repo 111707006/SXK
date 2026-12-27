@@ -267,6 +267,11 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 > 护栏：`test/activitiesAdmin.http.test.ts`、`test/activitiesAdmin.structure.test.ts`（唯一的 POST 是 `/activities/import`）、
 > `test/activityAdmin.test.ts`、`test/activityGuide.test.ts`。
 >
+> 8 岁以上增补册（客户 2026-12-27，135 支，`SX-001`–`SX-135`，模组 16–24＝增补册的九个维度，各 15 支）：来源 `NEWT2/森心康_居家训练影片脚本增补册_8岁以上_135支.docx`，
+> `scripts/t2-extract-sx-activities.ts`（`--check` 只比对）印出迁移 `deploy/migrations/2026-12-27-sx-activities.sql` 的 INSERT（重跑不覆盖）。「关注对象」是诊断名称，不进活动库；
+> 「旁白／镜头拍／字幕／衔接」留在 docx。「边做边说」用的是「成人说」。模组 → 维度的对法（`DIM_MOD`、`MODULE_DIMENSIONS`）是暂采。
+> 示范片由后台「示范片与标签」上传（档名 `SX-001.mp4`）；没有片子的不进片库、不推；孩子没到起龄的不推（`pushPool`）。护栏：`test/sxActivities.test.ts`。
+>
 > 活动内容（Keep 规格 K02／K03，2026-09-23）：手册每张卡的原文（`age_label` 到 `deeper`）、影片导引脚本（`guide`，2026-10-06 起 300 支都有，来源是脚本总册；人物配置 A017／A030／A040 取脚本，由 `2026-10-07-activity-people.sql` 改；分镜旁白可以空；
 > 形状见 `src/t2/types.ts` 的 `ActivityGuide`）与示范片封面／片长（`poster_url`／`video_seconds`，这份只加栏位，下一段的迁移才填）
 > 由 `deploy/migrations/2026-09-23-activity-content.sql` 加栏位并写入；**可重跑**：文字与 `guide` 只填 NULL、

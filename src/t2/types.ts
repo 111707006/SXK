@@ -291,8 +291,13 @@ export interface RedoNote {
   daysSinceLast: number;
 }
 
-/** 客戶的 15 個活動模組（§7.2）。編號 001–020 是模組 1，以此類推：`ceil(編號 / 20)`。 */
-export type ModuleNo = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
+/**
+ * 活動模組。1–15 是客戶手冊的 15 個（§7.2），編號 A001–A020 是模組 1，以此類推：`ceil(編號 / 20)`；
+ * 16–24 是 8 歲以上增補冊（客戶 2026-12-27）的九個維度，SX-001–SX-015 是模組 16，每個 15 支。
+ */
+export type ModuleNo =
+  | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15
+  | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24;
 
 /**
  * 一則分解步驟：一句指令，圖選填，順序即照著做的順序。
@@ -364,7 +369,7 @@ export interface ActivityGuide {
  * 只填 `NULL`，所以清掉的不會被填回來（`deploy/migrations/2026-09-23-activity-content.sql`）。
  */
 export interface Activity {
-  /** 沿用原型 `ACT300` 的編號，`'A017'`。 */
+  /** 沿用原型 `ACT300` 的編號，`'A017'`；8 歲以上增補冊照客戶的編號，`'SX-001'`。 */
   id: string;
   title: string;
   moduleNo: ModuleNo;

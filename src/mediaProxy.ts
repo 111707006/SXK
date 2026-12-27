@@ -22,7 +22,7 @@ import type { ReadableStream as WebReadableStream } from 'stream/web';
 import type express from 'express';
 
 /** 允許代理的路徑（相對於 `/media` 掛載點）。 */
-export const MEDIA_PROXY_PATH = /^\/activities\/A\d{3}\.(mp4|jpg)$/;
+export const MEDIA_PROXY_PATH = /^\/activities\/(?:A|SX-)\d{3}\.(mp4|jpg)$/;
 
 const FORWARD_REQUEST_HEADERS = ['range', 'if-none-match', 'if-modified-since'] as const;
 const FORWARD_RESPONSE_HEADERS = [

@@ -247,7 +247,7 @@ export default function ActivitiesPanel({ onError }: { onError: (view: AdminErro
   return (
     <Panel
       title="活动库"
-      description="300 支活动由种子写入，内容团队在这里逐支补「目标月龄」（做得到的孩子的发展月龄）与「练什么」标签。没填目标月龄的活动配不到任何孩子——这一页就是让人看见还差多少。不再用的活动请「停用」，没有删除。"
+      description="活动由系统写入（手册 300 支、8 岁以上增补 135 支），内容团队在这里逐支补「目标月龄」（做得到的孩子的发展月龄）与「练什么」标签。没填目标月龄的活动配不到任何孩子——这一页就是让人看见还差多少。不再用的活动请「停用」，没有删除。"
     >
       {/* 放在載入狀態之外：匯入完重新讀列表時畫面會轉一下圈，匯入結果不能跟著消失。 */}
       <ImportBox
@@ -818,7 +818,7 @@ function Editor({
         <GuideEditor guide={draft.guide} onChange={guide => onPatch({ guide })} />
       ) : (
         // 後台不新增腳本：腳本是客戶交的（總冊 300 支都有），由抽取腳本寫進內容遷移。沒有的是內容遷移還沒跑。
-        <p className="mt-4 text-[11px] text-brand-charcoal/45">这支没有影片导引脚本（客户的 300 支都有；没有的是内容迁移还没跑）。</p>
+        <p className="mt-4 text-[11px] text-brand-charcoal/45">这支没有影片导引脚本（客户给的都有；没有的是内容迁移还没跑）。</p>
       )}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-3">

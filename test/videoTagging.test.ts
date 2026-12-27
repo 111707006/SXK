@@ -29,11 +29,15 @@ describe('檔名認編號', () => {
     ['001 我们来爬行.mp4', 'A001'],
     ['42.mp4', 'A042'],
     ['示范 A300.mp4', 'A300'],
+    ['SX-001.mp4', 'SX-001'],
+    ['SX-135 自己安排明天的随身包.mp4', 'SX-135'],
+    ['sx7.mp4', 'SX-007'],
+    ['成片_SX_016.mp4', 'SX-016'],
   ])('%s → %s', (name, id) => {
     expect(activityIdFromFileName(name)).toBe(id);
   });
 
-  it.each(['我们来爬行.mp4', 'A301.mp4', 'A000.mp4', 'IMG_2026.mp4', 'A1234.mp4'])('%s 認不出', name => {
+  it.each(['我们来爬行.mp4', 'A301.mp4', 'A000.mp4', 'IMG_2026.mp4', 'A1234.mp4', 'SX-136.mp4', 'SX-000.mp4'])('%s 認不出', name => {
     expect(activityIdFromFileName(name)).toBeNull();
   });
 });
@@ -54,6 +58,8 @@ describe('月齡', () => {
   it('建議值取手冊適齡區間的中間，不超過 216', () => {
     expect(suggestedTargetMonth({ min: 18, max: 24 })).toBe(21);
     expect(suggestedTargetMonth({ min: 72, max: 999 })).toBe(144);
+    // 「10岁起」沒有上限：建議值是起點
+    expect(suggestedTargetMonth({ min: 120, max: 180 }, '10岁起')).toBe(120);
   });
 
   it('300 支的建議值都落在 0–216', () => {
@@ -92,7 +98,7 @@ describe('一批上傳的清單', () => {
   it('認不出、不是 mp4、活動庫沒有、同批重複 → 不上傳並說明', () => {
     const items = planUploads(
       [file('A001.mp4'), file('A001 again.mp4'), file('cat.mp4'), file('A002.mov'), file('A299.mp4')],
-      new Set(['A001', 'A002']),
+      [act({ id: 'A001' }), act({ id: 'A002' })],
     );
     expect(items.map(i => [i.activityId, i.status])).toEqual([
       ['A001', 'waiting'],
@@ -102,6 +108,26 @@ describe('一批上傳的清單', () => {
       ['A299', 'skipped'],
     ]);
     expect(items.every(i => i.status === 'waiting' || i.message)).toBe(true);
+  });
+
+  it('只有數字的檔名：A 與 SX 都有這個編號時看名稱，對不上就不上傳（不能蓋掉另一支的片）', () => {
+    const library = [
+      act({ id: 'A001', title: '我们来爬行' }),
+      act({ id: 'SX-001', title: '两条路哪条赶得上' }),
+      act({ id: 'A200', title: '一起收玩具' }),
+    ];
+    const items = planUploads(
+      [file('001 我们来爬行.mp4'), file('001-两条路，哪条赶得上.mp4'), file('001.mp4'), file('200.mp4'), file('SX-001.mp4')],
+      library,
+    );
+    expect(items.map(i => [i.activityId, i.status])).toEqual([
+      ['A001', 'waiting'],
+      ['SX-001', 'waiting'],
+      [null, 'skipped'],
+      ['A200', 'waiting'],
+      ['SX-001', 'skipped'], // 同一批第二次
+    ]);
+    expect(items[2].message).toContain('SX-001.mp4');
   });
 });
 

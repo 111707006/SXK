@@ -174,7 +174,7 @@ function BulkUpload({ activities, onUploaded }: { activities: Activity[]; onUplo
   const input = useRef<HTMLInputElement>(null);
 
   async function start(files: File[]) {
-    const planned = planUploads(files, new Set(activities.map(a => a.id)));
+    const planned = planUploads(files, activities);
     setItems(planned);
     setRunning(true);
     const set = (i: number, change: Partial<UploadItem>) => setItems(prev => prev.map((x, j) => (j === i ? { ...x, ...change } : x)));
@@ -201,7 +201,7 @@ function BulkUpload({ activities, onUploaded }: { activities: Activity[]; onUplo
           <Upload size={14} /> 一次上传很多支
         </Button>
         <span className="text-xs text-brand-charcoal/60">
-          可以一次选好几个 mp4。档名要有活动编号，例如「A001.mp4」或「001 我们来爬行.mp4」；同一个编号再传一次会换掉旧的。
+          可以一次选好几个 mp4。档名要有活动编号，例如「A001.mp4」；8 岁以上增补的是「SX-001.mp4」。同一个编号再传一次会换掉旧的。
         </span>
         <input
           ref={input}
@@ -252,7 +252,7 @@ function Workbench({ activity, onSaved, onNext }: { activity: Activity; onSaved:
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [uploading, setUploading] = useState<number | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const suggestion = suggestedTargetMonth(activity.ageMonths);
+  const suggestion = suggestedTargetMonth(activity.ageMonths, activity.ageLabel);
   const dirty = targetMonth !== activity.targetMonth || targets.length !== activity.targets.length || targets.some(t => !activity.targets.includes(t));
 
   async function save(thenNext: boolean) {

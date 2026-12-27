@@ -40,7 +40,7 @@ import type { ActivityTag, FindingTag } from '../t2/findingTags';
 import { DIMENSION_CODES } from '../t2/types';
 import type { Activity, ActivityStep, DimensionCode, ModuleNo } from '../t2/types';
 import type { ActivityGuide } from '../t2/types';
-import { moduleNoOf, parseAgeRange } from '../t2/activitySeed';
+import { moduleOfActivityId, parseAgeRange } from '../t2/activitySeed';
 import { isAllowedAssetUrl, assetUrlError } from './assetUrl';
 import { readSteps } from './activitySteps';
 import { readGuide } from './activityGuide';
@@ -316,10 +316,10 @@ function readUrl(raw: unknown, what: string): { ok: true; url: string | null } |
 // ══════════════════════════════════════════════
 
 /**
- * 活動編號：一個大寫字母加 3–7 位數字（種子是 'A001'–'A300'，欄位是 VARCHAR(8)）。
+ * 活動編號：一個大寫字母加 3–7 位數字（種子是 'A001'–'A300'），或 8 歲以上增補冊的 'SX-001'–'SX-135'。欄位是 VARCHAR(8)。
  * PATCH 的路由與匯入共用這一份。
  */
-export const ACTIVITY_ID_PATTERN = /^[A-Z]\d{3,7}$/;
+export const ACTIVITY_ID_PATTERN = /^(?:[A-Z]\d{3,7}|SX-\d{3})$/;
 
 /** 一次匯入的列數上限。活動庫 300 支一次要收得下；再多就不是這份活動庫的表了。 */
 export const MAX_IMPORT_ROWS = 500;
@@ -414,15 +414,6 @@ function isImportField(field: string): boolean {
   return field === 'id' || field === 'moduleNo' || (PATCH_KEYS as ReadonlyArray<string>).includes(field);
 }
 
-/** `'A017'` → 1；編號不在 1–300 回 `null`（`moduleNoOf` 丟例外的那一段）。 */
-function moduleOfId(id: string): ModuleNo | null {
-  try {
-    return moduleNoOf(Number(id.slice(1)));
-  } catch {
-    return null;
-  }
-}
-
 type ImportRowResult =
   | { ok: true; id: string; patch: ActivityPatch }
   | { ok: false; id?: string; error: string };
@@ -447,15 +438,15 @@ function readImportRow(fields: unknown, existingIds: ReadonlySet<string>): Impor
   if (!existingIds.has(id)) return { ok: false, id, error: `活动库里没有「${id}」。汇入只更新已有的活动，不新增。` };
 
   // 模組由編號算出（§7.2）。這一欄存在只為了對帳：對不上多半是整張表錯位，寧可擋下。
-  const expectedModule = moduleOfId(id);
+  const expectedModule = moduleOfActivityId(id);
   if (!('moduleNo' in fields)) return { ok: false, id, error: '缺少模组 moduleNo。' };
   if (fields.moduleNo !== expectedModule) {
     return {
       ok: false,
       id,
       error: expectedModule === null
-        ? `「${id}」的编号不在 1–300，算不出模组。`
-        : `模组 moduleNo 对不上：「${id}」在模组 ${expectedModule}（ceil(编号 ÷ 20)），这一列写的是「${String(fields.moduleNo)}」。整张表是不是错位了？`,
+        ? `「${id}」的编号不在 A001–A300 或 SX-001–SX-135，算不出模组。`
+        : `模组 moduleNo 对不上：「${id}」在模组 ${expectedModule}，这一列写的是「${String(fields.moduleNo)}」。整张表是不是错位了？`,
     };
   }
 

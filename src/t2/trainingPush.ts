@@ -20,6 +20,7 @@
  */
 
 import { DIM_MOD, OFFSET, ageKeyOf } from './activityMatch';
+import { MODULE_COUNT } from './activitySeed';
 import { tagDimension, type ActivityTag } from './findingTags';
 import { DIMENSION_CODES } from './types';
 import type { Activity, Band, DimensionCode, DimensionFinding, ModuleNo, T1Flag } from './types';
@@ -326,10 +327,17 @@ export function assertPushChildTagsSwitch(childTags: boolean, tags: boolean): vo
   if (childTags && !tags) throw new Error('TRAINING_PUSH_CHILD_TAGS=1 需要同時設 TRAINING_PUSH_TAGS=1（孩子的細項只對得到貼過標籤的活動）');
 }
 
-/** 可以排的活動：啟用的；示範片模式與標籤模式只要有示範片的。 */
-export function pushPool(library: ReadonlyArray<Activity>, mode: { sampleOnly?: boolean; tagged?: boolean }): Activity[] {
+/**
+ * 可以排的活動：啟用的；示範片模式與標籤模式只要有示範片的。
+ *
+ * 帶了孩子的月齡時，8 歲以上增補冊（客戶 2026-12-27，模組 16 以後）還沒到起齡的一律不排：片子不夠時「放寬」會往上找，
+ * 四歲的孩子就會排到「10岁起」的活動。手冊那 300 支的放寬照舊（暫採 P-1）。
+ */
+export function pushPool(library: ReadonlyArray<Activity>, mode: { sampleOnly?: boolean; tagged?: boolean; ageMonth?: number }): Activity[] {
   const videoOnly = mode.sampleOnly === true || mode.tagged === true;
-  return library.filter(a => a.active && (!videoOnly || a.videoUrl !== null));
+  const { ageMonth } = mode;
+  const tooYoung = (a: Activity) => ageMonth !== undefined && a.moduleNo > MODULE_COUNT && ageMonth < a.ageMonths.min;
+  return library.filter(a => a.active && (!videoOnly || a.videoUrl !== null) && !tooYoung(a));
 }
 
 const byIdAsc = (a: Activity, b: Activity) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -525,7 +533,7 @@ export function planPeriod(input: PlanPeriodInput): PeriodPlan {
     };
   });
 
-  const pool = pushPool(library, { sampleOnly, tagged });
+  const pool = pushPool(library, { sampleOnly, tagged, ageMonth });
   const childList = tagged && input.childTags ? [...new Set(input.childTags)] : null;
   const childTags = childList ? new Set(childList) : undefined;
   const manualAge = tagged && input.manualAge === true;
@@ -643,6 +651,7 @@ export function replaceInactive(plan: PeriodPlan, week: number, library: Readonl
   // 還排得進來的＝在這一期的候選池裡：啟用的；示範片／標籤模式另外要有示範片（後台下架一支片，那一格照樣補位）
   const pool = pushPool(library, { sampleOnly: plan.sampleOnly, tagged });
   const poolIds = new Set(pool.map(a => a.id));
+  const fillPool = pushPool(library, { sampleOnly: plan.sampleOnly, tagged, ageMonth: plan.ageMonth });
   const usable = (id: string | null) => id === null || poolIds.has(id);
   if (slots.every(s => usable(s.activityId))) return plan;
 
@@ -651,7 +660,7 @@ export function replaceInactive(plan: PeriodPlan, week: number, library: Readonl
   const nextSlots = slots.map(s => {
     if (usable(s.activityId)) return s;
     const d = plan.dimensions.find(x => x.dimension === s.dimension)!;
-    const next = candidatesFor(s.dimension, d.monthWindows[m], pool, { sampleOnly: plan.sampleOnly, tagged, childTags: childTagSet(plan), manualAge: plan.manualAge === true }).find(c => !used.has(c.activity.id));
+    const next = candidatesFor(s.dimension, d.monthWindows[m], fillPool, { sampleOnly: plan.sampleOnly, tagged, childTags: childTagSet(plan), manualAge: plan.manualAge === true }).find(c => !used.has(c.activity.id));
     if (next) used.add(next.activity.id);
     return {
       ...s,

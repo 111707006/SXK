@@ -26,7 +26,7 @@ import { T1_AGE_RANGE } from '../t1Data';
 import { ACT300 } from './act300';
 import type { Activity, DimensionCode, ModuleNo } from './types';
 
-/** 一個模組 20 支，300 支 15 個模組（§7.2）。 */
+/** 手冊那 300 支：一個模組 20 支，15 個模組（§7.2）。增補冊的在 `SX_*`。 */
 export const ACTIVITIES_PER_MODULE = 20;
 export const ACTIVITY_COUNT = 300;
 export const MODULE_COUNT = 15;
@@ -48,6 +48,16 @@ export const MODULE_TITLES: Readonly<Record<ModuleNo, string>> = {
   13: '專心與記憶',
   14: '看與想',
   15: '動腦與解決問題',
+  // 8 歲以上增補冊的九個維度（客戶 2026-12-27）
+  16: '高階認知',
+  17: '執行功能',
+  18: '注意力與工作記憶',
+  19: '感覺統合與感官適配',
+  20: '情緒識別與表達',
+  21: '學習技巧',
+  22: '敘事能力',
+  23: '自我調節',
+  24: '動作適配與日常參與',
 };
 
 /**
@@ -72,6 +82,16 @@ export const MODULE_DIMENSIONS: Readonly<Record<ModuleNo, ReadonlyArray<Dimensio
   13: ['COG', 'ATT', 'LEARN'],
   14: ['COG', 'ATT', 'LEARN'],
   15: ['COG', 'ATT', 'LEARN'],
+  // 增補冊的九個維度對到站上九個方面（暫採：各取最貼近的，客戶貼了「练什么」標籤之後以標籤為準）
+  16: ['COG'],
+  17: ['ATT'],
+  18: ['ATT'],
+  19: ['SEN'],
+  20: ['EMO'],
+  21: ['LEARN'],
+  22: ['LANG'],
+  23: ['EMO'],
+  24: ['MOT', 'ADL'],
 };
 
 /** 「全龄」：0 到平台服務的最大月齡。上限不是發明的，是平台自己的。 */
@@ -88,6 +108,23 @@ export function moduleNoOf(no: number): ModuleNo {
   return Math.ceil(no / ACTIVITIES_PER_MODULE) as ModuleNo;
 }
 
+/** 8 歲以上增補冊（客戶 2026-12-27）：SX-001–SX-135，九個模組（16–24）各 15 支。 */
+export const SX_ACTIVITY_COUNT = 135;
+export const SX_PER_MODULE = 15;
+
+/** 活動 id → 模組：`'A017'` → 1、`'SX-016'` → 17；不在範圍裡的回 null。 */
+export function moduleOfActivityId(id: string): ModuleNo | null {
+  const a = /^A(\d{3})$/.exec(id);
+  if (a) {
+    const no = Number(a[1]);
+    return no >= 1 && no <= ACTIVITY_COUNT ? moduleNoOf(no) : null;
+  }
+  const sx = /^SX-(\d{3})$/.exec(id);
+  if (!sx) return null;
+  const no = Number(sx[1]);
+  return no >= 1 && no <= SX_ACTIVITY_COUNT ? ((MODULE_COUNT + Math.ceil(no / SX_PER_MODULE)) as ModuleNo) : null;
+}
+
 /** 編號 → id：`17 → 'A017'`（§7.1「沿用 ACT300 編號」）。 */
 export function activityIdOf(no: number): string {
   if (!Number.isInteger(no) || no < 1 || no > ACTIVITY_COUNT) {
@@ -102,6 +139,8 @@ export function activityIdOf(no: number): string {
  */
 const RANGE = /^(\d+)(个月|岁)?[–-](\d+)(个月|岁)$/;
 const ALL_AGES_TEXT = /^全龄(?:／收官)?$/;
+/** 「8岁起」（增補冊）：沒有上限，上限取平台服務的最大月齡。 */
+const FROM_AGE = /^(\d+)岁起$/;
 
 /**
  * 適齡字串 → 月齡區間。**解析不了就丟例外**，沒有預設值。
@@ -112,6 +151,12 @@ const ALL_AGES_TEXT = /^全龄(?:／收官)?$/;
 export function parseAgeRange(text: string): { min: number; max: number } {
   const s = text.trim();
   if (ALL_AGES_TEXT.test(s)) return { ...ALL_AGES };
+  const from = FROM_AGE.exec(s);
+  if (from) {
+    const min = Number(from[1]) * 12;
+    if (min >= ALL_AGES.max) throw new Error(`適齡起點不小於平台上限：「${text}」`);
+    return { min, max: ALL_AGES.max };
+  }
 
   const m = RANGE.exec(s);
   if (!m) throw new Error(`看不懂的適齡字串：「${text}」`);

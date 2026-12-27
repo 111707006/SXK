@@ -59,17 +59,17 @@ import type { Activity, Band, DimensionCode, DimensionFinding, ModuleNo, T2Findi
 export type AgeKey = '<12' | '12-36' | '36-72' | '72+';
 export const AGE_KEYS: ReadonlyArray<AgeKey> = ['<12', '12-36', '36-72', '72+'];
 
-/** 維度 → 模組（§7.2 `DIM_MOD`，原樣）。配對只看這張表，不看 `Activity.dimensions`。 */
+/** 維度 → 模組（§7.2 `DIM_MOD`，原樣；16 以後是 8 歲以上增補冊，對法同 `MODULE_DIMENSIONS`，暫採）。配對只看這張表，不看 `Activity.dimensions`。 */
 export const DIM_MOD: Readonly<Record<DimensionCode, ReadonlyArray<ModuleNo>>> = {
-  MOT: [1, 2, 3, 4, 5],
-  SEN: [2, 3, 5, 11, 14],
-  COG: [7, 12, 13, 14, 15],
-  LEARN: [2, 5, 9, 12, 13, 14, 15],
-  ATT: [7, 9, 13, 14, 15],
-  LANG: [7, 8, 9, 11],
+  MOT: [1, 2, 3, 4, 5, 24],
+  SEN: [2, 3, 5, 11, 14, 19],
+  COG: [7, 12, 13, 14, 15, 16],
+  LEARN: [2, 5, 9, 12, 13, 14, 15, 21],
+  ATT: [7, 9, 13, 14, 15, 17, 18],
+  LANG: [7, 8, 9, 11, 22],
   SOC: [7, 9, 12, 15],
-  EMO: [9, 10, 11, 12, 15],
-  ADL: [3, 5, 6, 9, 12, 15],
+  EMO: [9, 10, 11, 12, 15, 20, 23],
+  ADL: [3, 5, 6, 9, 12, 15, 24],
 };
 
 /**

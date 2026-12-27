@@ -141,3 +141,12 @@ describe('推送：片子上架之後才排得到', () => {
     expect(pushed(60, [withClip('SX-002')]).size).toBe(0);
   });
 });
+
+it('nginx：SX 編號的示範片、封面、步驟圖上傳也放寬上限（不然正式站回 413）', () => {
+  const conf = readFileSync('deploy/nginx.conf', 'utf8');
+  const rule = /location ~ "(\^\/api\/admin\/activities\/[^"]+)"/.exec(conf)![1];
+  for (const p of ['A001/video', 'SX-001/video', 'SX-135/poster', 'SX-002/steps/1/image']) {
+    expect(new RegExp(rule).test(`/api/admin/activities/${p}`), p).toBe(true);
+  }
+  expect(new RegExp(rule).test('/api/admin/activities/SX-001')).toBe(false);
+});

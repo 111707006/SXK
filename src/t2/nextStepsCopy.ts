@@ -26,7 +26,7 @@ export const NEXT_STEP_BLURB: Readonly<Record<NextStepOption, string>> = {
 };
 
 export const NEXT_STEP_RECOMMENDED = '推荐';
-export const NEXT_STEP_SOON = '即将开放';
+export const NEXT_STEP_SOON = '待上线';
 export const NEXT_STEP_TO_FORMS = '继续做问卷';
 
 const NOTICE_FACT = '报告最上方有几句话，建议先和专业人员聊一聊。';

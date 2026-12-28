@@ -65,10 +65,10 @@ describe('大框', () => {
     expect(button(html, id)).toContain('推荐');
   });
 
-  it('体适能还没開放：寫「即将开放」、不能按、不標推荐', () => {
+  it('体适能还没開放：寫「待上线」、不能按、不標推荐', () => {
     const html = render(entry('fitness', { ATT: 'refer' }), ACTIONS);
     expect(button(html, 'fitness')).toMatch(/disabled=""/);
-    expect(button(html, 'fitness')).toContain('即将开放');
+    expect(button(html, 'fitness')).toContain('待上线');
     expect(box(html)).not.toContain('推荐');
     expect(box(html)).toContain('这次有 1 个方面需要较多支持：注意力与执行。');
   });
@@ -77,7 +77,7 @@ describe('大框', () => {
     fitness = { state: 'open', open: () => {} };
     const html = render(entry('fitness', { ATT: 'refer' }), ACTIONS);
     expect(button(html, 'fitness')).toContain('推荐');
-    expect(button(html, 'fitness')).not.toMatch(/disabled=""|即将开放/);
+    expect(button(html, 'fitness')).not.toMatch(/disabled=""|待上线/);
   });
 
   it('先補齊：寫還有哪幾個方面、有回問卷的按鈕，不標推荐；其他結果沒有那顆', () => {

@@ -18,7 +18,7 @@ const GLOBAL: AdminIdentityView = { ...base, role: 'global_admin' };
 const MEMBER: AdminIdentityView = { ...base, role: 'company_member', companyId: 1 };
 const SOLO: AdminIdentityView = { ...MEMBER, referrer: true };
 const REFERRER: AdminIdentityView = { ...base, role: 'referrer' };
-const A: AdminCenterShape = { multiCompany: true, projectA: true, serviceRelations: true, trainingStatus: true, mall: true };
+const A: AdminCenterShape = { multiCompany: true, projectA: true, serviceRelations: true, trainingStatus: true };
 const B: AdminCenterShape = { multiCompany: true, siteMedia: true };
 const ADULT: AdminCenterShape = { multiCompany: true, adhd: true };
 const labels = (who: AdminIdentityView, shape: AdminCenterShape, unitsMerged = false) =>

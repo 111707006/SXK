@@ -30,7 +30,6 @@ export const SECTION_OF: Record<AdminTabId, SectionId> = {
   videos: 'content',
   activities: 'content',
   homeMedia: 'content',
-  mallProducts: 'content',
 
   adminUsers: 'settings',
   legal: 'settings',

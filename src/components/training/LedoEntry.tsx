@@ -173,7 +173,7 @@ function Entry1103() {
               type="button"
               id={`training-faq-${i}`}
               onClick={() => nav.openSheet({ kind: 'faq', index: i })}
-              className="flex min-h-[88px] flex-col rounded-2xl bg-white p-3.5 text-left cursor-pointer transition active:scale-[0.98]"
+              className="flex min-h-[88px] flex-col rounded-2xl bg-ledo-stage p-3.5 text-left cursor-pointer transition active:scale-[0.98]"
             >
               <span className="text-xs text-ledo-ink-2">{q.sub}</span>
               <span className="mt-0.5 text-base font-bold leading-snug text-ledo-ink">{q.main}</span>

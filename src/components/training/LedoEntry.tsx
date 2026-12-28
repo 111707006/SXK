@@ -249,7 +249,8 @@ function Entry1103() {
 
   return (
     <div className="space-y-4" data-testid="training-entry">
-      {entryHead}{entryHero}{entryFaq}{entryWeek}{entryLast}{entryPrep}
+      {/* 本週的活動在前、「四件事」在後（使用者 2026-12-28）：手機一進來就看得到要練什麼 */}
+      {entryHead}{entryHero}{entryWeek}{entryLast}{entryPrep}{entryFaq}
       {entryBanner}
     </div>
   );

@@ -55,5 +55,7 @@ describe('1022 的入口', () => {
     expect(entry).toContain('ENTRY_1103.subtitle');
     expect(entry).toContain('id="training-faq"');
     expect(entry).toContain('id="training-last-week"');
+    // 手機：本週的活動在「四件事」前面（使用者 2026-12-28）
+    expect(entry).toContain('{entryHead}{entryHero}{entryWeek}{entryLast}{entryPrep}{entryFaq}');
   });
 });

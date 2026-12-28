@@ -127,14 +127,15 @@ export default function TrainingPanel({
         )}
 
         {data && (
-          <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6" role="group" aria-label="按状态筛选">
+          // 格數不固定（4–7 格，`tilesFor`）：寬螢幕有幾格就分幾欄、排成一排；手機兩欄，多出來的那一格佔滿整排。
+          <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none" role="group" aria-label="按状态筛选">
             {tilesFor(data.counts, data.freeAccess, filter).map(t => (
               <button
                 key={t.filter}
                 type="button"
                 aria-pressed={filter === t.filter}
                 onClick={() => pick(t.filter)}
-                className={`rounded-2xl border px-3 py-2.5 text-left transition ${
+                className={`rounded-2xl border px-3 py-2.5 text-left transition last:odd:col-span-2 sm:last:odd:col-span-1 ${
                   filter === t.filter ? 'border-brand-forest bg-brand-forest text-white' : 'border-brand-stone bg-white text-brand-charcoal hover:bg-brand-cream'
                 }`}
               >

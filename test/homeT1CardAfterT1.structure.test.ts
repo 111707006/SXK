@@ -19,8 +19,8 @@ describe('1022 首頁的 T1、T2 卡與訓練卡', () => {
     expect(HOME_TRAINING_CARD_1022.target).toBe('training');
   });
 
-  it('T2 卡：做過 T1 → goToT2Entrance，沒做 → 評估面板', () => {
-    expect(body).toMatch(/if \(step\.view === 't2'\) \{\s*if \(completedScores\.some\(s => s\.tierId === 'T1'\)\) goToT2Entrance\(\);\s*else \{ setCurrentView\('dashboard'\);/);
+  it('T2 卡：做過 T1 → openDeepAssessment，沒做 → 評估面板', () => {
+    expect(body).toMatch(/if \(step\.view === 't2'\) \{\s*if \(completedScores\.some\(s => s\.tierId === 'T1'\)\) openDeepAssessment\(\);\s*else \{ setCurrentView\('dashboard'\);/);
   });
 
   it('T1 卡不再被帶去 T2 入口', () => {

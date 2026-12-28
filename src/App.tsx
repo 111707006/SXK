@@ -475,7 +475,7 @@ export default function App() {
     // 1022 首頁的 T2 卡（簡報 11/03 第 13 頁，使用者 2026-11-06）：做過 T1 → 即時報告上的 T2 購買區；
     // 還沒做 → 先到評估面板做 T1。T1 卡照舊到評估面板（做過的在那裡重新評估）。
     if (step.view === 't2') {
-      if (completedScores.some(s => s.tierId === 'T1')) goToT2Entrance();
+      if (completedScores.some(s => s.tierId === 'T1')) openDeepAssessment();
       else { setCurrentView('dashboard'); setSelectedDimensionId(null); }
       return;
     }
@@ -973,6 +973,19 @@ export default function App() {
   };
 
   /**
+   * 首頁的深度評估卡、情境欄的「下一步」、評估面板的紅黃按鈕（客戶 12/28：路徑有點繞）：
+   * 已經解鎖、篩查又有需要支持的方面 → 直接到問卷清單；其餘照舊到報告上的入口（價錢、兌換碼，或「目前不需要」那一句）。
+   */
+  const openDeepAssessment = () => {
+    if (t2Access === 'open' && completedScores.some(s => s.tierId === 'T1' && s.status !== 'normal')) {
+      setSelectedDimensionId(null);
+      setCurrentView('t2_assessment');
+      return;
+    }
+    goToT2Entrance();
+  };
+
+  /**
    * 兌換交接碼（A 的 `POST /api/handoff/redeem`）。成功＝照一般登入處理，然後打開即時 T1 報告並捲到
    * T2 入口（與付費回來同一條 `focusT2`）；帶過來的報告接得上就直接顯示，接不上（B 那邊還沒生成）就一進去生成。
    * 失敗回登入頁並說原因。回傳成功與否。
@@ -1253,8 +1266,9 @@ export default function App() {
     ? null
     : desktopT1.length === 0
       ? { title: tr(WORDING_1022.t1Name, 'Child Development Screening'), action: tr(WORDING_1022.buttons.startAssess, 'Start screening'), onClick: startT1Screening }
-      : desktopFlagged.length > 0 && PRODUCT.features.tier2And3
-        ? { title: PRODUCT.nextStep.actionLabelHigh, detail: lang === 'en' ? desktopFlagged.join(', ') : desktopFlagged.join('、'), action: WORDING_1022.buttons.deepAssess, onClick: goToT2Entrance }
+      // 人已經在深度評估裡（解鎖頁、問卷清單、作答、報告）就不再叫他「下一步：深度评估」（客戶 12/28）
+      : desktopFlagged.length > 0 && PRODUCT.features.tier2And3 && !['paywall', 't2_assessment', 't2_report'].includes(currentView)
+        ? { title: PRODUCT.nextStep.actionLabelHigh, detail: lang === 'en' ? desktopFlagged.join(', ') : desktopFlagged.join('、'), action: WORDING_1022.buttons.deepAssess, onClick: openDeepAssessment }
         : null;
 
   /**
@@ -1440,7 +1454,7 @@ export default function App() {
       {PRODUCT.features.home && <SplashScreen />}
       {/* 換人提示（#120）：只有專案 A 有服務關係；伺服器開關關著時不會有提示。 */}
       {PRODUCT.mode === 'full' && <ServiceSwitchPrompt loggedIn={authToken !== null} />}
-      {/* 剛從支付寶付完回來：確認結果，成功就帶去買的那一樣（深度評估回 T2 入口、訓練計劃進訓練頁）。 */}
+      {/* 剛從支付寶付完回來：確認結果，成功就帶去買的那一樣（深度評估到問卷清單、訓練計劃進訓練頁）。 */}
       {payReturnOrder && (
         <Suspense fallback={null}>
           <PayReturnNotice
@@ -1450,7 +1464,7 @@ export default function App() {
             onPaid={scope => {
               setUnlocksNonce(n => n + 1);
               if (scope === 'plan') setCurrentView('training');
-              else if (scope === 't2') { setT2Unlocked(true); goToT2Entrance(); }
+              else if (scope === 't2') { setT2Unlocked(true); setCurrentView('t2_assessment'); }
             }}
           />
         </Suspense>
@@ -1617,7 +1631,7 @@ export default function App() {
             scores={completedScores}
             showStatus={currentView !== 'home' && currentView !== 'dashboard'}
             next={desktopNextStep}
-            onOpenStatus={PRODUCT.features.ui1022 && PRODUCT.features.tier2And3 ? goToT2Entrance : undefined}
+            onOpenStatus={PRODUCT.features.ui1022 && PRODUCT.features.tier2And3 && currentView !== 't2_assessment' ? openDeepAssessment : undefined}
           />
         )}
         {handoffStage === 'redeeming' ? (
@@ -1779,7 +1793,7 @@ export default function App() {
                   onSelectDimension={selectDashboardDimension}
                   onViewReport={viewDashboardReport}
                   onStartT1Screening={startT1Screening}
-                  onOpenT2={PRODUCT.features.ui1022 && PRODUCT.features.tier2And3 ? goToT2Entrance : undefined}
+                  onOpenT2={PRODUCT.features.ui1022 && PRODUCT.features.tier2And3 ? openDeepAssessment : undefined}
                 />
                 {/* 廣告橫幅（篩查系統，12/21，ADR-0024）：登入後才問，沒有廣告整塊不畫。 */}
                 {PRODUCT.mode === 't1only' && userIdentity && <PromoBanner place="home" />}
@@ -2109,12 +2123,8 @@ export default function App() {
                         return;
                       }
                       if (paywallReturn?.target === 't2') {
-                        // 從 T1 報告的 T2 入口過來的：送回那份報告，入口會以已解鎖的樣子重畫，並捲到那張卡。
-                        setViewingLiveT1(true);
-                        setT1ReportGenerate(false); setFreshT1Report(false);
-                        setActiveT1Record(null);
-                        setFocusT2(true);
-                        setCurrentView('report');
+                        // 從 T1 報告的 T2 入口過來的：解鎖後直接到問卷清單（客戶 12/28；以前送回報告、還要再按一次「開始」）。
+                        setCurrentView('t2_assessment');
                         return;
                       }
                       if (paywallReturn) setSelectedDimensionId(paywallReturn.dimensionId);
@@ -2218,7 +2228,7 @@ export default function App() {
                     onOpenPlans={() => setCurrentView('training_plan')}
                     childName={child?.name}
                     onBookService={type => goToExpertBooking(type)}
-                    onGoToT2={goToT2Entrance}
+                    onGoToT2={openDeepAssessment}
                   />
                 </LazyBoundary>
               </div>

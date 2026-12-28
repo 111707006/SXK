@@ -34,7 +34,7 @@ export const WORDING_1022 = {
     heroButton: '居家训练',
     login: '登录／注册',
     /** 首頁：T1 一張大卡，下面訓練、体适能兩格（使用者 2026-12-27）。 */
-    t1Card: { title: '儿少综合发展评估', subtitle: '读懂成长信号，定制适合孩子的成长支持方案', cta: '开始评估' },
+    t1Card: { title: '儿少综合发展评估', subtitle: '读懂成长信号，定制适合孩子的成长支持方案', cta: '开始评估', ctaDone: '重新评估' },
     trainingCard: { title: '线上家庭个性化训练', subtitle: '跟着练！科学助力孩子能力提升', cta: '开始训练' },
     fitnessCard: { title: '体适能', soon: '待上线' },
     /** 第三排 T2 卡（簡報 11/03 第 13 頁）。 */

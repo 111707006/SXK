@@ -229,7 +229,7 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
               <span className={`flex min-w-0 flex-col justify-center ${desk ? 'gap-3 p-8' : 'gap-2 p-4'}`}>
                 <b className={`block font-black leading-snug text-ledo-ink ${desk ? 'text-[28px]' : 'text-xl'}`}>{t1Card.title}</b>
                 <span className={`block leading-relaxed text-ledo-ink-2 ${desk ? 'text-base' : 'text-sm'}`}>{cardSub1022(t1Card.id)}</span>
-                <CardAction>{WORDING_1022.home.t1Card.cta}</CardAction>
+                <CardAction>{t1.length > 0 && date ? WORDING_1022.home.t1Card.ctaDone : WORDING_1022.home.t1Card.cta}</CardAction>
               </span>
             </button>
 

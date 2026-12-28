@@ -8,11 +8,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * 大圖「今天也陪孩子训练一下」、按鈕「居家训练」；頁首一顆「登录／注册」。
  */
 
-async function renderHome(ui1022: '0' | '1') {
+async function renderHome(ui1022: '0' | '1', props: Record<string, unknown> = {}) {
   vi.resetModules();
   vi.stubEnv('VITE_UI_1022', ui1022);
   const { default: LedoHomePage } = await import('../src/home/LedoHomePage');
-  return renderToStaticMarkup(createElement(LedoHomePage, { onOpen: () => {} }));
+  return renderToStaticMarkup(createElement(LedoHomePage, { onOpen: () => {}, ...props }));
 }
 
 afterEach(() => {
@@ -77,6 +77,14 @@ describe('1022 開著', () => {
     expect(html.slice(at('id="home-card-fitness"'))).toContain('待上线');
     expect(html.slice(at('id="home-card-fitness"'))).toContain('/ledo/fitness.jpg');
     expect(html.slice(at('id="home-card-fitness"'))).not.toContain('<button');
+  });
+
+  // 使用者 2026-12-28：做完的家長，按鈕跟評估面板一樣寫「重新评估」。
+  it('已經做完評估：按鈕寫「重新评估」，不再寫「开始评估」', async () => {
+    const scores = [{ dimensionId: 'motor', dimensionName: '动作发展', tierId: 'T1', score: 0, maxScore: 8, status: 'normal', completedAt: '2026-12-28T03:00:00.000Z', summary: '' }];
+    const html = await renderHome('1', { scores });
+    expect(html).toContain('重新评估</span>');
+    expect(html).not.toContain('开始评估');
   });
 
   it('大圖標題與按鈕', async () => {

@@ -85,7 +85,7 @@ export interface DesktopNextStep {
 }
 
 /**
- * 左邊的情境欄：孩子、儿少综合发展评估状况（這一次 T1 的三種判定各幾個方面）、下一步。
+ * 左邊的情境欄：孩子、儿少综合发展评估状况（三種判定各幾個方面；做過深度評估的方面照深度評估，跟首頁同一份）、下一步。
  * 只畫這位家長的資料；讀不到的那一塊不出現，不補預設值。
  */
 export function DesktopContext({
@@ -93,6 +93,7 @@ export function DesktopContext({
   childAge,
   childGender,
   scores,
+  withDeep,
   showStatus,
   next,
   onOpenStatus,
@@ -100,8 +101,10 @@ export function DesktopContext({
   childName: string;
   childAge: string;
   childGender: 'boy' | 'girl' | string;
-  /** 這一次的 T1 判定。標題寫明是综合评估（客戶 12/24），所以是 T1 自己的結果，不換成 T2 的判定 */
+  /** 九個方面現在的判定，跟首頁、評估面板同一份（`panelScores`，使用者 2026-12-28：兩邊數字要一致） */
   scores: DimensionScore[];
+  /** 其中有方面照深度評估的判定：標題底下補一句，標題照客戶 12/24 的字 */
+  withDeep: boolean;
   /** 頁面自己已經有三種判定的數字（首頁、評估面板）時不重複 */
   showStatus: boolean;
   next: DesktopNextStep | null;
@@ -133,6 +136,7 @@ export function DesktopContext({
       {showStatus && t1.length > 0 && (
         <section id="desktop-context-status" className="rounded-[28px] bg-white p-5 shadow-[0_14px_34px_-26px_rgba(36,51,44,0.5)]">
           <p className="text-xs font-bold text-ledo-ink-2">{tr('儿少综合发展评估状况', 'Screening results')}</p>
+          {withDeep && <p className="mt-0.5 text-xs text-ledo-ink-2">{tr('已按深度评估更新', 'Updated with the in-depth assessment')}</p>}
           <div className="mt-3 space-y-2">
             {rows.map(({ st, tone }) => {
               const n = t1.filter(s => s.status === st).length;

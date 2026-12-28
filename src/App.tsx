@@ -668,13 +668,13 @@ export default function App() {
 
   /**
    * 做過 T2 的方面，評估面板與首頁概況改照 T2 的判定（`src/t2/t2Verdicts.ts`，2026-11-10 實際走一遍清單第 5 條）。
-   * 回到首頁或面板時重讀一次：剛生成完 T2 報告回來就是新的。讀不到（沒報告 404、沒解鎖 403、斷線）就照 T1。
+   * 電腦版側欄也用這一份（使用者 2026-12-28）。回到首頁、面板、報告清單或訓練頁時重讀一次：剛生成完 T2 報告回來就是新的。讀不到（沒報告 404、沒解鎖 403、斷線）就照 T1。
    */
   const [t2Verdicts, setT2Verdicts] = useState<Record<string, AssessmentStatus>>({});
-  const onPanelOrHome = currentView === 'home' || currentView === 'dashboard';
+  const showsVerdicts = currentView === 'home' || currentView === 'dashboard' || currentView === 'report' || currentView === 'training';
   useEffect(() => {
     if (!authToken) { setT2Verdicts({}); return; }
-    if (!PRODUCT.features.ui1022 || !PRODUCT.features.tier2And3 || !onPanelOrHome) return;
+    if (!PRODUCT.features.ui1022 || !PRODUCT.features.tier2And3 || !showsVerdicts) return;
     let cancelled = false;
     authFetch('/api/t2/findings/latest')
       .then(async resp => {
@@ -683,7 +683,7 @@ export default function App() {
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [authToken, onPanelOrHome]);
+  }, [authToken, showsVerdicts]);
   const panelScores = useMemo(() => applyT2Verdicts(completedScores, t2Verdicts), [completedScores, t2Verdicts]);
 
   /**
@@ -1630,7 +1630,8 @@ export default function App() {
             childName={child.name}
             childAge={formatAgeIn(lang, child.ageMonth)}
             childGender={child.gender}
-            scores={completedScores}
+            scores={panelScores}
+            withDeep={panelScores.some((s, i) => s.status !== completedScores[i]?.status)}
             showStatus={currentView !== 'home' && currentView !== 'dashboard'}
             next={desktopNextStep}
             onOpenStatus={PRODUCT.features.ui1022 && PRODUCT.features.tier2And3 && currentView !== 't2_assessment' ? openDeepAssessment : undefined}

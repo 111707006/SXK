@@ -82,13 +82,14 @@ export default function TrainingPage({ childName, onBookService, onGoToT2, train
         : 'bg-white rounded-3xl border border-brand-stone p-5 md:p-8 max-w-3xl mx-auto shadow-sm text-left'}
       id="training-page"
     >
+      {/* 買過的家長一直看得到價格入口（使用者 2026-12-28）；以前只有剩 7 天以內才出連結。 */}
       {trainingPass?.active && trainingPass.endsOn && (
-        <p id="training-pass-remaining" className="mb-3 rounded-full bg-ledo-accent-soft px-3.5 py-1.5 text-xs font-bold text-ledo-accent-soft-ink">
-          {TRAINING_PASS.remaining(daysLeft(today, trainingPass.endsOn), trainingPass.endsOn)}
-          {onOpenPlans && daysLeft(today, trainingPass.endsOn) <= 7 && (
-            <button type="button" onClick={onOpenPlans} className="ml-2 underline underline-offset-2 cursor-pointer">{TRAINING_PASS.renew}</button>
+        <div id="training-pass-remaining" className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-3xl bg-ledo-accent-soft py-1.5 pl-3.5 pr-1.5 text-xs font-bold text-ledo-accent-soft-ink">
+          <span>{TRAINING_PASS.remaining(daysLeft(today, trainingPass.endsOn), trainingPass.endsOn)}</span>
+          {onOpenPlans && (
+            <button type="button" id="training-pass-prices" onClick={onOpenPlans} className="min-h-9 shrink-0 rounded-full bg-white px-4 text-xs font-black text-ledo-ink cursor-pointer active:scale-[0.98] transition">{TRAINING_PASS.prices}</button>
           )}
-        </p>
+        </div>
       )}
       {passBlocked ? (
         <div id="training-pass-required" className="space-y-4">

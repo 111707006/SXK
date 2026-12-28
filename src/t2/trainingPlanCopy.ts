@@ -59,6 +59,9 @@ export const TRAINING_PLAN_PAGE = {
   /** 每張方案卡底下那一行（文字文稿16）。 */
   limitedFree: '部分功能限免生效中',
   pay: '开通',
+  /** 已經買過、有到期日的家長看到的按鈕與說明：續買接在現在的到期日後面（`trainingPass.ts`）。 */
+  renew: '续费',
+  renewNote: '续费后，新的时间会接在现在的到期日后面。',
   /** 凸顯那張卡頂端的標籤（`BEST_PLAN_MONTHS`）。 */
   bestChoice: '最佳选择',
   payUnavailable: '暂未开放',

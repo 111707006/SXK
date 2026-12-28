@@ -99,6 +99,9 @@ export default function TrainingPlanPage({
   }, []);
 
   const desk = useDesktopLayout();
+  // 有到期日＝買過（或兌換、附送過）：按鈕寫「续费」；免費期沒有到期日，照舊寫「开通」。
+  const renewing = Boolean(active?.endsOn || activatedTo);
+  const payLabel = renewing ? TRAINING_PLAN_PAGE.renew : TRAINING_PLAN_PAGE.pay;
   const payable = (p: PlanCard) => Boolean(data?.payAvailable && onPay && p.priceFen !== null);
 
   if (desk) {
@@ -114,7 +117,7 @@ export default function TrainingPlanPage({
       <div id="training-plan-page" className="mx-auto w-full max-w-6xl space-y-5 text-left animate-fade-in">
         <div className="space-y-1 px-1">
           <h2 className="text-[26px] font-black text-ledo-ink">{TRAINING_PLAN_PAGE.title}</h2>
-          <p className="text-sm leading-relaxed text-ledo-ink-2">{TRAINING_PLAN_PAGE.sub}</p>
+          <p className="text-sm leading-relaxed text-ledo-ink-2">{TRAINING_PLAN_PAGE.sub}{renewing && TRAINING_PLAN_PAGE.renewNote}</p>
         </div>
 
         {active && !activatedTo && <div id="training-plan-active">{activeBox(active.endsOn ? TRAINING_PLAN_PAGE.activated(active.endsOn) : TRAINING_PLAN_PAGE.activeNoEnd)}</div>}
@@ -142,7 +145,7 @@ export default function TrainingPlanPage({
                   onClick={() => onPay?.(p.months, payMethod)}
                   className={`w-full rounded-full ${p.months === BEST_PLAN_MONTHS ? 'bg-ledo-accent' : 'bg-ledo-bar'} py-2.5 text-sm font-black text-white disabled:bg-ledo-field disabled:text-ledo-ink-2 cursor-pointer disabled:cursor-default`}
                 >
-                  {payable(p) ? TRAINING_PLAN_PAGE.pay : TRAINING_PLAN_PAGE.payUnavailable}
+                  {payable(p) ? payLabel : TRAINING_PLAN_PAGE.payUnavailable}
                 </button>
                 <div className="border-t border-ledo-line pt-4"><PlanFeatures plan={p} /></div>
               </div>
@@ -173,7 +176,7 @@ export default function TrainingPlanPage({
     <div id="training-plan-page" className="mx-auto w-full max-w-xl space-y-4 rounded-[32px] bg-white p-4 text-left shadow-[0_22px_50px_-28px_rgba(36,51,44,0.45)] sm:p-6 animate-fade-in">
       <div className="space-y-1">
         <h2 className="text-xl font-black text-ledo-ink">{TRAINING_PLAN_PAGE.title}</h2>
-        <p className="text-xs leading-relaxed text-ledo-ink-2">{TRAINING_PLAN_PAGE.sub}</p>
+        <p className="text-xs leading-relaxed text-ledo-ink-2">{TRAINING_PLAN_PAGE.sub}{renewing && TRAINING_PLAN_PAGE.renewNote}</p>
       </div>
 
       {/* 已經有使用權（例如免費期、兌換過）：上面先說開通到哪天，按鈕直接去線上家庭訓練。 */}
@@ -216,7 +219,7 @@ export default function TrainingPlanPage({
                   onClick={() => onPay?.(p.months, payMethod)}
                   className="rounded-full bg-ledo-accent px-3.5 py-1.5 text-xs font-black text-white disabled:bg-ledo-field disabled:text-ledo-ink-2 cursor-pointer disabled:cursor-default"
                 >
-                  {data.payAvailable && onPay && p.priceFen !== null ? TRAINING_PLAN_PAGE.pay : TRAINING_PLAN_PAGE.payUnavailable}
+                  {data.payAvailable && onPay && p.priceFen !== null ? payLabel : TRAINING_PLAN_PAGE.payUnavailable}
                 </button>
               </div>
             </div>

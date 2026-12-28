@@ -75,7 +75,7 @@ function buildUser(input: T2ReportInputV3): string {
   for (const d of wanted) {
     const name = SITE_DIMENSION_NAME[d.dimensionId];
     if (d.band === 'no_tool') {
-      lines.push(`- ${d.dimensionId}（${name}）：这个年龄没有适合家长在家填写的问卷，这次没有结果；筛查时这一项有标记，建议预约专家当面了解。`);
+      lines.push(`- ${d.dimensionId}（${name}）：这个年龄没有适合家长在家填写的问卷，这次没有结果；筛查时这一项有标记，建议预约专家当面了解。不要写「家长自填工具」「家长自填问卷」这类说法。`);
       continue;
     }
     const status = STATUS_WORDING[STATUS_OF_BAND[d.band as 'watch' | 'refer']];

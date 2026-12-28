@@ -25,7 +25,7 @@ import { STATUS_TONE, TONE, isLedoPage } from './ledo/ui';
 import PrintButton from './PrintButton';
 import ScaleDetailCard from './ScaleDetailCard';
 import type { T2ReportActions } from './T2Report';
-import { SCALE_DETAIL_FOOTER, SCALE_DETAIL_LEAD, SCALE_DETAIL_TITLE } from '../t2/scaleDetailCopy';
+import { SCALE_DETAIL_FOOTER, SCALE_DETAIL_LEAD, SCALE_DETAIL_TITLE, clientWording } from '../t2/scaleDetailCopy';
 import { useDesktopLayout } from '../desktop/useDesktopLayout';
 import TrainingPromoCard from '../home/TrainingPromoCard';
 
@@ -75,6 +75,8 @@ export default function T2ReportV3({ entry, actions, onReady, formatDay }: T2Rep
   const flagged = findings.dimensions.filter(d => (d.band === 'refer' || d.band === 'watch') && proseById.has(d.dimensionId));
   const [banks, setBanks] = useState<Record<string, KitV3Bank>>({});
   const [reviewOpen, setReviewOpen] = useState(!actions);
+  /** 量表详解正在看哪一份（工具代碼）；還沒點就是第一份。 */
+  const [scaleTab, setScaleTab] = useState<string | null>(null);
 
   // 列印／存 PDF 時把作答回顧展開（紙上沒有「點開」這回事）
   useEffect(() => {
@@ -103,6 +105,7 @@ export default function T2ReportV3({ entry, actions, onReady, formatDay }: T2Rep
   const noTool = findings.dimensions.filter(d => d.band === 'no_tool');
   // 量表详解（T2_SCALE_DETAIL，2026-10-15）：快照有這一欄才畫；舊快照沒有，照舊。
   const scaleDetails = findings.scaleDetails ?? [];
+  const activeScale = scaleDetails.some(e => e.toolId === scaleTab) ? scaleTab : scaleDetails[0]?.toolId;
   const qolResult = findings.toolResults.find(r => r.toolId === QOL_TOOL);
   // 生活品質有详解時，那一張卡講得比「日常生活」那一句完整，不重複出
   const qol = qolResult && !scaleDetails.some(e => e.toolId === QOL_TOOL) ? qolSummaryV3(qolResult) : null;
@@ -122,7 +125,8 @@ export default function T2ReportV3({ entry, actions, onReady, formatDay }: T2Rep
   // 1. 總覽：九宮格（不篩的不出）
   const secOverview = (
     <>
-      <section className="space-y-3">
+      {/* 總覽框起來，跟下面各段分得開（客戶 12/28） */}
+      <section className="space-y-3 rounded-[24px] border-2 border-brand-moss/40 p-4 sm:p-5" id="t2v3-overview-box">
         {sectionTitle(<ClipboardList size={15} />, '总览')}
         {prose && <p className="text-xs text-brand-charcoal leading-relaxed" id="t2v3-overview">{prose.overview}</p>}
         <p className="text-xs text-brand-charcoal/80 leading-relaxed">
@@ -182,6 +186,7 @@ export default function T2ReportV3({ entry, actions, onReady, formatDay }: T2Rep
       {flagged.length > 0 && (
         <section className="space-y-3" id="t2v3-per-dimension">
           {sectionTitle(<Layers size={15} />, '各方面')}
+          <div className={desk && flagged.length > 2 ? 'grid grid-cols-2 gap-3 [&>:last-child:nth-child(odd)]:col-span-2' : 'space-y-3'}>
           {flagged.map(d => {
             const p = proseById.get(d.dimensionId)!;
             const s = dimensionStatus(d, ageMonth);
@@ -196,6 +201,7 @@ export default function T2ReportV3({ entry, actions, onReady, formatDay }: T2Rep
               </article>
             );
           })}
+          </div>
         </section>
       )}
     </>
@@ -207,7 +213,31 @@ export default function T2ReportV3({ entry, actions, onReady, formatDay }: T2Rep
         <section className="space-y-3" id="t2v3-scale-details">
           {sectionTitle(<ClipboardList size={15} />, SCALE_DETAIL_TITLE)}
           <p className="text-xs text-brand-charcoal/80 leading-relaxed">{SCALE_DETAIL_LEAD}</p>
-          {scaleDetails.map(e => <ScaleDetailCard key={e.toolId} entry={e} />)}
+          {/* 一份問卷一顆按鈕，點哪一份出哪一份（客戶 12/28：不要一長串）；列印／存 PDF 時每一份都印。 */}
+          {scaleDetails.length > 1 && (
+            <div className="flex flex-wrap gap-2 print:hidden" role="group" aria-label="选择要看的问卷" id="t2v3-scale-tabs">
+              {scaleDetails.map(e => {
+                const on = e.toolId === activeScale;
+                return (
+                  <button
+                    key={e.toolId}
+                    type="button"
+                    id={`t2v3-scale-tab-${e.toolId}`}
+                    aria-pressed={on}
+                    onClick={() => setScaleTab(e.toolId)}
+                    className={`min-h-10 rounded-full border px-4 py-2 text-xs font-bold transition cursor-pointer ${on ? 'border-brand-moss bg-brand-moss text-white' : 'border-brand-stone bg-white text-brand-forest hover:bg-brand-cream/50'}`}
+                  >
+                    {e.detail.displayName}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {scaleDetails.map(e => (
+            <div key={e.toolId} className={e.toolId === activeScale ? '' : 'hidden print:block'}>
+              <ScaleDetailCard entry={e} />
+            </div>
+          ))}
           <p className="text-xs text-brand-charcoal/80 leading-relaxed">{SCALE_DETAIL_FOOTER}</p>
         </section>
       )}
@@ -218,6 +248,7 @@ export default function T2ReportV3({ entry, actions, onReady, formatDay }: T2Rep
     <>
       {noTool.length > 0 && (
         <section className="space-y-3" id="t2v3-no-tool">
+          <p className="text-xs text-brand-charcoal leading-relaxed">以下是孩子没有适龄量表可以深度评估，我们可以参考以下：</p>
           {sectionTitle(<UserRound size={15} />, '这个月龄没有问卷可以做的方面')}
           <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 space-y-3">
             {noTool.map(d => (
@@ -230,7 +261,7 @@ export default function T2ReportV3({ entry, actions, onReady, formatDay }: T2Rep
                   )}
                 </h4>
                 {proseById.get(d.dimensionId) && (
-                  <p className="text-xs text-brand-charcoal leading-relaxed">{proseById.get(d.dimensionId)!.whatWeSaw}</p>
+                  <p className="text-xs text-brand-charcoal leading-relaxed">{clientWording(proseById.get(d.dimensionId)!.whatWeSaw)}</p>
                 )}
               </div>
             ))}
@@ -326,14 +357,20 @@ export default function T2ReportV3({ entry, actions, onReady, formatDay }: T2Rep
       )}
 
       {desk ? (
-        // 電腦版（VITE_DESKTOP_LAYOUT）：左邊總覽與不進九宮格的幾段，右邊逐方面的說明；
-        // 量表详解一份就好幾屏，放在兩欄下面用整個寬度 —— 以前擠在右欄，往下捲左半邊整片是空的（客戶 12/24）。
+        // 電腦版（VITE_DESKTOP_LAYOUT）：兩邊差不多高才並排，不留半邊空白（客戶 12/24、12/28）——
+        // 一兩個方面：總覽在左、各方面在右（只有一個時，沒有問卷的方面也放右邊補滿）；三個以上：各段都用整個寬度、
+        // 各方面自己排兩欄。量表详解一份就好幾屏，一律用整個寬度。
         <>
-          <div className={flagged.length > 0 ? 'grid grid-cols-2 items-start gap-8' : ''}>
-            <div className="min-w-0 space-y-7">{secOverview}{secNoTool}{secQol}{secTemp}</div>
-            {flagged.length > 0 && <div className="min-w-0 space-y-7">{secPerDim}</div>}
-          </div>
-          {secScale}
+          {flagged.length === 1 || flagged.length === 2 ? (
+            <div className="grid grid-cols-2 items-start gap-8">
+              <div className="min-w-0">{secOverview}</div>
+              <div className="min-w-0 space-y-7">{secPerDim}{flagged.length === 1 && secNoTool}</div>
+            </div>
+          ) : (
+            <>{secOverview}{secPerDim}</>
+          )}
+          {flagged.length !== 1 && secNoTool}
+          {secQol}{secTemp}{secScale}
         </>
       ) : (
         <>{secOverview}{secPerDim}{secScale}{secNoTool}{secQol}{secTemp}</>

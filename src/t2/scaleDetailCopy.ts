@@ -165,3 +165,14 @@ export const STRENGTHS_LABEL = '已经会的（列最近几项）';
 export const TIPS_LABEL = '在家可以这样练';
 export const PREVIOUS_LABEL = '上次';
 export const SCALE_DETAIL_FOOTER = '三个月后再做一次同一份问卷，报告会把各方面逐一和这次对照。这些问卷没有同龄比较的标准，以上是孩子自己作答的结果。';
+
+/**
+ * 客戶 12/28 指定改的兩處字，顯示時才換：以前生成的報告把字存在快照裡，改題庫改寫表（`textAdapt.ts`）換不到它們。
+ * - 「建议近期安排完整的发展评估」→「建议近期安排专家1V1进行发展评估」
+ * - 「已超出家长自填工具的适用范围」→「已超出适用范围」（模型寫的，「工具／问卷／量表」都有）
+ */
+export function clientWording(text: string): string {
+  return text
+    .replaceAll('建议近期安排完整的发展评估', '建议近期安排专家1V1进行发展评估')
+    .replace(/超出(了?)家长自[填评](?:工具|问卷|量表)的/g, '超出$1');
+}

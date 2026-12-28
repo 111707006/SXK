@@ -9,6 +9,7 @@ import {
   PREVIOUS_LABEL,
   STRENGTHS_LABEL,
   TIPS_LABEL,
+  clientWording,
 } from '../t2/scaleDetailCopy';
 
 /**
@@ -24,9 +25,9 @@ const TONE_CHIP: Readonly<Record<Tone, string>> = {
 };
 const NEUTRAL_CHIP = 'bg-brand-cream/60 text-brand-charcoal/80 border-brand-stone/40';
 
-/** 三種作答的顏色：達成率族好的是綠；頻率族「很少或没有」也是綠 —— 都是 0 最好。 */
-const KIND_BAR = ['bg-brand-moss', 'bg-amber-400', 'bg-brand-stone/70'] as const;
-const KIND_TEXT = ['text-brand-moss', 'text-amber-700', 'text-brand-charcoal/80'] as const;
+/** 三種作答的顏色：達成率族好的是綠；頻率族「很少或没有」也是綠 —— 都是 0 最好。最後一種（还不会／常出现）用紅色標出來（客戶 12/28）。 */
+const KIND_BAR = ['bg-brand-moss', 'bg-amber-400', 'bg-red-500'] as const;
+const KIND_TEXT = ['text-brand-moss', 'text-amber-700', 'text-red-700'] as const;
 
 function Bar({ counts }: { counts: readonly [number, number, number] }) {
   const total = Math.max(1, counts[0] + counts[1] + counts[2]);
@@ -117,12 +118,12 @@ export default function ScaleDetailCard({ entry }: { entry: ScaleDetailEntry }) 
       <div className="rounded-xl bg-brand-sage/10 border border-brand-moss/20 p-4 space-y-2">
         <div className="flex flex-wrap gap-2 text-xs font-bold">
           {d.kinds.map((k, i) => (k.label ? (
-            <span key={k.label} className={`px-2 py-0.5 rounded-full ${i === 0 ? 'bg-brand-moss text-white' : i === 1 ? 'bg-amber-100 text-amber-900' : 'bg-brand-stone/40 text-brand-charcoal'}`}>
+            <span key={k.label} className={`px-2 py-0.5 rounded-full ${i === 0 ? 'bg-brand-moss text-white' : i === 1 ? 'bg-amber-100 text-amber-900' : 'bg-red-100 text-red-800'}`}>
               {k.label} {k.count} 题
             </span>
           ) : null))}
         </div>
-        <p className="text-sm text-brand-charcoal leading-relaxed whitespace-pre-line">{d.overall}</p>
+        <p className="text-sm text-brand-charcoal leading-relaxed whitespace-pre-line">{clientWording(d.overall)}</p>
       </div>
 
       {d.facets.length > 1 && (

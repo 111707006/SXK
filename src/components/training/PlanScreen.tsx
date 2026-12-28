@@ -607,7 +607,7 @@ export default function PlanScreen() {
             practicedOf={practice ? { done: practice.planPracticed, total: practice.planTotal } : null}
             weekLabel={`${planWeekLabel(position)}${push ? PUSH_PAGE.periodSuffix(push.periodNo) : ''}`}
             focusCount={summary.flagged.length}
-            focusName={focus ? SITE_DIMENSION_NAME[focus.dimensionId] : ''}
+            focusName={summary.flagged.map(d => SITE_DIMENSION_NAME[d.dimensionId]).join('、')}
           />
         ) : (
           <>

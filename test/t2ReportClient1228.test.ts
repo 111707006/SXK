@@ -10,6 +10,7 @@ import { KITV3_BANKS } from '../src/t2/kitv3';
 import { askedItems, scoreKitV3 } from '../src/t2/kitv3/score';
 import { templateProseV3 } from '../src/t2/report';
 import { scaleDetailOf } from '../src/t2/scaleDetail';
+import { SCHOOL_AGE_NO_TOOL_SENTENCE } from '../src/t2/report/sentences';
 import { clientWording } from '../src/t2/scaleDetailCopy';
 import { DIMENSION_CODES, type DimensionCode, type T1Flag } from '../src/t2/types';
 
@@ -27,7 +28,7 @@ function scaleEntry(code: string): ScaleDetailEntry {
   return { toolId: code, detail: scaleDetailOf({ bank, answers, score: scoreKitV3(bank, answers, context), context })! };
 }
 
-function report(scaleDetails: ScaleDetailEntry[]): string {
+function report(scaleDetails: ScaleDetailEntry[], proseOver: { overview?: string } = {}): string {
   const findings: T2FindingsV3 = {
     ...buildFindingsV3({
       t1: Object.fromEntries(DIMENSION_CODES.map(d => [d, 2])) as Record<DimensionCode, T1Flag>,
@@ -36,7 +37,7 @@ function report(scaleDetails: ScaleDetailEntry[]): string {
     scaleDetails,
   };
   const entry: T2ReportEntry = {
-    id: 1, createdAt: '2026-12-28T02:00:00.000Z', findings, prose: templateProseV3({ findings }), isAiGenerated: false, aiEngine: 'template:x',
+    id: 1, createdAt: '2026-12-28T02:00:00.000Z', findings, prose: { ...templateProseV3({ findings }), ...proseOver }, isAiGenerated: false, aiEngine: 'template:x',
   };
   return renderToStaticMarkup(createElement(T2ReportSnapshot, { entry, childName: '小明' }));
 }
@@ -51,6 +52,20 @@ describe('改字（以前存下的報告也換）', () => {
   it('超出家长自填工具的适用范围 → 超出适用范围', () => {
     expect(clientWording('因孩子年龄已超出家长自填工具的适用范围，本次未获得结果。')).toBe('因孩子年龄已超出适用范围，本次未获得结果。');
     expect(clientWording('年龄超出了家长自填问卷的适用范围')).toBe('年龄超出了适用范围');
+    expect(clientWording('年龄超出家长自填工具适用范围')).toBe('年龄超出适用范围');
+  });
+
+  it('其他地方的「家长自填工具」→「适龄问卷」；九宮格下面的固定句也換了', () => {
+    expect(clientWording('动作发展因年龄暂无家长自填工具，但筛查有标记，建议预约专家当面了解。'))
+      .toBe('动作发展因年龄暂无适龄问卷，但筛查有标记，建议预约专家当面了解。');
+    expect(clientWording('目前没有适合的家长自填量表')).toBe('目前没有适龄问卷');
+    expect(SCHOOL_AGE_NO_TOOL_SENTENCE).toBe('6 岁以上的认知、语言、动作目前没有适龄问卷，建议到院做专业评估');
+  });
+
+  it('總覽與各方面的字也過這一層（以前的報告打開就換）', () => {
+    const html = report([], { overview: '动作发展因年龄暂无家长自填工具。' });
+    expect(html).toContain('动作发展因年龄暂无适龄问卷。');
+    expect(html).not.toContain('家长自填');
   });
 
   it('量表详解的卡用換過的字', () => {

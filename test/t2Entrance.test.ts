@@ -227,7 +227,7 @@ describe('describePlan：題量怎麼講', () => {
  * 換成客戶 9/21 工作單 #6 的固定句（原樣）；其他 no_tool（感覺 0–23、學習 37–71、情緒 0–11）句子不變。
  */
 describe('noToolNotes／expertOnlyCopy：沒有工具的維度怎麼講（v2.1 S05）', () => {
-  const FIXED = '6 岁以上的认知、语言、动作目前没有家长自填工具，建议到院做专业评估';
+  const FIXED = '6 岁以上的认知、语言、动作目前没有适龄问卷，建议到院做专业评估';
   const GENERIC = '这个年龄目前没有适用的深度评估工具，建议直接预约专家';
   const n = SITE_DIMENSION_NAME;
 

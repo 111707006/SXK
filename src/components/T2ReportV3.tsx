@@ -128,7 +128,7 @@ export default function T2ReportV3({ entry, actions, onReady, formatDay }: T2Rep
       {/* 總覽框起來，跟下面各段分得開（客戶 12/28） */}
       <section className="space-y-3 rounded-[24px] border-2 border-brand-moss/40 p-4 sm:p-5" id="t2v3-overview-box">
         {sectionTitle(<ClipboardList size={15} />, '总览')}
-        {prose && <p className="text-xs text-brand-charcoal leading-relaxed" id="t2v3-overview">{prose.overview}</p>}
+        {prose && <p className="text-xs text-brand-charcoal leading-relaxed" id="t2v3-overview">{clientWording(prose.overview)}</p>}
         <p className="text-xs text-brand-charcoal/80 leading-relaxed">
           {doneNames.length > 0
             ? prose
@@ -196,8 +196,8 @@ export default function T2ReportV3({ entry, actions, onReady, formatDay }: T2Rep
                   <h4 className="text-xs font-extrabold text-brand-forest">{SITE_DIMENSION_NAME[d.dimensionId]}</h4>
                   <span className={`text-xs font-bold px-2 py-0.5 rounded-full border ${STATUS_CLASS[s.kind === 'band' ? s.status : s.tone]}`}>{s.label}</span>
                 </div>
-                <p className="text-xs text-brand-charcoal leading-relaxed">{p.whatWeSaw}</p>
-                <p className="text-xs text-brand-charcoal/80 leading-relaxed">{p.whyItMatters}</p>
+                <p className="text-xs text-brand-charcoal leading-relaxed">{clientWording(p.whatWeSaw)}</p>
+                <p className="text-xs text-brand-charcoal/80 leading-relaxed">{clientWording(p.whyItMatters)}</p>
               </article>
             );
           })}

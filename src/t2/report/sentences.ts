@@ -105,13 +105,13 @@ export const TAG_SENTENCES: Readonly<Record<FindingTag, string>> = {
 };
 
 /**
- * 客戶 9/21 工作單 #6 的固定句（v2.1 §4.6 S05），原樣、不帶句號。
+ * 客戶 9/21 工作單 #6 的固定句（v2.1 §4.6 S05），不帶句號。「家长自填工具」2026-12-28 依使用者改成「适龄问卷」。
  *
  * 對象：認知、語言、動作，測評月齡 ≥73，這個維度沒有星號。這一張票（v2.1 票 3）只拿它當
  * `no_star_tool` 的句子；入口與報告 no_tool 段換成這一句是 S05（票 2）的事，屆時沿用這一個常數，
  * 不另抄一份。
  */
-export const SCHOOL_AGE_NO_TOOL_SENTENCE = '6 岁以上的认知、语言、动作目前没有家长自填工具，建议到院做专业评估';
+export const SCHOOL_AGE_NO_TOOL_SENTENCE = '6 岁以上的认知、语言、动作目前没有适龄问卷，建议到院做专业评估';
 
 /** 帶 N 的三句，兩種寫法。 */
 const COUNTED_CAVEAT_SENTENCES: Readonly<Partial<Record<Caveat, (n: number | null) => string>>> = {

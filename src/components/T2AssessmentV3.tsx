@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { WORDING_1022 } from '../wording1022';
-import { ArrowLeft, Check, ChevronRight, FileText, Layers, Loader2, RotateCcw, Send, Sparkles } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, Layers, Loader2, RotateCcw, Send, Sparkles } from 'lucide-react';
 import { PRODUCT } from '../productConfig';
-import { Avatar, Chip, LEDO_ART, ListRow, PlayButton } from './ledo/ui';
+import { Avatar, Chip, LEDO_ART, ListRow } from './ledo/ui';
+import { DeepReportItem, ReportList, useDeepReports } from './ledo/reportHistory';
 import { authFetch } from '../utils/api';
 import { formatAge } from '../utils/dateUtils';
 import { raterOptions, raterPayload } from '../t2/raterV2';
@@ -21,7 +22,8 @@ import { replaceableArt, useHomeMedia } from '../home/homeMediaClient';
 interface T2AssessmentV3Props {
   plan: PlanV3Response;
   onBack: () => void;
-  onOpenReport: (generate: boolean) => void;
+  /** `generate`＝按「生成新报告」；帶 `id`＝打開歷次裡的那一份。 */
+  onOpenReport: (generate: boolean, id?: number) => void;
 }
 
 /** 清單上的一份：這次推的，或近 90 天做過的。 */
@@ -64,7 +66,8 @@ export default function T2AssessmentV3({ plan, onBack, onOpenReport }: T2Assessm
   const [completed, setCompleted] = useState<Record<string, string>>(
     Object.fromEntries(plan.completed.map(c => [c.code, c.createdAt])),
   );
-  const [hasReport, setHasReport] = useState(false);
+  /** 歷次深度評估報告（客戶 12/28：清單頁直接列出來）；讀不到就不列。 */
+  const history = useDeepReports(true);
   const [selected, setSelected] = useState<ListTool | null>(null);
   const [bank, setBank] = useState<KitV3Bank | null>(null);
   const [loadingBank, setLoadingBank] = useState(false);
@@ -83,20 +86,6 @@ export default function T2AssessmentV3({ plan, onBack, onOpenReport }: T2Assessm
   const owner = useMemo(draftOwner, []);
   // 清單最上面那張圖可以在後台換（客戶 12/24，槽位 card_t2）；沒設用內建的插畫。
   const listArtUrl = replaceableArt(useHomeMedia(), m => m.cards.t2, LEDO_ART.deepAssessment);
-
-  useEffect(() => {
-    let cancelled = false;
-    // 只有真的生成過深度評估報告（快照裡有量表結果）才給「查看上次的报告」：還沒做任何一份時，
-    // 讀得到的是照 T1 推定的那一份，點進去九項都「此次没做」（2026-11-10 實際走一遍清單第 7 條）。
-    authFetch('/api/t2/findings/latest')
-      .then(async r => {
-        const body = r.ok ? await r.json().catch(() => null) : null;
-        const results = body?.findings?.toolResults;
-        if (!cancelled) setHasReport(Array.isArray(results) && results.length > 0);
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
 
   const ctx: ScoreContext = useMemo(
     () => ({ ageM: plan.answerAgeMonth, ...plan.context, ...(grade !== undefined ? { grade } : {}) }),
@@ -229,7 +218,7 @@ export default function T2AssessmentV3({ plan, onBack, onOpenReport }: T2Assessm
 
   // Ledo 版（設計稿第 7、8 頁）：外框、選項、清單換畫法；清單、作答、交卷的邏輯與舊版同一份。
   const ledo = PRODUCT.features.ledo;
-  // 電腦版（VITE_DESKTOP_LAYOUT）：外框放寬；清單分左右兩欄、作答時填表人與交卷固定在右邊。
+  // 電腦版（VITE_DESKTOP_LAYOUT）：外框放寬；清單分左右兩欄、作答時進度與交卷固定在右邊。
   const desk = useDesktopLayout() && ledo;
   const shell = (children: React.ReactNode, back: React.ReactNode) => (
     <div className={desk
@@ -371,9 +360,8 @@ export default function T2AssessmentV3({ plan, onBack, onOpenReport }: T2Assessm
                         />
                       ) : (
                         <div className={desk
-                          // 電腦版：選項並排（附說明的兩兩一排，短的一排放完）
-                          // 只是每個選項多一行說明、不超過四個的，寬螢幕（≥1280）一排放完：一份問卷的長度少一半（2026-12-14）。
-                          ? `grid gap-2 pl-8 ${wide ? (!item.anchors && section.options.length <= 4 ? 'grid-cols-2 xl:grid-cols-4' : 'grid-cols-2') : section.options.length <= 3 ? 'grid-cols-3' : 'grid-cols-4'}`
+                          // 電腦版：帶說明的選項一行一個（客戶 12/28「改條列式」），只有幾個字的（会／偶尔会／还不会）照舊一排放完。
+                          ? `grid gap-2 pl-8 ${wide ? 'grid-cols-1' : section.options.length <= 3 ? 'grid-cols-3' : 'grid-cols-4'}`
                           : `grid grid-cols-1 gap-2 pl-8 ${wide ? '' : section.options.length <= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-4'}`}>
                           {section.options.map((opt, oi) => {
                             const anchor = item.anchors?.[oi];
@@ -470,12 +458,13 @@ export default function T2AssessmentV3({ plan, onBack, onOpenReport }: T2Assessm
         <div className="grid grid-cols-[minmax(0,1fr)_300px] items-start gap-8">
           <div className="min-w-0 space-y-6">
             {header}
+            {/* 填表人放在題目最前面（客戶 12/28），不再藏在右欄 */}
+            {raterSection}
             {gradeSection}
             {itemSections}
             {errorNote}
           </div>
           <aside className="sticky top-[88px] space-y-5 rounded-3xl bg-ledo-field p-5">
-            {raterSection}
             {progressSection}
             {submitBar}
           </aside>
@@ -560,7 +549,9 @@ export default function T2AssessmentV3({ plan, onBack, onOpenReport }: T2Assessm
                     avatar={<Avatar tone={when ? 'ok' : 'mild'} text={when ? <Check size={18} /> : t.name.slice(0, 1)} />}
                     title={t.name}
                     sub={when ? `已完成 · ${formatDay(when)}` : [t.rater, t.minutes ? `约 ${t.minutes} 分钟` : null].filter(Boolean).join(' · ')}
-                    right={when ? <Chip tone="ok">再做一次</Chip> : <PlayButton size="sm" />}
+                    right={when ? <Chip tone="ok">再做一次</Chip> : (
+                      <span className="shrink-0 whitespace-nowrap rounded-full bg-ledo-accent px-4 py-2 text-xs font-black text-white">开始作答</span>
+                    )}
                     onClick={() => openTool(t)}
                   />
                 );
@@ -609,22 +600,8 @@ export default function T2AssessmentV3({ plan, onBack, onOpenReport }: T2Assessm
     </>
   );
   const listFoot = (
-      <div className="pt-5 border-t border-brand-stone/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <p className="text-xs text-brand-charcoal/80 leading-relaxed">
-          {doneCount === 0 ? '还没有完成任何一份问卷；至少答完一份才能生成报告。' : `已完成的 ${doneCount} 份会整理成一份报告。`}
-        </p>
-        <div className="flex flex-wrap gap-2 shrink-0">
-          {hasReport && (
-            <button
-              type="button"
-              id="t2v3-view-report-btn"
-              onClick={() => onOpenReport(false)}
-              className="px-4 py-2.5 rounded-xl border border-brand-moss/30 bg-brand-sage/10 hover:bg-brand-sage/30 text-brand-forest text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
-            >
-              <FileText size={13} />
-              查看上次的报告
-            </button>
-          )}
+      <div className="pt-5 border-t border-brand-stone/60 space-y-5">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             id="t2v3-generate-report-btn"
@@ -636,14 +613,28 @@ export default function T2AssessmentV3({ plan, onBack, onOpenReport }: T2Assessm
               : 'px-5 py-2.5 rounded-xl bg-brand-forest hover:bg-brand-forest/90 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-brand-forest/20 active:scale-[0.98] transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100'}
           >
             <Sparkles size={13} />
-            生成报告
+            生成新报告
           </button>
+          {doneCount === 0 && (
+            <p className="min-w-0 flex-1 text-xs text-brand-charcoal/80 leading-relaxed">还没有完成任何一份问卷；至少答完一份才能生成报告。</p>
+          )}
         </div>
+        {history.rows !== null && history.rows.length > 0 && (
+          <ReportList
+            id="t2v3-history"
+            title="历史报告"
+            count={`${history.rows.length} 份`}
+            items={history.rows}
+            empty=""
+            moreLabel={`看全部 ${history.rows.length} 份`}
+            renderRow={r => <DeepReportItem key={r.id} row={r} onOpen={id => onOpenReport(false, id)} />}
+          />
+        )}
       </div>
   );
 
   if (desk) {
-    // 電腦版：左邊插畫、說明與「生成报告」，右邊要填的問卷清單。
+    // 電腦版：左邊插畫、說明、「生成新报告」與歷次報告，右邊要填的問卷清單。
     return shell(
       <div className="grid grid-cols-12 items-start gap-8">
         <div className="col-span-5 min-w-0 space-y-5">{listArt}{listIntro}{listFoot}</div>

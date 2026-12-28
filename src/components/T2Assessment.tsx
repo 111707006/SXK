@@ -36,7 +36,7 @@ interface T2AssessmentProps {
    * 開報告頁（票 #61）。`generate` 為 true 是按了「生成报告」—— 報告頁一進去就打 POST；
    * false 是「查看上次的报告」，只讀最新那一份。
    */
-  onOpenReport: (generate: boolean) => void;
+  onOpenReport: (generate: boolean, id?: number) => void;
 }
 
 const EMPTY_DRAFT: Draft = { rater: null, pre: {}, answers: {} };

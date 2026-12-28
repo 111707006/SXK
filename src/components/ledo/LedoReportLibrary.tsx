@@ -1,7 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { AssessmentRecord } from '../../types';
-import { STATUS_WORDING } from '../../utils/statusWording';
 import { Avatar, Greeting, LEDO_ART, ListRow, SectionHead } from './ui';
 import { PRODUCT } from '../../productConfig';
 import { WORDING_1022 } from '../../wording1022';
@@ -9,70 +7,7 @@ import { useDesktopLayout } from '../../desktop/useDesktopLayout';
 import { trFor, useLang } from '../../i18n/lang';
 import { statusWordingIn } from '../../i18n/common';
 import { replaceableArt, useHomeMedia } from '../../home/homeMediaClient';
-import { authFetch } from '../../utils/api';
-
-/** `GET /api/t2/findings` 的一列。 */
-export interface DeepReportRow {
-  id: number;
-  createdAt: string;
-  /** 治療師代填的那一種 */
-  byTherapist: boolean;
-  refer: number;
-  watch: number;
-}
-
-/** 每份清單先列幾份，其餘按「看全部」才展開（兩份清單上下排，第一份太長會把第二份推到看不見）。 */
-const ROWS_SHOWN = 5;
-
-/** 深度評估的歷次報告。`rows` 是 null＝還在讀；沒解鎖深度評估（403）當成一份都沒有。 */
-function useDeepReports(enabled: boolean): { rows: DeepReportRow[] | null; failed: boolean } {
-  const [state, setState] = useState<{ rows: DeepReportRow[] | null; failed: boolean }>({ rows: null, failed: false });
-  useEffect(() => {
-    if (!enabled) return;
-    let alive = true;
-    authFetch('/api/t2/findings')
-      .then(async resp => {
-        if (resp.status === 403) return [];
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        const body = (await resp.json()) as { reports?: DeepReportRow[] };
-        if (!Array.isArray(body.reports)) throw new Error('bad reports body');
-        return body.reports;
-      })
-      .then(rows => { if (alive) setState({ rows, failed: false }); })
-      .catch(err => {
-        console.warn('Failed to load deep assessment reports:', err);
-        if (alive) setState({ rows: [], failed: true });
-      });
-    return () => { alive = false; };
-  }, [enabled]);
-  return state;
-}
-
-/** 一份歷次清單：標題、份數、前幾份、看全部。 */
-function ReportList<T>({ id, title, count, items, empty, moreLabel, renderRow }: {
-  id: string;
-  title: string;
-  count?: string;
-  items: readonly T[];
-  empty: string;
-  moreLabel: string;
-  renderRow: (item: T) => ReactNode;
-}) {
-  const [all, setAll] = useState(false);
-  return (
-    <div id={id} className="space-y-3">
-      <SectionHead title={title} action={items.length > 0 ? count : undefined} />
-      {items.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-ledo-line py-6 text-center text-xs text-ledo-ink-2">{empty}</p>
-      ) : (
-        <div className="space-y-2.5">{(all ? items : items.slice(0, ROWS_SHOWN)).map(renderRow)}</div>
-      )}
-      {!all && items.length > ROWS_SHOWN && (
-        <button type="button" onClick={() => setAll(true)} className="w-full rounded-full border border-ledo-line py-2.5 text-xs font-bold text-ledo-ink cursor-pointer">{moreLabel}</button>
-      )}
-    </div>
-  );
-}
+import { DeepReportItem, ReportList, levelsText, toneOf, useDeepReports } from './reportHistory';
 
 /**
  * Ledo 版報告庫（設計稿第 5 頁）：「查看最新评估报告」插畫大卡（打開即時報告），下面一行一份歸檔報告。
@@ -120,14 +55,6 @@ export default function LedoReportLibrary({ childName, t1Count, history: stored,
         </button>
   );
 
-  const levels = (delay: number, mild: number): string => {
-    const parts = [
-      delay > 0 ? tr(`${delay} 项${STATUS_WORDING.delay.label}`, `${delay} × ${statusWordingIn(lang, 'delay').label.toLowerCase()}`) : '',
-      mild > 0 ? tr(`${mild} 项${STATUS_WORDING.borderline.label}`, `${mild} × ${statusWordingIn(lang, 'borderline').label.toLowerCase()}`) : '',
-    ].filter(Boolean);
-    return parts.length > 0 ? parts.join(' · ') : statusWordingIn(lang, 'normal').label;
-  };
-  const toneOf = (delay: number, mild: number) => (delay > 0 ? 'more' : mild > 0 ? 'mild' : 'ok');
   const reportsCount = (n: number) => tr(`${n} 份`, `${n}`);
   const showAll = (n: number) => tr(`看全部 ${n} 份`, `Show all ${n}`);
 
@@ -147,7 +74,7 @@ export default function LedoReportLibrary({ childName, t1Count, history: stored,
             key={rec.id}
             avatar={<Avatar tone={toneOf(delay, mild)} text={md(rec.createdAt)} />}
             title={tr(PRODUCT.features.ui1022 ? WORDING_1022.report.listItemTitle : '儿少综合发展评估报告', 'Child development screening report')}
-            sub={levels(delay, mild)}
+            sub={levelsText(lang, delay, mild)}
             onClick={() => onOpenRecord(rec)}
           />
         );
@@ -163,16 +90,7 @@ export default function LedoReportLibrary({ childName, t1Count, history: stored,
       items={deep.rows}
       empty={deep.failed ? tr('暂时读不到，请稍后再打开', 'Unavailable right now, please try again later') : tr('还没有深度评估报告', 'No in-depth reports yet')}
       moreLabel={showAll(deep.rows.length)}
-      renderRow={r => (
-        <ListRow
-          key={r.id}
-          id={`ledo-deep-report-${r.id}`}
-          avatar={<Avatar tone={toneOf(r.refer, r.watch)} text={md(r.createdAt)} />}
-          title={tr('深度评估报告', 'In-depth assessment report')}
-          sub={`${r.byTherapist ? `${tr('由治疗师填写', 'Completed by a therapist')} · ` : ''}${levels(r.refer, r.watch)}`}
-          onClick={() => onOpenDeepReport(r.id)}
-        />
-      )}
+      renderRow={r => <DeepReportItem key={r.id} row={r} onOpen={onOpenDeepReport} />}
     />
   );
 

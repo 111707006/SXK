@@ -91,6 +91,8 @@ interface T2ReportProps {
   generateOnOpen?: boolean;
   /** 打開歷次清單裡的某一份（報告頁點進來）；不給＝最新那一份。看舊的那一份不出「重新生成」。 */
   reportId?: number | null;
+  /** 從評估報告頁的歷次清單進來的：返回鈕寫「返回评估报告」。 */
+  backToLibrary?: boolean;
   /** 第六段的連結 → 導覽列那一頁「线上干预」（2026-09-28 起線上干預不放在報告裡）。沒給就不出連結。 */
   onOpenTraining?: () => void;
   /** 已經有有效的居家訓練使用權（`/api/unlocks` 的 `trainingPass`）。 */
@@ -145,7 +147,7 @@ function formatDay(iso: string): string {
  * band 只走 `statusWording.ts`（經 `reportCopy.ts`）；tier 的內部名稱一個都不出現（快照裡有，
  * 畫面不讀它）。題目原文只在回顧那一段（`reviewGroups`），敘述段不引用。
  */
-export default function T2Report({ onBack, onBookService, childName, generateOnOpen, reportId = null, onOpenTraining, trainingActive = null }: T2ReportProps) {
+export default function T2Report({ onBack, onBookService, childName, generateOnOpen, reportId = null, backToLibrary = false, onOpenTraining, trainingActive = null }: T2ReportProps) {
   // 電腦版（VITE_DESKTOP_LAYOUT）：外框放寬，T2ReportV3 裡分兩欄。
   const desk = useDesktopLayout();
   const [entry, setEntry] = useState<FindingsEntry | null>(null);
@@ -217,7 +219,7 @@ export default function T2Report({ onBack, onBookService, childName, generateOnO
       className={`print:hidden flex items-center gap-1.5 text-xs font-semibold text-brand-charcoal hover:text-brand-forest transition ${busy ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
     >
       <ArrowLeft size={16} />
-      {reportId === null ? '返回问卷清单' : '返回评估报告'}
+      {backToLibrary ? '返回评估报告' : '返回问卷清单'}
     </button>
   );
 

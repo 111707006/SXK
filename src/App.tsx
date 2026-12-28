@@ -166,6 +166,8 @@ export default function App() {
   const [t2ReportGenerate, setT2ReportGenerate] = useState(false);
   // 從報告頁的歷次清單打開的那一份深度評估報告（客戶 12/24）；null＝從作答清單進來，看最新的。
   const [t2ReportId, setT2ReportId] = useState<number | null>(null);
+  /** 那一份是從評估報告頁點進來的（返回要回那裡），還是從問卷清單頁（客戶 12/28 也列歷次）。 */
+  const [t2ReportFromLibrary, setT2ReportFromLibrary] = useState(false);
   
   const [selectedDimensionId, setSelectedDimensionId] = useState<string | null>(null);
   
@@ -1940,6 +1942,7 @@ export default function App() {
                   onOpenDeepReport={PRODUCT.features.tier2And3 && PRODUCT.features.ui1022 && authToken ? id => {
                     setT2ReportGenerate(false);
                     setT2ReportId(id);
+                    setT2ReportFromLibrary(true);
                     setCurrentView('t2_report');
                   } : undefined}
                   onOpenRecord={rec => {
@@ -2131,9 +2134,10 @@ export default function App() {
                       setActiveT1Record(null);
                       setCurrentView('report');
                     }}
-                    onOpenReport={generate => {
+                    onOpenReport={(generate, id) => {
                       setT2ReportGenerate(generate);
-                      setT2ReportId(null);
+                      setT2ReportId(id ?? null);
+                      setT2ReportFromLibrary(false);
                       setCurrentView('t2_report');
                     }}
                   />
@@ -2148,8 +2152,9 @@ export default function App() {
                     key={t2ReportId ?? 'latest'}
                     generateOnOpen={t2ReportGenerate}
                     reportId={t2ReportId}
+                    backToLibrary={t2ReportFromLibrary}
                     onBack={() => {
-                      if (t2ReportId === null) { setCurrentView('t2_assessment'); return; }
+                      if (!t2ReportFromLibrary) { setCurrentView('t2_assessment'); return; }
                       setViewingLiveT1(false);
                       setActiveT1Record(null);
                       setCurrentView('report');

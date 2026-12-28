@@ -1283,7 +1283,10 @@ export default function App() {
       className={inSidebar ? DESKTOP_CHILD_BUTTON : "flex min-h-10 items-center gap-1.5 px-3.5 py-2 bg-brand-sage/20 hover:bg-brand-sage/35 border border-brand-stone/60 rounded-xl text-xs font-extrabold text-brand-forest transition shadow-sm cursor-pointer select-none"}
     >
       <User size={12} className="shrink-0 text-brand-moss" />
-      <span className={inSidebar ? "min-w-0 flex-1 truncate text-left" : "truncate max-w-[90px]"}>{child.name} ({formatAgeIn(lang, child.ageMonth)})</span>
+      <span className={inSidebar ? "min-w-0 flex-1 truncate text-left" : "truncate max-w-[90px] sm:max-w-none"}>
+        {/* 手機只寫名字：連年齡放不下，會切成「10岁10…」（年齡在點開的檔案裡） */}
+        {child.name}<span className={inSidebar ? undefined : "max-sm:hidden"}> ({formatAgeIn(lang, child.ageMonth)})</span>
+      </span>
       <ChevronDown size={11} className={`text-brand-moss transition-transform duration-200 ${isCustomerDropdownOpen ? 'rotate-180' : ''}`} />
     </button>
 
@@ -1314,10 +1317,9 @@ export default function App() {
                     {child.gender === 'boy' ? tr('男童 👦', 'Boy 👦') : tr('女童 👧', 'Girl 👧')}
                   </span>
                 </div>
-                <div className="text-xs text-brand-charcoal/80 space-x-2">
-                  <span>{tr('年龄', 'Age')}: {formatAgeIn(lang, child.ageMonth)}</span>
-                  <span>•</span>
-                  <span>{tr(`月龄: ${child.ageMonth} 个月`, `${child.ageMonth} months old`)}</span>
+                <div className="text-xs text-brand-charcoal/80 flex flex-wrap gap-x-3">
+                  <span className="whitespace-nowrap">{tr('年龄', 'Age')}: {formatAgeIn(lang, child.ageMonth)}</span>
+                  <span className="whitespace-nowrap">{tr(`月龄: ${child.ageMonth} 个月`, `${child.ageMonth} months old`)}</span>
                 </div>
               </div>
               
@@ -1326,7 +1328,7 @@ export default function App() {
                   setIsEditingProfile(true);
                   setIsCustomerDropdownOpen(false);
                 }}
-                className="px-2.5 py-1 bg-white hover:bg-brand-sage/20 border border-brand-stone/40 text-brand-forest rounded-lg text-xs font-bold flex items-center gap-1 transition shadow-sm cursor-pointer"
+                className="shrink-0 whitespace-nowrap px-2.5 py-1 bg-white hover:bg-brand-sage/20 border border-brand-stone/40 text-brand-forest rounded-lg text-xs font-bold flex items-center gap-1 transition shadow-sm cursor-pointer"
                 title={tr('修改受评少儿成长档案', 'Edit child profile')}
               >
                 <User size={10} className="text-brand-moss" />

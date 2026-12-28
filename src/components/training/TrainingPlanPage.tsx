@@ -132,7 +132,7 @@ export default function TrainingPlanPage({
             const list = planListPriceFen(p.months, p.priceFen);
             return (
               <div key={p.months} id={`training-plan-${p.months}`} data-best={p.months === BEST_PLAN_MONTHS || undefined}
-                className={`relative flex flex-col gap-4 rounded-[28px] bg-white p-5 shadow-[0_14px_34px_-26px_rgba(36,51,44,0.5)] ${p.months === BEST_PLAN_MONTHS ? 'border-2 border-ledo-accent pt-10' : ''}`}>
+                className={`relative flex flex-col gap-4 rounded-[28px] bg-white shadow-[0_14px_34px_-26px_rgba(36,51,44,0.5)] ${p.months === BEST_PLAN_MONTHS ? 'border-2 border-ledo-accent p-[18px]' : 'p-5'}`}>
                 {p.months === BEST_PLAN_MONTHS && <BestBadge />}
                 <p className="text-sm font-black text-ledo-ink-2">{p.title}</p>
                 <div className="flex flex-wrap items-baseline gap-x-2">

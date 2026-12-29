@@ -119,7 +119,10 @@ describe('客戶 12/02 簡報的改字（20261202 版）', () => {
   });
 
   it('作答與計分沒動：題目原文（含 ASRS「有问题去记得」）、casePayload 照舊', () => {
-    expect(original).toContain('你会多常有问题去记得约会或是必须要做的事？');
+    expect(original).toContain('你有问题去记得约会或是必须要做的事的频率是？');
+    // 使用者 2026-12-29：24 題的「多常」都改成「频率」（六題＋18 題）；其他字不動。
+    expect(original).not.toContain('多常');
+    expect(original.match(/的频率是？/g)).toHaveLength(24);
     const payloadAt = (s: string) => s.slice(s.indexOf('casePayload=function(){'), s.indexOf('saveCase=function(){'));
     expect(payloadAt(original)).toBe(payloadAt(before));
   });

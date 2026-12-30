@@ -179,7 +179,7 @@ CREATE TABLE IF NOT EXISTS `payments` (
   -- 这笔付款买的是整份 T2，还是单一维度的 T3。结算时唯一知道「买了什么」的地方
   -- 就是这一列 —— settlePayment 只拿得到订单号。
   -- 'plan'＝训练计划（客户 10/22，#111），买几个月记在 months。'fitness'＝线上体适能训练会员（2026-12-25-fitness.sql），同样记 months。
-  `scope` ENUM('t2','t3','plan','fitness') NOT NULL DEFAULT 't3',
+  `scope` ENUM('t2','t3','plan','fitness','t1') NOT NULL DEFAULT 't3',
   -- 商户订单号，由我方产生，微信以此对帐
   `out_trade_no` VARCHAR(64) NOT NULL UNIQUE,
   -- 微信支付订单号，付款成功后由回调回填
@@ -1181,4 +1181,62 @@ CREATE TABLE IF NOT EXISTS `fitness_tickets` (
   UNIQUE KEY `uk_fitness_ticket` (`ticket_hash`),
   INDEX `idx_fitness_tickets_user` (`user_id`, `expires_at`),
   CONSTRAINT `fk_fitness_tickets_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
+-- T1 筛查站收费（2026-12-30-t1-paywall.sql，开关 T1_PAYWALL，只有专案 B 用）
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS `t1_paywall_targets` (
+  -- 'c:<公司 id>'，或 'unassigned'＝没有归属公司的家长。没有列＝没开。
+  `target_key` VARCHAR(32) NOT NULL PRIMARY KEY,
+  `company_id` INT UNSIGNED NULL,
+  `enabled` TINYINT(1) NOT NULL DEFAULT 0,
+  -- 最近一次打开的时间
+  `enabled_at` DATETIME NULL,
+  -- 谁改的（后台帐号 id）
+  `updated_by` INT UNSIGNED NULL,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT `fk_t1_paywall_targets_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `t1_unlocks` (
+  -- 一位家长一列，永久有效
+  `user_id` INT UNSIGNED NOT NULL PRIMARY KEY,
+  -- payment 付款／code 兑换码／earlier 开收费之前就做过／grant 后台手动
+  `source` ENUM('payment','code','earlier','grant') NOT NULL,
+  `payment_id` BIGINT UNSIGNED NULL,
+  `code_id` INT UNSIGNED NULL,
+  `granted_by` INT UNSIGNED NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  -- 收回（退款）的时间；再买一次会清掉
+  `revoked_at` DATETIME NULL,
+  CONSTRAINT `fk_t1_unlocks_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `t1_code_batches` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  -- 只有这家公司的家长能用；NULL＝不限公司
+  `company_id` INT UNSIGNED NULL,
+  `quantity` INT UNSIGNED NOT NULL,
+  `note` VARCHAR(40) NULL,
+  `created_by` INT UNSIGNED NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_t1_code_batches_company` (`company_id`),
+  -- 公司删掉时码一起删：改成 NULL 会让那家的码变成谁都能用
+  CONSTRAINT `fk_t1_code_batches_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `t1_codes` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `batch_id` INT UNSIGNED NOT NULL,
+  `code` CHAR(10) NOT NULL,
+  `status` ENUM('unused','used','void') NOT NULL DEFAULT 'unused',
+  `used_by` INT UNSIGNED NULL,
+  `used_at` DATETIME NULL,
+  `voided_at` DATETIME NULL,
+  UNIQUE KEY `uk_t1_codes_code` (`code`),
+  INDEX `idx_t1_codes_batch` (`batch_id`, `status`),
+  CONSTRAINT `fk_t1_codes_batch` FOREIGN KEY (`batch_id`) REFERENCES `t1_code_batches` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_t1_codes_user` FOREIGN KEY (`used_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

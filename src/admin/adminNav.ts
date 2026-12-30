@@ -36,6 +36,7 @@ export const NAV_GROUP_OF: Record<AdminTabId, AdminNavGroupId> = {
   myCodes: 'money',
   unitCodes: 'money',
   revenueSplit: 'money',
+  t1Paywall: 'money',
 };
 
 /** 群組由上到下的順序。 */

@@ -50,6 +50,7 @@ const TAB_ICONS: Record<AdminTabId, LucideIcon> = {
   myCodes: Ticket,
   unitCodes: Ticket,
   revenueSplit: PieChart,
+  t1Paywall: Ticket,
 };
 
 const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-brand-forest focus-visible:ring-offset-1';

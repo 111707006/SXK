@@ -26,6 +26,7 @@ export const SECTION_OF: Record<AdminTabId, SectionId> = {
   myCodes: 'money',
   unitCodes: 'money',
   revenueSplit: 'money',
+  t1Paywall: 'money',
 
   videos: 'content',
   activities: 'content',
@@ -59,6 +60,7 @@ function labelOf(id: SectionId, tabs: AdminTab[], shape: AdminCenterShape): stri
       if (has('companies')) return unitsEnabled(shape) ? '合作单位' : '合作公司';
       return has('company') ? '我的机构' : '专家';
     case 'money':
+      if (has('t1Paywall')) return '评估收费';
       return has('revenueSplit') ? '收入' : '兑换码';
     case 'content':
       return '内容';

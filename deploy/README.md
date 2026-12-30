@@ -241,6 +241,13 @@ scp -r media/activities root@你的IP:/var/www/sxk/media/
 「后台上传首页素材」那一段 `location`（30 MB）加进 `/etc/nginx/sites-enabled/sxk` 并 reload；③ 跑 Node 的使用者要能写
 `/var/www/sxk/media/home/`（目录会自己建，上一层要可写）。开关关着时程式码不碰那张表与那个目录。
 
+**T1 筛查站收费（使用者 2026-12-30，开关 `T1_PAYWALL`，只有 B）**：
+1. 三个库先跑 `2026-12-30-t1-paywall.sql`，再换 B 的程式。这时开关关着，画面与端点照旧。
+2. 微信（要使用者登入操作）：商户平台 JSAPI 支付授权目录加 `https://t1.sxkscreen.com/`；服务号「网页授权域名」加 `t1.sxkscreen.com`，验证档放进 B 的 `dist/`。
+3. B 的 `.env` 照 A 填 `WECHATPAY_*`、`WECHAT_MP_APPSECRET`，但 `WECHATPAY_NOTIFY_URL=https://t1.sxkscreen.com/api/pay/wechat/notify`、`PAY_RECONCILE_MINUTES=5`；加 `T1_PAYWALL=1`，重启 B。没填微信那几项也能开，家长只能用兑换码。
+4. 后台「评估收费」先只打开「测试机构（内部验收用）」，在微信里实付一笔、用掉一组码，确认重新评估不再收，再开真的公司。
+5. 要停：后台把那一家关掉。**不要直接拿掉 `T1_PAYWALL`**：微信回调也会跟着消失，刚付款的人解不了锁。
+
 **筛查系统的图片与广告（客户 12/21，ADR-0024，开关 `B_HOME_MEDIA`，只有 B）**：后台「图片与广告」换评估面板与登录页的图、上传广告横幅，
 档案写进 B 的 `<MEDIA_DIR>/home/`（没设 `MEDIA_DIR` 就是 B 的进程目录底下的 `media/home/`，跟企业微信二维码的 `media/wecom/` 同一层；**不要在 `dist/` 里面**）。照这个顺序：
 

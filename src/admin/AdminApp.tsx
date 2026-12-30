@@ -49,6 +49,7 @@ import AdminUsersPanel from './panels/AdminUsersPanel';
 import SummaryPanel from './panels/SummaryPanel';
 import ActivitiesPanel from './panels/ActivitiesPanel';
 import VideoTaggingPanel from './panels/VideoTaggingPanel';
+import T1PaywallPanel from './panels/T1PaywallPanel';
 import HomeMediaPanel from './panels/HomeMediaPanel';
 import LegalPanel from './panels/LegalPanel';
 import MallProductsPanel from './panels/MallProductsPanel';
@@ -100,6 +101,8 @@ function shapeFrom(raw: unknown): AdminCenterShape {
     ...(r.serviceRelations === true ? { serviceRelations: true } : {}),
     // 篩查系統的素材與廣告（`B_HOME_MEDIA`，ADR-0024）：伺服器開著才帶。
     ...(r.siteMedia === true ? { siteMedia: true } : {}),
+    // T1 收費（`T1_PAYWALL`）：伺服器開著才帶。
+    ...(r.t1Paywall === true ? { t1Paywall: true } : {}),
     // 训练情况：伺服器註冊了那幾支（專案 A、`TRAINING_PLAN` 開著）才帶。
     ...(r.trainingStatus === true ? { trainingStatus: true } : {}),
     // 商城商品：伺服器開著 `MALL_V2` 才帶。
@@ -421,6 +424,7 @@ function AdminCenter() {
           {activeTab === 'activities' && <ActivitiesPanel onError={handleError} />}
           {activeTab === 'videos' && <VideoTaggingPanel onError={handleError} />}
           {activeTab === 'homeMedia' && <HomeMediaPanel onError={handleError} companies={companies} screening={!isProjectA(shape)} />}
+          {activeTab === 't1Paywall' && <T1PaywallPanel onError={handleError} />}
           {activeTab === 'mallProducts' && <MallProductsPanel onError={handleError} />}
           {activeTab === 'legal' && <LegalPanel onError={handleError} />}
           {/* 兌換碼與優惠券（2026-11-10 使用者：合成一個分頁；2026-11-24：優惠券併進推薦人清單，每一列各自產兌換碼與優惠券）。 */}

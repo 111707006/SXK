@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Child, DimensionScore, AssessmentRecord } from '../types';
+import { authFetch } from '../utils/api';
 import { formatAge } from '../utils/dateUtils';
 import { bookingDateError, bookingWindow } from '../utils/bookingWindow';
 import { useToday } from '../utils/useToday';
@@ -199,6 +200,8 @@ interface AnalysisReportProps {
   completedScores: DimensionScore[];
   onBack: () => void;
   onSaveReportToHistory: (record: AssessmentRecord) => void;
+  /** T1 收費（篩查系統，`src/t1pay/`）：伺服器說還沒解鎖，帶去收費頁。 */
+  onT1Locked?: () => void;
   /** 家長已登入（廣告橫幅只給登入後的家長，篩查系統，ADR-0024）。 */
   loggedIn?: boolean;
   /**
@@ -254,7 +257,7 @@ interface AnalysisReportProps {
   reportHistory?: AssessmentRecord[];
 }
 
-export default function AnalysisReport({ child, completedScores, onBack, onSaveReportToHistory, loggedIn, t2, handoff, historicalRecord, focusBooking, focusBookingService, resumeFrom, generateOnOpen, focusT2, onOpenTraining, reportHistory }: AnalysisReportProps) {
+export default function AnalysisReport({ child, completedScores, onBack, onSaveReportToHistory, onT1Locked, loggedIn, t2, handoff, historicalRecord, focusBooking, focusBookingService, resumeFrom, generateOnOpen, focusT2, onOpenTraining, reportHistory }: AnalysisReportProps) {
   const resumed = !historicalRecord && resumeFrom?.aiReport ? resumeFrom : null;
   // 電腦版側欄工作台：報告寬一點，ReportBody 裡兩兩並排。
   const desk = useDesktopLayout();
@@ -471,9 +474,8 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
     setLoading(true);
     setError('');
     try {
-      const response = await fetch('/api/report', {
+      const response = await authFetch('/api/report', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         // 雙語：畫面是英文就請伺服器寫英文報告（伺服器開關關著會忽略、照寫中文）。
         body: JSON.stringify({
           child,
@@ -481,6 +483,11 @@ export default function AnalysisReport({ child, completedScores, onBack, onSaveR
           ...(lang === 'en' ? { lang: 'en' } : {}),
         })
       });
+
+      if (response.status === 403 && onT1Locked && (await response.clone().json().catch(() => null))?.code === 'T1_LOCKED') {
+        onT1Locked();
+        return;
+      }
 
       if (!response.ok) {
         throw new Error(tr('网络应答异常，请重试', "The network didn't respond properly. Please try again."));

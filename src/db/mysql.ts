@@ -910,7 +910,7 @@ export interface PaymentInput {
   outTradeNo: string;
   amountFen: number;
   /** `plan`＝訓練計劃（#111，月數在 `months`）。權益表（`unlocks`）不收它 —— 訓練計劃發的是使用權（`training_passes`）。`fitness`＝線上體適能會員，同樣記 `months`，發 `fitness_passes`。 */
-  scope: UnlockScope | 'plan' | 'fitness';
+  scope: UnlockScope | 'plan' | 'fitness' | 't1';
   months?: number | null;
   /** Null for `scope: 't2'` — the whole T2 is one purchase, it has no dimension. */
   dimensionId: string | null;

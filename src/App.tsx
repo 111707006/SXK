@@ -64,6 +64,8 @@ import AccountBinding from './components/AccountBinding';
 import { useEmailLogin } from './utils/authConfig';
 import { maybeSilentWechatOauth, startPayment } from './utils/wechatPayClient';
 import { capturePayReturn } from './utils/payReturn';
+import T1Paywall from './t1pay/T1Paywall';
+import { takeT1PayResume, useT1Access } from './t1pay/access';
 import { TRAINING_PLAN_PAGE } from './t2/trainingPlanCopy';
 import { isInT1Range } from './t1Data';
 import LedoReportLibrary from './components/ledo/LedoReportLibrary';
@@ -699,6 +701,7 @@ export default function App() {
       .catch(() => {});
     return () => { cancelled = true; };
   }, [authToken, onPanelOrHome]);
+  const t1Access = useT1Access(authToken);
   const panelScores = useMemo(() => applyT2Verdicts(completedScores, t2Verdicts), [completedScores, t2Verdicts]);
 
   /**
@@ -1103,6 +1106,24 @@ export default function App() {
    */
   const t1Blocked = PRODUCT.features.ui1022 && !!child && !isInT1Range(child.ageMonth);
   const startT1Screening = () => setCurrentView('t1_screening');
+  /** T1 收費（篩查系統）：付款或兌換好了。作答已經存著、還沒有報告的（交卷才發現要付）直接去出報告，其他人開始作答。 */
+  const t1ReportBlocked = useRef(false);
+  const onT1Unlocked = () => {
+    t1Access.markUnlocked();
+    const answered = completedScores.some(s => s.tierId === 'T1');
+    const wantsReport = t1ReportBlocked.current || !reportHistory.some(r => r.type === 'T1_SCREENING');
+    t1ReportBlocked.current = false;
+    if (!answered || !wantsReport) { setCurrentView('t1_screening'); return; }
+    setViewingLiveT1(true);
+    setT1ReportGenerate(true); setFreshT1Report(true);
+    setActiveT1Record(null);
+    setActiveSpecializedRecordId(null);
+    setCurrentView('report');
+  };
+  // 為了付款去微信授權，整頁重載回來：接著回收費頁
+  useEffect(() => {
+    if (t1Access.locked && child && takeT1PayResume()) setCurrentView('t1_screening');
+  }, [t1Access.locked, child]);
   const outOfRangeCard = t1Blocked && child ? (
     <OutOfRangeCard
       childName={child.name}
@@ -1847,6 +1868,8 @@ export default function App() {
               </div>
             ) : currentView === 't1_screening' && outOfRangeCard ? (
               <div className="mx-auto w-full max-w-xl animate-fade-in">{outOfRangeCard}</div>
+            ) : currentView === 't1_screening' && t1Access.locked ? (
+              <T1Paywall access={t1Access} onUnlocked={onT1Unlocked} onBack={() => setCurrentView('dashboard')} />
             ) : currentView === 't1_screening' ? (
               /* Global adaptive age-band comprehensive questionnaire T1 */
               <div className="animate-fade-in">
@@ -1912,6 +1935,7 @@ export default function App() {
                       setFocusBooking(false); setFocusT2(false);
                     }}
                     onSaveReportToHistory={handleSaveReportToHistory}
+                    onT1Locked={PRODUCT.mode === 't1only' ? () => { t1ReportBlocked.current = true; t1Access.markLocked(); setCurrentView('t1_screening'); } : undefined}
                     // T2 入口只掛在即時報告上（票 #56）；B 沒有 T2。
                     t2={PRODUCT.features.tier2And3 ? { access: t2Access, freePeriod: t2FreePeriod, onUnlock: enterT2, onStart: enterT2, bonusMonth: trainingPass !== null && !t2FreePeriod } : undefined}
                     // B 在同一個位置放「到 A 做深度評估」（ADR-0009）；卡自己問伺服器交接開了沒。

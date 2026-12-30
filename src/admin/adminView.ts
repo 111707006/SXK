@@ -108,6 +108,7 @@ export type AdminTabId =
   | 'activities'
   | 'videos'
   | 'homeMedia'
+  | 't1Paywall'
   | 'mallProducts'
   | 'legal'
   | 'referrers'
@@ -141,6 +142,8 @@ const GLOBAL_TABS: AdminTab[] = [
   { id: 'videos', label: '示范片与标签' },
   // 首頁素材（客戶 10/22，#87）：開屏與首頁輪播，全站一套。
   { id: 'homeMedia', label: '首页素材' },
+  // T1 收費（2026-12-30）：只在 B、`T1_PAYWALL` 開著（`shape.t1Paywall`）。
+  { id: 't1Paywall', label: '评估收费' },
   // 商城商品（2026-12-25）：只在 A、`MALL_V2` 開著（`shape.mall`）。
   { id: 'mallProducts', label: '商城商品' },
   // 條款（客戶 11/03 第 14 頁）：服務及免責條款、隱私保護條款，全站一套。
@@ -214,6 +217,7 @@ export function visibleTabs(
     .map(t => (t.id === 'homeMedia' && !isProjectA(shape) ? { ...t, label: '图片与广告' } : t))
     .filter(t => shape.multiCompany || !MULTI_COMPANY_ONLY_TABS.includes(t.id))
     .filter(t => t.id !== 'training' || hasTraining)
+    .filter(t => t.id !== 't1Paywall' || (!isProjectA(shape) && shape.t1Paywall === true))
     .filter(t => t.id !== 'mallProducts' || (isProjectA(shape) && shape.mall === true))
     // 合併之後帳號在「合作单位」那一頁裡管。
     .filter(t => !(merged && t.id === 'adminUsers'))

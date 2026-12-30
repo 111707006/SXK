@@ -38,6 +38,7 @@ const SHAPES: Record<string, AdminCenterShape> = {
   'A 沒開合作單位、有训练情况': { multiCompany: false, trainingStatus: true },
   B: { multiCompany: true },
   'B 開了素材': { multiCompany: true, siteMedia: true },
+  'B 開了 T1 收費': { multiCompany: true, t1Paywall: true },
   成人篩查: { multiCompany: true, adhd: true },
 };
 const COMBOS = Object.entries(SHAPES).flatMap(([system, shape]) =>

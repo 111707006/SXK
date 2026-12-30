@@ -18,6 +18,7 @@ export interface WecomQrList {
   default: string | null;
   companies: Record<number, string>;
 }
+import type { T1CodeRow, T1ParentRow, T1TargetRow } from '../db/t1Pay';
 import type { HomeMediaItem, HomeMediaKind, HomeMediaSlot } from '../homeMedia/shape';
 import type { MallProduct } from '../mall/shape';
 import type { ProductPatch } from '../mall/adminInput';
@@ -740,6 +741,18 @@ export const adminApi = {
     }
     return parsed as { imageUrl: string };
   },
+
+  // ── T1 收費（`T1_PAYWALL`，只在專案 B）── `companyId` null＝沒有歸屬的家長（碼則是不限公司）
+  t1Paywall: () => request<{ priceFen: number; payReady: boolean; targets: T1TargetRow[] }>('/t1-paywall'),
+  setT1Target: (companyId: number | null, enabled: boolean) =>
+    request<{ exempted: number }>('/t1-paywall/target', { method: 'PUT', body: JSON.stringify({ companyId, enabled }) }),
+  t1Codes: (companyId: number | null) => request<{ codes: T1CodeRow[] }>(`/t1-paywall/codes?company=${companyId ?? 'none'}`),
+  createT1Codes: (companyId: number | null, quantity: number, note: string) =>
+    request<{ codes: string[] }>('/t1-paywall/codes', { method: 'POST', body: JSON.stringify({ companyId, quantity, note }) }),
+  voidT1Code: (id: number) => request<{ ok: true }>(`/t1-paywall/codes/${id}/void`, { method: 'POST' }),
+  findT1Parents: (phone: string) => request<{ parents: T1ParentRow[] }>(`/t1-paywall/parents?phone=${encodeURIComponent(phone)}`),
+  setT1Parent: (id: number, unlocked: boolean) =>
+    request<{ ok: true }>(`/t1-paywall/parents/${id}`, { method: 'PUT', body: JSON.stringify({ unlocked }) }),
 
   // ── 企業微信客服二維碼（使用者 2026-11-10；只在專案 A，B 是 404）──
   // `key` 是 `'default'` 或公司 id。三支都回整份清單。

@@ -132,6 +132,8 @@ export interface AdminCenterShape {
    * `createAdminRouter` 的 `trainingStatus`）；沒給＝關：分頁、家長列表那一欄、詳情那一區都不出現。
    */
   trainingStatus?: boolean;
+  /** T1 收費（`T1_PAYWALL`，只有專案 B）：全域管理員多「评估收费」分頁。伺服器給的；沒給＝關。 */
+  t1Paywall?: boolean;
   /** 商城商品（`MALL_V2`）：開著才帶，後台多「商城商品」分頁。 */
   mall?: boolean;
 }

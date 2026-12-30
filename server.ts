@@ -5,6 +5,9 @@ import { claimCouponForUser, claimTestCouponForUser, couponOfUser, type StoredCo
 import { assertDistinctTestCodes, resolveTestCode, TEST_COUPON_BATCH_NOTE, TEST_COUPON_DISCOUNT, TEST_VIP_MONTHS } from './src/redeem/testCodes';
 import { loadSplitAttribution, loadSplitRates, saveSplitSnapshot } from './src/db/revenueSplit';
 import * as profitSharingDb from './src/db/profitSharing';
+import * as t1PayDb from './src/db/t1Pay';
+import { createT1PayRouter, passT1Gate, type T1PayDeps } from './src/t1pay/routes';
+import { readT1PriceFen } from './src/t1pay/rules';
 import { isH5NotOpened } from './src/payments/h5NotOpened';
 import { readProfitSharingConfig, shouldFlagOrder } from './src/profitSharing/plan';
 import { createProfitSharingApi, type EncryptKey } from './src/profitSharing/wechatApi';
@@ -381,6 +384,13 @@ const HOME_MEDIA = HOME_MEDIA_REQUESTED && APP_MODE === 'full';
 const B_HOME_MEDIA_REQUESTED = resolvePaywallSwitch('B_HOME_MEDIA', process.env.B_HOME_MEDIA);
 const B_HOME_MEDIA = B_HOME_MEDIA_REQUESTED && APP_MODE === 't1only';
 
+// T1 篩查站收費（使用者 2026-12-30，規格 docs/specs/t1-paywall-2026-12-30.md，`src/t1pay/`）：總開關。開著之後還要在後台
+// 「T1 收费」一家一家打開才會收。關著＝沒有付款路由、`/api/report` 照舊。**只在專案 B**（A、成人篩查設了不生效，啟動印一行）。
+// ⚠️ 要先跑 `deploy/migrations/2026-12-30-t1-paywall.sql`。
+const T1_PAYWALL_REQUESTED = resolvePaywallSwitch('T1_PAYWALL', process.env.T1_PAYWALL);
+const T1_PAYWALL = T1_PAYWALL_REQUESTED && APP_MODE === 't1only';
+const T1_PRICE_FEN = readT1PriceFen(process.env.T1_PRICE_FEN);
+
 // 後台可編輯的條款（客戶 11/03 第 14 頁，規格 docs/specs/client-changes-2026-11-03.md）：開著時後台「条款」分頁（全域管理員）
 // 編輯服務及免責條款、隱私保護條款（Markdown，`legal_documents` 表），家長端條款彈窗讀公開端點 `GET /api/legal`；
 // 沒存過的那一份照舊畫內建條款。關著＝後台那兩支不註冊、公開端點回兩份都沒存過。**只在專案 A**（B 設了不生效，啟動印一行）。
@@ -531,6 +541,8 @@ const tier2Only = APP_MODE === 'full' ? app : express.Router();
 // two different product facts, and a pilot build with free T2/T3 would need them
 // to diverge. One concept, one gate — same rule as productConfig's feature flags.
 const paidOnly = APP_MODE === 'full' ? app : express.Router();
+// 微信付款共用的幾支（授權、回調、查單）：B 開了 T1 收費時也有。開單各走各的（B 的在 `src/t1pay/routes.ts`）。
+const wechatPayOnly = APP_MODE === 'full' || T1_PAYWALL ? app : express.Router();
 
 // ── Admin centre shape (backend counterpart of PRODUCT.adminCenter) ──
 // Project B is delivered to several partner companies; project A has none, so
@@ -606,7 +618,7 @@ const PAY_TRADE_TYPE = (process.env.PAY_TRADE_TYPE || 'h5') as wechatPay.TradeTy
  * 設了 `WECHATPAY_APPID`＋`WECHAT_MP_APPSECRET`＋`PUBLIC_BASE_URL` 才開；只在專案 A。
  * 開了以後，前端在微信裡下單帶 `channel: 'jsapi'`，微信外照舊走 H5。
  */
-const WECHAT_OAUTH = APP_MODE === 'full' ? loadOauthConfig() : null;
+const WECHAT_OAUTH = APP_MODE === 'full' || T1_PAYWALL ? loadOauthConfig() : null;
 
 /**
  * 支付寶（2026-12-22，`src/alipay.ts`；**只在專案 A**）。兩層：
@@ -1286,6 +1298,8 @@ app.post('/api/report', async (req: express.Request, res: express.Response) => {
       res.status(400).json({ error: 'Missing child profile or assessment scores in body.' });
       return;
     }
+    // T1 收費（B）：還沒解鎖不產報告。只擋畫面等於沒擋。
+    if (!(await passT1Gate(t1PayDeps, req, res))) return;
 
     if (T1_REPORT_REAL) {
       // 雙語（`T1_BILINGUAL`）：家長畫面是英文時前端帶 `lang: 'en'`，產英文報告（快照帶 `lang: 'en'`）；開關關著一律中文。
@@ -3501,11 +3515,47 @@ const placeFitnessPayment = (req: express.Request, res: express.Response) =>
     placeOrder: placeChannelOrder,
   }, req, res);
 
+// ── T1 篩查站收費（`T1_PAYWALL`，只在專案 B，`src/t1pay/`）──
+const T1_PAY_READY = Boolean(wechatPayStatus.config) && WECHAT_OAUTH !== null;
+const t1PayDeps: T1PayDeps = {
+  enabled: T1_PAYWALL,
+  priceFen: T1_PRICE_FEN,
+  payReady: T1_PAY_READY,
+  parentOf: async req => {
+    const user = await withTimeout(findSessionUser(currentUserId(req)), 5000);
+    return user ? Number(user.id) : null;
+  },
+  accessOf: userId => withTimeout(t1PayDb.t1AccessOfUser(userId), 5000),
+  redeem: (userId, code) => t1PayDb.redeemT1Code(userId, code),
+  limiter: createRedeemLimiter(),
+  sourceKey: req => normalizeRequestIp(req.ip) || 'unknown',
+  placeOrder: async (req, res, userId) => {
+    const channel = await resolvePayChannel(req, userId);
+    if (refusePayChannel(res, channel)) return null;
+    // 剛付完、回調還沒到又按一次：先問舊單付了沒，付了就直接解鎖，不讓他付第二次
+    const open = await mysqlDb.listOpenPayments({ userId, scope: 't1', dimensionId: null, months: null }, OPEN_ORDER_MINUTES);
+    const alreadyPaid = await resolveOpenOrders(open, {
+      query: queryRemoteOrder,
+      settle: settleRemote,
+      close: no => wechatPay.closeOrder(wechatPayStatus.config!, no),
+      log: line => console.warn(line),
+    });
+    if (alreadyPaid) return { alreadyUnlocked: true };
+    // 與 A 共用商戶號：前綴分得出是哪一站的單
+    const outTradeNo = generateOutTradeNo().replace(/^SXK/, 'SXKT1');
+    if (!isValidOutTradeNo(outTradeNo)) throw new Error(`generated out_trade_no violates the official contract: ${outTradeNo}`);
+    const paymentId = await mysqlDb.createPayment({ userId, outTradeNo, amountFen: T1_PRICE_FEN, scope: 't1', dimensionId: null });
+    const placed = await placeChannelOrder(req, channel, { description: '儿少综合发展评估', outTradeNo, amountFen: T1_PRICE_FEN });
+    return { alreadyUnlocked: false, outTradeNo, paymentId, amountFen: T1_PRICE_FEN, scope: 't1', wechatReady: true, ...placed };
+  },
+};
+if (APP_MODE === 't1only') app.use(createT1PayRouter(t1PayDeps));
+
 // ── 服務號網頁授權（JSAPI 支付的 openid，2026-11-08，src/wechatOauth.ts）──
 // 三支都只在專案 A（paidOnly）；`WECHAT_OAUTH` 沒設時 status 回 enabled:false、另兩支 404。
 
 /** 這位家長要不要先走一次授權（前端在微信裡、已登入時問一次）。 */
-paidOnly.get('/api/wechat/oauth/status', async (req, res) => {
+wechatPayOnly.get('/api/wechat/oauth/status', async (req, res) => {
   try {
     const userId = currentUserId(req);
     if (!userId) return void res.status(401).json({ error: '请先登录。' });
@@ -3521,7 +3571,7 @@ paidOnly.get('/api/wechat/oauth/status', async (req, res) => {
 });
 
 /** 換一條授權網址（帶簽過的 state，10 分鐘）。前端拿到用 location.href 過去。 */
-paidOnly.post('/api/wechat/oauth/link', async (req, res) => {
+wechatPayOnly.post('/api/wechat/oauth/link', async (req, res) => {
   try {
     const userId = currentUserId(req);
     if (!userId) return void res.status(401).json({ error: '请先登录。' });
@@ -3539,7 +3589,7 @@ paidOnly.post('/api/wechat/oauth/link', async (req, res) => {
 });
 
 /** 微信帶 code 回來：驗 state、換 openid、存起來，導回原頁。任何失敗都導回原頁（不留在錯誤頁）。 */
-paidOnly.get('/api/wechat/oauth/callback', async (req, res) => {
+wechatPayOnly.get('/api/wechat/oauth/callback', async (req, res) => {
   if (!WECHAT_OAUTH) return void res.status(404).send('Not found');
   const state = readOauthState(req.query.state, SESSION_SECRET);
   if (!state) return void res.redirect(302, '/');
@@ -3787,6 +3837,14 @@ async function settlePayment(
     return 'granted';
   }
 
+  // T1 篩查站收費：永久解鎖。不看現在開不開，付了就要給。
+  if (payment.scope === 't1') {
+    await t1PayDb.grantT1Unlock({ userId: Number(payment.user_id), source: 'payment', paymentId: Number(payment.id) });
+    void warnDuplicatePaid(payment, outTradeNo);
+    console.log(`[Payment] T1 unlocked for user ${payment.user_id} (${outTradeNo})`);
+    return 'granted';
+  }
+
   // Anything that is not literally 't2' settles as a dimension purchase — the
   // shape every row had before #45, and the one that grants less.
   const scope: UnlockScope = payment.scope === 't2' ? 't2' : 't3';
@@ -3810,7 +3868,7 @@ const PAY_RECONCILE_MINUTES = readReconcileMinutes(process.env.PAY_RECONCILE_MIN
 
 function startPaymentReconcile(): void {
   if (PAY_RECONCILE_MINUTES === 0) return;
-  if (APP_MODE !== 'full' || !(wechatPayStatus.config || alipayConfig) || !mysqlDb.isConfigured()) {
+  if (!(APP_MODE === 'full' || T1_PAYWALL) || !(wechatPayStatus.config || alipayConfig) || !mysqlDb.isConfigured()) {
     console.warn('[Reconcile] PAY_RECONCILE_MINUTES is set but WeChat Pay or the database is not configured; not running.');
     return;
   }
@@ -3915,7 +3973,7 @@ function startProfitSharingTimer(): void {
  * Answering within 5 seconds is a hard requirement (WeChat retries otherwise),
  * which is why the reply goes out before the entitlement work.
  */
-paidOnly.post('/api/pay/wechat/notify', async (req: any, res) => {
+wechatPayOnly.post('/api/pay/wechat/notify', async (req: any, res) => {
   const fail = (status: number, why: string) => {
     console.error(`[Payment] Callback rejected: ${why}`);
     res.status(status).json({ code: 'FAIL', message: '失败' });
@@ -4041,7 +4099,7 @@ paidOnly.post('/api/pay/wechat/notify', async (req: any, res) => {
  * only other path allowed to grant an unlock — note it takes no state from the
  * client beyond an order number it must already own.
  */
-paidOnly.get('/api/payment/status', async (req, res) => {
+wechatPayOnly.get('/api/payment/status', async (req, res) => {
   try {
     const userId = currentUserId(req);
     if (!userId) {
@@ -6081,7 +6139,7 @@ app.use(
   '/api/admin',
   createAdminRouter(
     // `serviceRelations`（#118）：開著時後台範圍改看服務關係（`src/serviceRelations/scope.ts`）。關著不帶這一欄（`/me` 的 shape 一字不動）。
-    { multiCompany: ADMIN_MULTI_COMPANY, projectA: APP_MODE === 'full', ...(SERVICE_RELATIONS ? { serviceRelations: true } : {}), ...(B_HOME_MEDIA ? { siteMedia: true } : {}), ...(MALL_V2 ? { mall: true } : {}) },
+    { multiCompany: ADMIN_MULTI_COMPANY, projectA: APP_MODE === 'full', ...(SERVICE_RELATIONS ? { serviceRelations: true } : {}), ...(B_HOME_MEDIA ? { siteMedia: true } : {}), ...(T1_PAYWALL ? { t1Paywall: true } : {}), ...(MALL_V2 ? { mall: true } : {}) },
     {
       // 硬刪要連記憶體裡這份熱備份一起刪（ADR-0006）。少了這一行，被刪掉的孩子的
       // 姓名、生日、分數與整串報告歷史會留在跑著的進程裡直到下一次重啟，而條款
@@ -6090,6 +6148,22 @@ app.use(
       onParentDeleted: parentId => {
         offlineUserData.delete(String(parentId));
       },
+      // T1 收費：每家公司的開關、兌換碼、手動開通（只在 B、`T1_PAYWALL` 開著）
+      ...(T1_PAYWALL
+        ? {
+            t1Pay: {
+              priceFen: T1_PRICE_FEN,
+              payReady: T1_PAY_READY,
+              listTargets: t1PayDb.listT1Targets,
+              setTarget: t1PayDb.setT1Target,
+              listCodes: t1PayDb.listT1Codes,
+              createCodes: t1PayDb.createT1Codes,
+              voidCode: t1PayDb.voidT1Code,
+              findParents: t1PayDb.findT1Parents,
+              setParent: t1PayDb.setT1Parent,
+            },
+          }
+        : {}),
       // B→A 交接的邀請簡訊（ADR-0009）：只有 B 發、而且交接開著才有。連結指向 A（`HANDOFF_TARGET_ORIGIN`）。
       handoffInvite: HANDOFF_SOURCE_CONFIG
         ? {
@@ -6364,6 +6438,11 @@ export async function startServer() {
           ? '[SenXinKang Server] HOME_MEDIA=1: splash and home carousel come from the admin uploads (home_media).'
           : '[SenXinKang Server] HOME_MEDIA is set but ignored: project B has no home page (A only).'
       );
+    }
+    if (T1_PAYWALL_REQUESTED) {
+      console.log(T1_PAYWALL
+        ? `[SenXinKang Server] T1 PAYWALL on: ${T1_PRICE_FEN} fen, WeChat ${T1_PAY_READY ? 'ready' : 'NOT configured (codes only)'}. Companies are charged only after being switched on in the admin.`
+        : '[SenXinKang Server] T1_PAYWALL is set but ignored: only project B uses it.');
     }
     if (B_HOME_MEDIA_REQUESTED) {
       console.log(

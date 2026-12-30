@@ -50,6 +50,7 @@ import { ledgerByParty, ledgerRows, ledgerTotals, SPLIT_ORDERS_MAX, SPLIT_TOO_MA
 import { DEFAULT_COMPANY_BP, DEFAULT_PLATFORM_BP, bpFromPercent } from '../revenueSplit/split';
 import type { PlanPrices } from '../t2/trainingPlanPrices';
 import { ratesFromRecords, redeemCommission, type RedeemCommission } from '../revenueSplit/redeemCommission';
+import { registerT1PayAdminRoutes, type T1PayAdminDeps } from '../t1pay/adminRoutes';
 import { registerProfitSharingRoutes, type ProfitSharingAdminDeps } from '../profitSharing/adminRoutes';
 import { registerMallAdminRoutes } from '../mall/adminRoutes';
 import { isPassMonths } from '../t2/trainingPass';
@@ -228,6 +229,8 @@ export interface AdminRouterHooks {
   revenueSplit?: { feeBp: number; alipayFeeBp?: number; serviceRelations?: boolean; planPrices?: PlanPrices | null };
   /** 微信分账（`PROFIT_SHARING`，ADR-0017）：只在專案 A、開關開著才傳；資料層與微信 API 由伺服器注入。 */
   profitSharing?: Omit<ProfitSharingAdminDeps, 'partyExists'>;
+  /** T1 收費（`T1_PAYWALL`，`src/t1pay/adminRoutes.ts`）：只在專案 B、開關開著才傳。 */
+  t1Pay?: T1PayAdminDeps;
   /** 商城商品（`MALL_V2`，`src/mall/adminRoutes.ts`）：圖片寫到這個目錄的 `mall/`。只在專案 A、開關開著才傳。 */
   mallDir?: string;
   /**
@@ -1492,6 +1495,7 @@ export function createAdminRouter(shape: AdminCenterShape, hooks: AdminRouterHoo
     });
   }
 
+  if (hooks.t1Pay) registerT1PayAdminRoutes(router, requireGlobal, hooks.t1Pay);
   if (hooks.mallDir) registerMallAdminRoutes(router, requireGlobal, { mediaDir: hooks.mallDir });
 
   if (hooks.profitSharing) {

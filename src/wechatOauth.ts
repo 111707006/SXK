@@ -23,6 +23,12 @@ export interface WechatOauthConfig {
   secret: string;
   /** 對外網址（`PUBLIC_BASE_URL`，例 `https://sxkscreen.com`），回呼網址的網域要等於服務號的「網頁授權域名」。 */
   publicBase: string;
+  /**
+   * 借別的網域當回呼（`WECHAT_OAUTH_REDIRECT_URI`，2026-12-30）：服務號的「網頁授權域名」只有兩格，已經給了 sxkscreen.com 與 www。
+   * T1 站填 `https://sxkscreen.com/wechat/t1-callback`，那一台的 nginx 把 code、state 原樣轉回 T1 自己的回呼
+   * （deploy/nginx.conf）。state 是 T1 簽的、code 也由 T1 去換，中間那一站什麼都不處理。沒設＝回呼在自己的網域。
+   */
+  redirectUri?: string;
 }
 
 /** AppID 或 AppSecret 沒設 → `null`（JSAPI 關著）。設一半不報錯：AppID 本來就給 H5 用。 */
@@ -34,7 +40,11 @@ export function loadOauthConfig(env: NodeJS.ProcessEnv = process.env): WechatOau
   if (!/^https:\/\/[^/?#]+$/.test(publicBase)) {
     throw new Error(`PUBLIC_BASE_URL=${JSON.stringify(publicBase)}：JSAPI 網頁授權要 https 的「協定＋網域」，不能帶路徑`);
   }
-  return { appid, secret, publicBase };
+  const redirectUri = (env.WECHAT_OAUTH_REDIRECT_URI || '').trim();
+  if (redirectUri && !/^https:\/\/[a-z0-9.-]+\/[A-Za-z0-9/_-]+$/.test(redirectUri)) {
+    throw new Error(`WECHAT_OAUTH_REDIRECT_URI=${JSON.stringify(redirectUri)}：要完整的 https 網址，不帶參數`);
+  }
+  return { appid, secret, publicBase, ...(redirectUri ? { redirectUri } : {}) };
 }
 
 export const OAUTH_CALLBACK_PATH = '/api/wechat/oauth/callback';
@@ -108,7 +118,7 @@ export function callbackOrigin(cfg: WechatOauthConfig, requestOrigin: string | n
 
 /** 授權網址（snsapi_base：靜默，不跳同意畫面）。`origin` 是 `callbackOrigin` 算好的那一個。 */
 export function buildAuthorizeUrl(cfg: WechatOauthConfig, state: string, origin: string = cfg.publicBase): string {
-  const redirect = encodeURIComponent(`${origin}${OAUTH_CALLBACK_PATH}`);
+  const redirect = encodeURIComponent(cfg.redirectUri ?? `${origin}${OAUTH_CALLBACK_PATH}`);
   return `https://open.weixin.qq.com/connect/oauth2/authorize?appid=${cfg.appid}&redirect_uri=${redirect}&response_type=code&scope=snsapi_base&state=${encodeURIComponent(state)}#wechat_redirect`;
 }
 

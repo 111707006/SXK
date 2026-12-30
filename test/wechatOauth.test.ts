@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { OAUTH_STATE_TTL_MS, callbackOrigin, loadOauthConfig, readOauthState, safeReturnPath, shortReturnPath, signOauthState } from '../src/wechatOauth';
+import { OAUTH_STATE_TTL_MS, buildAuthorizeUrl, callbackOrigin, loadOauthConfig, readOauthState, safeReturnPath, shortReturnPath, signOauthState } from '../src/wechatOauth';
 import { buildJsapiPayMessage } from '../src/wechatPay';
 import { isInWechat } from '../src/utils/wechatPayClient';
 
@@ -33,6 +33,16 @@ describe('服務號網頁授權的 state', () => {
 });
 
 describe('設定', () => {
+  it('T1 借別的網域回呼：授權網址的 redirect_uri 用那一個；沒設照舊用自己的網域；帶參數或 http 的起不來', () => {
+    const env = { WECHATPAY_APPID: 'wx1', WECHAT_MP_APPSECRET: 's', PUBLIC_BASE_URL: 'https://t1.sxkscreen.com' };
+    const redirectOf = (extra: object) => new URL(buildAuthorizeUrl(loadOauthConfig({ ...env, ...extra } as any)!, 'st')).searchParams.get('redirect_uri');
+    expect(redirectOf({ WECHAT_OAUTH_REDIRECT_URI: 'https://sxkscreen.com/wechat/t1-callback' })).toBe('https://sxkscreen.com/wechat/t1-callback');
+    expect(redirectOf({})).toBe('https://t1.sxkscreen.com/api/wechat/oauth/callback');
+    for (const bad of ['http://sxkscreen.com/a', 'https://sxkscreen.com', 'https://sxkscreen.com/a?x=1', 'sxkscreen.com/a']) {
+      expect(() => redirectOf({ WECHAT_OAUTH_REDIRECT_URI: bad }), bad).toThrow(/WECHAT_OAUTH_REDIRECT_URI/);
+    }
+  });
+
   it('三樣都設才開；網址要 https 的協定＋網域', () => {
     expect(loadOauthConfig({ WECHATPAY_APPID: 'wx1' } as any)).toBeNull();
     expect(loadOauthConfig({ WECHATPAY_APPID: 'wx1', WECHAT_MP_APPSECRET: 's', PUBLIC_BASE_URL: 'https://sxkscreen.com/' } as any))

@@ -243,7 +243,7 @@ scp -r media/activities root@你的IP:/var/www/sxk/media/
 
 **T1 筛查站收费（使用者 2026-12-30，开关 `T1_PAYWALL`，只有 B）**：
 1. 三个库先跑 `2026-12-30-t1-paywall.sql`，再换 B 的程式。这时开关关着，画面与端点照旧。
-2. 微信（要使用者登入操作）：商户平台 JSAPI 支付授权目录加 `https://t1.sxkscreen.com/`；服务号「网页授权域名」加 `t1.sxkscreen.com`，验证档放进 B 的 `dist/`。
+2. 微信（要使用者登入操作）：商户平台 JSAPI 支付授权目录加 `https://t1.sxkscreen.com/`。服务号「网页授权域名」只有两格，已给 `sxkscreen.com` 与 `www`，所以 T1 不另外登记：B 的 `.env` 设 `WECHAT_OAUTH_REDIRECT_URI=https://sxkscreen.com/wechat/t1-callback`，A 的 nginx 把它转回 T1（`deploy/nginx.conf` 的 `location = /wechat/t1-callback`）。
 3. B 的 `.env` 照 A 填 `WECHATPAY_*`、`WECHAT_MP_APPSECRET`，但 `WECHATPAY_NOTIFY_URL=https://t1.sxkscreen.com/api/pay/wechat/notify`、`PAY_RECONCILE_MINUTES=5`；加 `T1_PAYWALL=1`，重启 B。没填微信那几项也能开，家长只能用兑换码。
 4. 后台「评估收费」先只打开「测试机构（内部验收用）」，在微信里实付一笔、用掉一组码，确认重新评估不再收，再开真的公司。
 5. 要停：后台把那一家关掉。**不要直接拿掉 `T1_PAYWALL`**：微信回调也会跟着消失，刚付款的人解不了锁。

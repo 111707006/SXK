@@ -5,7 +5,7 @@
 import { useCallback, useState } from 'react';
 import { Copy, Plus } from 'lucide-react';
 import type { T1CodeRow, T1ParentRow, T1TargetRow } from '../../db/t1Pay';
-import { formatYuan, type T1UnlockSource } from '../../t1pay/rules';
+import { formatYuan, yuanInputToFen, type T1UnlockSource } from '../../t1pay/rules';
 import { adminApi } from '../adminApi';
 import type { AdminErrorView } from '../adminView';
 import { Button, EmptyState, ErrorNote, Field, Panel, Spinner, TextInput, toErrorView, useAsyncData } from '../ui';
@@ -42,7 +42,8 @@ export default function T1PaywallPanel({ onError }: { onError: ErrorSink }) {
   const [open, setOpen] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const action = useAction(onError);
-  const price = data ? `¥${formatYuan(data.priceFen)}` : '';
+  const priceOf = (t: T1TargetRow) => `¥${formatYuan(t.ownPriceFen ?? data?.priceFen ?? 0)}`;
+  const [pricing, setPricing] = useState<string | null>(null);
 
   const toggle = (t: T1TargetRow) => action.run(async () => {
     const { exempted } = await adminApi.setT1Target(t.companyId, !t.enabled);
@@ -55,7 +56,7 @@ export default function T1PaywallPanel({ onError }: { onError: ErrorSink }) {
     <div className="space-y-6">
       <Panel
         title="评估收费"
-        description={data ? `打开之后，那家公司的家长点「开始评估」会先看到收费页：付 ${price} 或输入兑换码。付一次永久有效，重新评估不再收。` : undefined}
+        description={data ? `打开之后，那家公司的家长点「开始评估」会先看到收费页：付款或输入兑换码。付一次永久有效，重新评估不再收。每家可以有自己的价格，没填就用预设 ¥${formatYuan(data.priceFen)}。` : undefined}
       >
         {data && !data.payReady && (
           <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">微信付款还没设定好，家长现在只能用兑换码。</p>
@@ -75,22 +76,34 @@ export default function T1PaywallPanel({ onError }: { onError: ErrorSink }) {
                         {t.name}
                         {!t.active && <span className="ml-2 text-xs font-normal text-brand-charcoal/60">已停用</span>}
                         <span className={`ml-2 rounded-full px-2 py-0.5 text-xs ${t.enabled ? 'bg-brand-forest text-white' : 'bg-brand-stone/50 text-brand-charcoal/80'}`}>{t.enabled ? '收费中' : '不收费'}</span>
+                        <span className="ml-2 text-sm font-bold text-brand-forest">{priceOf(t)}</span>
+                        {t.ownPriceFen === null && <span className="ml-1 text-xs font-normal text-brand-charcoal/60">预设</span>}
                       </p>
                       <p className="mt-1 text-xs text-brand-charcoal/70">
                         已付款 {t.unlocks.payment} 位（¥{formatYuan(t.paidFen)}）· 用兑换码 {t.unlocks.code} 位 · 免收 {t.unlocks.earlier} 位 · 手动开通 {t.unlocks.grant} 位 · 未用的码 {t.codes.unused} 组
                       </p>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
+                      <Button variant="ghost" aria-expanded={pricing === key} onClick={() => { setDone(null); setPricing(pricing === key ? null : key); }}>改价格</Button>
                       <Button variant="ghost" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>兑换码</Button>
                       <Button variant={t.enabled ? 'ghost' : 'primary'} onClick={() => { setDone(null); setAsking(key); }}>{t.enabled ? '关闭收费' : '开始收费'}</Button>
                     </div>
                   </div>
+                  {pricing === key && data && (
+                    <PriceBlock
+                      target={t}
+                      defaultFen={data.priceFen}
+                      onError={onError}
+                      onClose={() => setPricing(null)}
+                      onSaved={text => { setPricing(null); setDone(text); reload(); }}
+                    />
+                  )}
                   {asking === key && (
                     <div className="flex flex-wrap items-center gap-3 rounded-xl bg-brand-cream px-4 py-3 text-sm">
                       <p className="flex-1">
                         {t.enabled
                           ? `关闭后，「${t.name}」的家长直接评估、不用付款。${total > 0 ? '已付款和兑换的纪录会留着。' : ''}`
-                          : `「${t.name}」的新家长要付 ${price} 或用兑换码才能评估。现在已经评估过的家长免收。`}
+                          : `「${t.name}」的新家长要付 ${priceOf(t)} 或用兑换码才能评估。现在已经评估过的家长免收。`}
                       </p>
                       <Button busy={action.busy} onClick={() => void toggle(t)}>{t.enabled ? '确认关闭' : '确认收费'}</Button>
                       <Button variant="ghost" onClick={() => setAsking(null)}>取消</Button>
@@ -105,6 +118,36 @@ export default function T1PaywallPanel({ onError }: { onError: ErrorSink }) {
       </Panel>
       <ParentsBlock onError={onError} onChanged={reload} />
     </div>
+  );
+}
+
+/** 改一家的價錢。留空＝用預設；只影響之後的付款。 */
+function PriceBlock({ target, defaultFen, onError, onClose, onSaved }: {
+  target: T1TargetRow;
+  defaultFen: number;
+  onError: ErrorSink;
+  onClose: () => void;
+  onSaved: (text: string) => void;
+}) {
+  const [yuan, setYuan] = useState(target.ownPriceFen === null ? '' : formatYuan(target.ownPriceFen));
+  const action = useAction(onError);
+  const fen = yuanInputToFen(yuan);
+  const save = () => action.run(async () => {
+    if (fen === undefined) return;
+    await adminApi.setT1Price(target.companyId, fen);
+    onSaved(`「${target.name}」的价格改为 ¥${formatYuan(fen ?? defaultFen)}${fen === null ? '（预设）' : ''}。`);
+  });
+  return (
+    <form className="space-y-2 rounded-xl bg-brand-cream px-4 py-3" onSubmit={e => { e.preventDefault(); void save(); }}>
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="价格（元）"><TextInput value={yuan} inputMode="decimal" maxLength={7} placeholder={formatYuan(defaultFen)} onChange={e => setYuan(e.target.value)} /></Field>
+        <Button type="submit" busy={action.busy} disabled={fen === undefined}>保存价格</Button>
+        <Button type="button" variant="ghost" onClick={onClose}>取消</Button>
+      </div>
+      <p className="text-xs text-brand-charcoal/70">留空就用预设 ¥{formatYuan(defaultFen)}。只影响之后的付款，已经付过的家长不受影响。</p>
+      {fen === undefined && <p role="status" className="text-xs font-bold text-brand-clay">请填 0.01 到 1000 元，最多两位小数。</p>}
+      {action.failure && <ErrorNote message={action.failure} />}
+    </form>
   );
 }
 

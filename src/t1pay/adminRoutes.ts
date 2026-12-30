@@ -5,6 +5,7 @@
 import type express from 'express';
 import { randomInt } from 'crypto';
 import { formatCode, generateCode, MAX_BATCH } from '../redeem/codes';
+import { isT1Price } from './rules';
 import type { T1CodeRow, T1ParentRow, T1TargetRow } from '../db/t1Pay';
 
 export interface T1PayAdminDeps {
@@ -12,6 +13,7 @@ export interface T1PayAdminDeps {
   payReady: boolean;
   listTargets(): Promise<T1TargetRow[]>;
   setTarget(companyId: number | null, enabled: boolean, adminId: number): Promise<{ exempted: number } | null>;
+  setPrice(companyId: number | null, priceFen: number | null, adminId: number): Promise<boolean>;
   listCodes(companyId: number | null): Promise<T1CodeRow[]>;
   createCodes(input: { companyId: number | null; quantity: number; note: string | null; createdBy: number; generate: () => string }): Promise<string[] | null>;
   voidCode(id: number): Promise<boolean>;
@@ -53,6 +55,16 @@ export function registerT1PayAdminRoutes(
     if (!done) return noCompany(res);
     console.log(`[T1Pay] admin ${req.admin.adminUserId} turned ${req.body.enabled ? 'ON' : 'OFF'} charging for ${companyId ?? 'unassigned'} (exempted ${done.exempted})`);
     res.json(done);
+  }));
+
+  /** `priceFen` null＝回到預設。 */
+  router.put('/t1-paywall/price', handle('set price', async (req, res) => {
+    const companyId = companyOf(req.body?.companyId);
+    const priceFen = req.body?.priceFen;
+    if (companyId === undefined || !(priceFen === null || isT1Price(priceFen))) return bad(res, '价格不正确，请填 0.01 到 1000 元。');
+    if (!(await deps.setPrice(companyId, priceFen, req.admin.adminUserId))) return noCompany(res);
+    console.log(`[T1Pay] admin ${req.admin.adminUserId} set price for ${companyId ?? 'unassigned'} to ${priceFen ?? 'default'}`);
+    res.json({ ok: true });
   }));
 
   router.get('/t1-paywall/codes', handle('list codes', async (req, res) => {

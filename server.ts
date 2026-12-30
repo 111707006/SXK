@@ -3529,7 +3529,7 @@ const t1PayDeps: T1PayDeps = {
   redeem: (userId, code) => t1PayDb.redeemT1Code(userId, code),
   limiter: createRedeemLimiter(),
   sourceKey: req => normalizeRequestIp(req.ip) || 'unknown',
-  placeOrder: async (req, res, userId) => {
+  placeOrder: async (req, res, userId, priceFen) => {
     const channel = await resolvePayChannel(req, userId);
     if (refusePayChannel(res, channel)) return null;
     // 剛付完、回調還沒到又按一次：先問舊單付了沒，付了就直接解鎖，不讓他付第二次
@@ -3544,9 +3544,9 @@ const t1PayDeps: T1PayDeps = {
     // 與 A 共用商戶號：前綴分得出是哪一站的單
     const outTradeNo = generateOutTradeNo().replace(/^SXK/, 'SXKT1');
     if (!isValidOutTradeNo(outTradeNo)) throw new Error(`generated out_trade_no violates the official contract: ${outTradeNo}`);
-    const paymentId = await mysqlDb.createPayment({ userId, outTradeNo, amountFen: T1_PRICE_FEN, scope: 't1', dimensionId: null });
-    const placed = await placeChannelOrder(req, channel, { description: '儿少综合发展评估', outTradeNo, amountFen: T1_PRICE_FEN });
-    return { alreadyUnlocked: false, outTradeNo, paymentId, amountFen: T1_PRICE_FEN, scope: 't1', wechatReady: true, ...placed };
+    const paymentId = await mysqlDb.createPayment({ userId, outTradeNo, amountFen: priceFen, scope: 't1', dimensionId: null });
+    const placed = await placeChannelOrder(req, channel, { description: '儿少综合发展评估', outTradeNo, amountFen: priceFen });
+    return { alreadyUnlocked: false, outTradeNo, paymentId, amountFen: priceFen, scope: 't1', wechatReady: true, ...placed };
   },
 };
 if (APP_MODE === 't1only') app.use(createT1PayRouter(t1PayDeps));
@@ -6156,6 +6156,7 @@ app.use(
               payReady: T1_PAY_READY,
               listTargets: t1PayDb.listT1Targets,
               setTarget: t1PayDb.setT1Target,
+              setPrice: t1PayDb.setT1Price,
               listCodes: t1PayDb.listT1Codes,
               createCodes: t1PayDb.createT1Codes,
               voidCode: t1PayDb.voidT1Code,

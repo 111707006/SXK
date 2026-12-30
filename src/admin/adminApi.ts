@@ -746,6 +746,8 @@ export const adminApi = {
   t1Paywall: () => request<{ priceFen: number; payReady: boolean; targets: T1TargetRow[] }>('/t1-paywall'),
   setT1Target: (companyId: number | null, enabled: boolean) =>
     request<{ exempted: number }>('/t1-paywall/target', { method: 'PUT', body: JSON.stringify({ companyId, enabled }) }),
+  setT1Price: (companyId: number | null, priceFen: number | null) =>
+    request<{ ok: true }>('/t1-paywall/price', { method: 'PUT', body: JSON.stringify({ companyId, priceFen }) }),
   t1Codes: (companyId: number | null) => request<{ codes: T1CodeRow[] }>(`/t1-paywall/codes?company=${companyId ?? 'none'}`),
   createT1Codes: (companyId: number | null, quantity: number, note: string) =>
     request<{ codes: string[] }>('/t1-paywall/codes', { method: 'POST', body: JSON.stringify({ companyId, quantity, note }) }),

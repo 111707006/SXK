@@ -18,13 +18,13 @@ const LOCKED = 1;
 const OPEN = 2;
 const w = vi.hoisted(() => ({
   locked: new Set<number>(), openid: 'oid' as string | null, remote: 'NOTPAY', paidFen: 990, down: false,
-  payments: [] as any[], granted: [] as any[], redeemed: [] as any[], targets: [] as any[], made: [] as any[], reports: 0,
+  price: null as number | null, prices: [] as any[], payments: [] as any[], granted: [] as any[], redeemed: [] as any[], targets: [] as any[], made: [] as any[], reports: 0,
 }));
 
 vi.mock('../src/db/t1Pay', () => ({
   t1AccessOfUser: async (id: number) => {
     if (w.down) throw new Error('db down');
-    return { locked: w.locked.has(id), companySlug: 'jia' };
+    return { locked: w.locked.has(id), companySlug: 'jia', ownPriceFen: w.price };
   },
   grantT1Unlock: async (g: any) => { w.granted.push(g); w.locked.delete(g.userId); },
   redeemT1Code: async (userId: number, code: string) => {
@@ -39,6 +39,7 @@ vi.mock('../src/db/t1Pay', () => ({
     w.targets.push({ companyId, enabled, adminId });
     return { exempted: 3 };
   },
+  setT1Price: async (companyId: number | null, priceFen: number | null) => { if (companyId === 99) return false; w.prices.push([companyId, priceFen]); return true; },
   listT1Codes: async () => [],
   createT1Codes: async (i: any) => { w.made.push(i); return Array.from({ length: i.quantity }, () => i.generate()); },
   voidT1Code: async (id: number) => id === 5,
@@ -94,7 +95,7 @@ beforeAll(async () => { c = await startTestApp(await loadApp()); }, 60_000);
 afterAll(async () => { await c.close(); });
 beforeEach(() => {
   w.locked = new Set([LOCKED]);
-  Object.assign(w, { openid: 'oid', remote: 'NOTPAY', paidFen: 990, down: false, payments: [], granted: [], redeemed: [], targets: [], made: [] });
+  Object.assign(w, { openid: 'oid', remote: 'NOTPAY', paidFen: 990, down: false, price: null, prices: [], payments: [], granted: [], redeemed: [], targets: [], made: [] });
 });
 
 const report = (headers?: Record<string, string>) =>
@@ -130,6 +131,13 @@ describe('付款', () => {
     expect(body).toMatchObject({ amountFen: 990, tradeType: 'jsapi', wechatReady: true });
     expect(body.outTradeNo).toMatch(/^SXKT1\d{14}/);
     expect(w.payments[0]).toMatchObject({ scope: 't1', amount_fen: 990, user_id: LOCKED });
+  });
+
+  it('那一家自己設了價錢：畫面與開單都用那個價，別的公司照預設', async () => {
+    w.price = 1990;
+    expect((await (await c.get('/api/t1/access', bearer(LOCKED))).json()).priceFen).toBe(1990);
+    expect((await (await create(LOCKED, { amountFen: 990 })).json()).amountFen).toBe(1990);
+    expect(w.payments[0].amount_fen).toBe(1990);
   });
 
   it('微信外、還沒授權、買別的東西：都不開單', async () => {
@@ -200,10 +208,18 @@ describe('後台', () => {
       c.get('/api/admin/t1-paywall', h), put('/api/admin/t1-paywall/target', { companyId: 7, enabled: false }, h),
       c.get('/api/admin/t1-paywall/codes?company=7', h), c.postJson('/api/admin/t1-paywall/codes', { companyId: 7, quantity: 1 }, h),
       c.postJson('/api/admin/t1-paywall/codes/5/void', {}, h), c.get('/api/admin/t1-paywall/parents?phone=13800000000', h),
-      put('/api/admin/t1-paywall/parents/1', { unlocked: true }, h),
+      put('/api/admin/t1-paywall/parents/1', { unlocked: true }, h), put('/api/admin/t1-paywall/price', { companyId: 7, priceFen: 1 }, h),
     ]);
-    expect(all.map(r => r.status)).toEqual(Array(7).fill(403));
-    expect([w.targets, w.made]).toEqual([[], []]);
+    expect(all.map(r => r.status)).toEqual(Array(8).fill(403));
+    expect([w.targets, w.made, w.prices]).toEqual([[], [], []]);
+  });
+
+  it('全域管理員改價：整數分、null 回預設；0、小數、太大、漏送都不收', async () => {
+    const h = await login('god@sxk.com', 'pw-god-123');
+    for (const priceFen of [1990, null]) expect((await put('/api/admin/t1-paywall/price', { companyId: 7, priceFen }, h)).status).toBe(200);
+    for (const priceFen of [0, 9.9, 100_001, '990', undefined]) expect((await put('/api/admin/t1-paywall/price', { companyId: 7, priceFen }, h)).status, String(priceFen)).toBe(400);
+    expect((await put('/api/admin/t1-paywall/price', { companyId: 99, priceFen: 1 }, h)).status).toBe(404);
+    expect(w.prices).toEqual([[7, 1990], [7, null]]);
   });
 
   it('全域管理員：開關、產碼；漏送公司不當成「不限公司」', async () => {

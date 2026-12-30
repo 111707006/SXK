@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
-import { formatYuan, isT1Locked, readT1PriceFen } from '../src/t1pay/rules';
+import { formatYuan, isT1Locked, readT1PriceFen, yuanInputToFen } from '../src/t1pay/rules';
 import { visibleTabs } from '../src/admin/adminView';
 
 describe('要不要擋', () => {
@@ -25,6 +25,12 @@ describe('價錢', () => {
     for (const bad of ['9.9', '0', '-1', '1e3', 'free', '100001']) expect(() => readT1PriceFen(bad), bad).toThrow(/T1_PRICE_FEN/);
     expect([formatYuan(1000), formatYuan(1995)]).toEqual(['10', '19.95']);
   });
+});
+
+it('後台填的元換成分：不走浮點；空的是預設、看不懂是 undefined', () => {
+  expect(['9.9', '19.90', '1000', '0.01', ' 5 '].map(yuanInputToFen)).toEqual([990, 1990, 100_000, 1, 500]);
+  expect(yuanInputToFen(' ')).toBeNull();
+  for (const bad of ['0', '1000.01', '9.999', '-1', '9,9', 'abc', '.5']) expect(yuanInputToFen(bad), bad).toBeUndefined();
 });
 
 it('後台分頁：只有篩查系統、開關開著、全域管理員看得到', () => {

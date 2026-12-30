@@ -1192,6 +1192,8 @@ CREATE TABLE IF NOT EXISTS `t1_paywall_targets` (
   `target_key` VARCHAR(32) NOT NULL PRIMARY KEY,
   `company_id` INT UNSIGNED NULL,
   `enabled` TINYINT(1) NOT NULL DEFAULT 0,
+  -- 这一家自己的价钱（分）；NULL＝用预设（T1_PRICE_FEN）
+  `price_fen` INT UNSIGNED NULL,
   -- 最近一次打开的时间
   `enabled_at` DATETIME NULL,
   -- 谁改的（后台帐号 id）

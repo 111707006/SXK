@@ -15,10 +15,12 @@ function pool(): mysql.Pool {
 
 const iso = (v: unknown): string | null => (v instanceof Date ? v.toISOString() : typeof v === 'string' ? v : null);
 
+const priceOf = (r: any): number | null => (r?.price_fen === null || r?.price_fen === undefined ? null : Number(r.price_fen));
+
 // ── 家長端 ──
 
 const ACCESS_SQL = `
-  SELECT u.id, c.slug, IFNULL(t.enabled, 0) AS charged,
+  SELECT u.id, c.slug, IFNULL(t.enabled, 0) AS charged, t.price_fen,
          k.user_id AS unlock_user, k.revoked_at,
          EXISTS (SELECT 1 FROM payments p WHERE p.user_id = u.id AND p.scope = 't1' AND p.status = 'success') AS paid
     FROM users u
@@ -31,6 +33,8 @@ export interface T1Access {
   locked: boolean;
   /** 帳號所屬公司的進站識別碼：叫家長改用微信打開時，連結要帶著它（不帶會登入成另一個帳號，ADR-0002）。 */
   companySlug: string | null;
+  /** 這一家自己的價錢（分）；null＝用預設。 */
+  ownPriceFen: number | null;
 }
 
 /** 這位家長現在被不被擋；沒有這個人回 null。 */
@@ -43,7 +47,7 @@ export async function t1AccessOfUser(userId: number): Promise<T1Access | null> {
     unlock: r.unlock_user === null || r.unlock_user === undefined ? null : { revoked: r.revoked_at !== null },
     paid: Number(r.paid) === 1,
   });
-  return { locked, companySlug: r.slug ?? null };
+  return { locked, companySlug: r.slug ?? null, ownPriceFen: priceOf(r) };
 }
 
 /** 發解鎖。之前被收回過的（退款後再買）清掉收回時間。 */
@@ -98,6 +102,8 @@ export interface T1TargetRow {
   active: boolean;
   enabled: boolean;
   enabledAt: string | null;
+  /** 這一家自己的價錢（分）；null＝用預設。 */
+  ownPriceFen: number | null;
   unlocks: Record<T1UnlockSource, number>;
   paidFen: number;
   codes: { unused: number; used: number; void: number };
@@ -109,7 +115,7 @@ export async function listT1Targets(): Promise<T1TargetRow[]> {
   const p = pool();
   const [[companies], [targets], [unlocks], [paid], [codes]] = await Promise.all([
     p.execute('SELECT id, name, active FROM companies ORDER BY id'),
-    p.execute('SELECT target_key, enabled, enabled_at FROM t1_paywall_targets'),
+    p.execute('SELECT target_key, enabled, enabled_at, price_fen FROM t1_paywall_targets'),
     p.execute(
       `SELECT u.company_id, k.source, COUNT(*) AS n FROM t1_unlocks k JOIN users u ON u.id = k.user_id
         WHERE k.revoked_at IS NULL GROUP BY u.company_id, k.source`
@@ -132,6 +138,7 @@ export async function listT1Targets(): Promise<T1TargetRow[]> {
       companyId, name, active,
       enabled: Number(t?.enabled ?? 0) === 1,
       enabledAt: iso(t?.enabled_at),
+      ownPriceFen: priceOf(t),
       unlocks: zeroUnlocks(),
       paidFen: Number((paid as any[]).find(r => keyOfRow(r) === key)?.fen ?? 0),
       codes: { unused: 0, used: 0, void: 0 },
@@ -189,6 +196,20 @@ export async function setT1Target(companyId: number | null, enabled: boolean, ad
   } finally {
     conn.release();
   }
+}
+
+/** 改一格的價錢（null＝回到預設）。只影響之後開的單：開好的訂單記著自己的金額。沒有這家公司回 false。 */
+export async function setT1Price(companyId: number | null, priceFen: number | null, adminId: number): Promise<boolean> {
+  if (companyId !== null) {
+    const [c] = await pool().execute('SELECT id FROM companies WHERE id = ?', [companyId]);
+    if ((c as any[]).length === 0) return false;
+  }
+  await pool().execute(
+    `INSERT INTO t1_paywall_targets (target_key, company_id, price_fen, updated_by) VALUES (?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE price_fen = VALUES(price_fen), updated_by = VALUES(updated_by)`,
+    [targetKeyOf(companyId), companyId, priceFen, adminId]
+  );
+  return true;
 }
 
 export interface T1CodeRow {

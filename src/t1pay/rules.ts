@@ -6,11 +6,24 @@
  */
 export const DEFAULT_T1_PRICE_FEN = 990;
 
+/** 1 分到 ¥1000 的整數（分）。 */
+export const isT1Price = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 1 && (n as number) <= 100_000;
+
+/** 後台輸入的「元」→ 分；空的＝用預設（null），看不懂或超出範圍回 undefined。不用浮點乘法，`9.9` 不會變成 989。 */
+export function yuanInputToFen(raw: string): number | null | undefined {
+  const s = raw.trim();
+  if (s === '') return null;
+  const m = /^(\d{1,4})(?:\.(\d{1,2}))?$/.exec(s);
+  if (!m) return undefined;
+  const fen = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
+  return isT1Price(fen) ? fen : undefined;
+}
+
 /** `T1_PRICE_FEN`：1 分到 ¥1000 的整數；認不得就丟錯（程序起不來），不猜。 */
 export function readT1PriceFen(raw: string | undefined): number {
   if (raw === undefined || raw.trim() === '') return DEFAULT_T1_PRICE_FEN;
   const n = Number(raw);
-  if (!/^\d+$/.test(raw.trim()) || !Number.isSafeInteger(n) || n < 1 || n > 100_000) {
+  if (!/^\d+$/.test(raw.trim()) || !isT1Price(n)) {
     throw new Error(`T1_PRICE_FEN is not recognised: ${JSON.stringify(raw)}. Expected whole fen between 1 and 100000.`);
   }
   return n;

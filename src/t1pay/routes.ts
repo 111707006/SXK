@@ -11,6 +11,7 @@ import type { createRedeemLimiter } from '../redeem/rateLimit';
 
 export interface T1PayDeps {
   enabled: boolean;
+  /** 預設的價錢；那一家自己設了就用那一家的。 */
   priceFen: number;
   /** 微信裡付得了嗎（商戶設定與服務號授權都齊）。 */
   payReady: boolean;
@@ -21,7 +22,7 @@ export interface T1PayDeps {
   limiter: ReturnType<typeof createRedeemLimiter>;
   sourceKey(req: express.Request): string;
   /** 開單並回付款參數；沒有 openid 等自己回應的情況回 null。 */
-  placeOrder(req: express.Request, res: express.Response, userId: number): Promise<Record<string, unknown> | null>;
+  placeOrder(req: express.Request, res: express.Response, userId: number, priceFen: number): Promise<Record<string, unknown> | null>;
 }
 
 const NEED_LOGIN = { error: '请先登录。', code: 'UNAUTHENTICATED' };
@@ -60,7 +61,8 @@ export function createT1PayRouter(deps: T1PayDeps): express.Router {
       const userId = await deps.parentOf(req);
       const access = userId === null ? null : await deps.accessOf(userId);
       if (access === null) return void res.status(401).json(NEED_LOGIN);
-      res.json({ enabled: true, ...access, priceFen: deps.priceFen, payReady: deps.payReady });
+      const { ownPriceFen, ...rest } = access;
+      res.json({ enabled: true, ...rest, priceFen: ownPriceFen ?? deps.priceFen, payReady: deps.payReady });
     } catch (err: any) {
       console.error('[T1Pay] access failed:', err?.message ?? err);
       res.status(503).json(TRY_LATER);
@@ -99,7 +101,7 @@ export function createT1PayRouter(deps: T1PayDeps): express.Router {
       if (!access.locked) return void res.json({ alreadyUnlocked: true });
       if (!deps.payReady) return void res.status(409).json({ error: '暂未开放付款，可以使用兑换码。', code: 'PAY_UNAVAILABLE' });
       if (req.body?.channel !== 'jsapi') return void res.status(409).json({ error: '请用微信打开本页再付款。', code: 'WECHAT_ONLY' });
-      const placed = await deps.placeOrder(req, res, userId);
+      const placed = await deps.placeOrder(req, res, userId, access.ownPriceFen ?? deps.priceFen);
       if (placed) res.json(placed);
     } catch (err: any) {
       console.error('[T1Pay] create failed:', err?.message ?? err);

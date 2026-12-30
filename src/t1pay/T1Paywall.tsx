@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, Copy, Loader2 } from 'lucide-react';
 import { trFor, useLang } from '../i18n/lang';
 import { authFetch } from '../utils/api';
-import { isInWechat, maybeSilentWechatOauth, startPayment } from '../utils/wechatPayClient';
+import { goWechatOauth, isInWechat, maybeSilentWechatOauth, startPayment } from '../utils/wechatPayClient';
 import { WORDING_1022 } from '../wording1022';
 import { setT1PayResume, type T1AccessState } from './access';
 import { formatYuan } from './rules';
@@ -30,6 +30,8 @@ export default function T1Paywall({ access, onUnlocked, onBack }: {
   const [copied, setCopied] = useState(false);
   /** 微信說付完了、伺服器還沒查到：留著單號給「再查一次」，不叫人重付。 */
   const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
+  /** 上一次沒調起付款：可能是同一個帳號換了一支微信登入（存的是另一個人的 openid），下一次先重新授權。 */
+  const reauth = useRef(false);
   const alive = useRef(true);
 
   useEffect(() => {
@@ -71,11 +73,18 @@ export default function T1Paywall({ access, onUnlocked, onBack }: {
 
   const pay = () => run('pay', async () => {
     setPayNote(null);
+    // 可能要去微信授權、整頁重載：先記著要回收費頁
+    setT1PayResume(true);
     try {
+      if (reauth.current) {
+        reauth.current = false;
+        return await goWechatOauth();
+      }
       const out = await startPayment({ scope: 't1' });
       if (out.kind === 'already') return onUnlocked();
       if (out.kind !== 'jsapi') return;
       if (out.result === 'cancel') return setPayNote(tr('已取消付款。', 'Payment cancelled.'));
+      if (out.result === 'fail') reauth.current = true;
       if (out.result === 'fail') return setPayNote(tr('没有打开微信支付，请再试一次。', "WeChat Pay didn't open. Please try again."));
       await confirm(out.outTradeNo);
     } catch (err: any) {

@@ -317,7 +317,10 @@ export async function findT1Parents(phone: string): Promise<T1ParentRow[]> {
   });
 }
 
-/** 手動開通或收回。收回也要留一列（沒有列的付款人才擋得住）。沒有這個人回 false。 */
+/**
+ * 手動開通或收回。收回也要留一列（沒有列的付款人才擋得住），並把他付成功的 T1 訂單記成已退款：
+ * 已收金額不含退掉的，他之後再買也不會被當成「重複付款」。錢要在商戶平台另外退。沒有這個人回 false。
+ */
 export async function setT1Parent(userId: number, unlocked: boolean, adminId: number): Promise<boolean> {
   const [u] = await pool().execute('SELECT id FROM users WHERE id = ?', [userId]);
   if ((u as any[]).length === 0) return false;
@@ -329,6 +332,7 @@ export async function setT1Parent(userId: number, unlocked: boolean, adminId: nu
        ON DUPLICATE KEY UPDATE revoked_at = NOW(), granted_by = VALUES(granted_by)`,
       [userId, adminId]
     );
+    await pool().execute("UPDATE payments SET status = 'refunded' WHERE user_id = ? AND scope = 't1' AND status = 'success'", [userId]);
   }
   return true;
 }

@@ -222,7 +222,7 @@ function ParentsBlock({ onError, onChanged }: { onError: ErrorSink; onChanged: (
   };
 
   return (
-    <Panel title="手动开通或收回" description="用手机号找家长。退款之后在这里收回；收回后他之前的报告仍然看得到。">
+    <Panel title="手动开通或收回" description="用手机号找家长。退款要先在微信商户平台退，再到这里收回：收回后他的付款会记成已退款，之前的报告仍然看得到。">
       <form className="flex flex-wrap items-end gap-3" onSubmit={e => { e.preventDefault(); void action.run(search); }}>
         <Field label="手机号"><TextInput value={phone} inputMode="numeric" maxLength={11} onChange={e => setPhone(e.target.value.replace(/\D/g, ''))} /></Field>
         <Button type="submit" busy={action.busy} disabled={phone.length !== 11}>查找</Button>

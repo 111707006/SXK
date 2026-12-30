@@ -76,9 +76,14 @@ export function shortReturnPath(raw: unknown): string {
 
 /** `state`：base64url(JSON{u, r, e}) + '.' + HMAC。微信限制 state 最長 128 字元，所以回去的路徑另外縮短（`shortReturnPath`）。 */
 export function signOauthState(userId: number, returnPath: string, secret: string, now: number = Date.now()): string {
-  const payload = Buffer.from(JSON.stringify({ u: userId, r: shortReturnPath(returnPath), e: now + OAUTH_STATE_TTL_MS })).toString('base64url');
-  const sig = crypto.createHmac('sha256', keyOf(secret)).update(payload).digest('base64url').slice(0, 32);
-  return `${payload}.${sig}`;
+  const sign = (r: string) => {
+    const payload = Buffer.from(JSON.stringify({ u: userId, r, e: now + OAUTH_STATE_TTL_MS })).toString('base64url');
+    return `${payload}.${crypto.createHmac('sha256', keyOf(secret)).update(payload).digest('base64url').slice(0, 32)}`;
+  };
+  // 路徑沒超過 `STATE_RETURN_PATH_MAX`，編碼後照樣可能超過 128（從微信聊天點進來會多 `&from=singlemessage&isappinstalled=0`），
+  // 那種 state 自己讀回來就不認、授權白走一趟：放不下就丟掉查詢字串，再不行回首頁。
+  const path = shortReturnPath(returnPath);
+  return [path, path.split(/[?#]/)[0] || '/', '/'].map(sign).find(s => s.length <= 128)!;
 }
 
 /** 驗 `state`：簽章不對、過期、形狀不對一律 `null`。 */

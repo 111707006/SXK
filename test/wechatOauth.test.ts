@@ -26,6 +26,16 @@ describe('服務號網頁授權的 state', () => {
     expect(readOauthState(state, secret, now)).toEqual({ userId: 7, returnPath: '/plan' });
   });
 
+  it('從微信聊天點進來的網址（多一串參數）：state 仍在 128 內、讀得回來', () => {
+    const now = 1_700_000_000_000;
+    for (const p of ['/?c=meizhao&from=singlemessage&isappinstalled=0', '/?c=a', `/${'p'.repeat(59)}`]) {
+      const state = signOauthState(4_000_000_000, p, secret, now);
+      expect(state.length, p).toBeLessThanOrEqual(128);
+      expect(readOauthState(state, secret, now)?.userId, p).toBe(4_000_000_000);
+    }
+    expect(readOauthState(signOauthState(45, '/?c=meizhao', secret, now), secret, now)?.returnPath).toBe('/?c=meizhao');
+  });
+
   it('回去的路徑只收站內的', () => {
     expect(safeReturnPath('/?c=abc')).toBe('/?c=abc');
     for (const bad of ['//evil.example', 'https://evil.example', '/\\evil', '', 3, null]) expect(safeReturnPath(bad)).toBe('/');

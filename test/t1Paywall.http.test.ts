@@ -28,10 +28,11 @@ vi.mock('../src/db/t1Pay', () => ({
   },
   grantT1Unlock: async (g: any) => { w.granted.push(g); w.locked.delete(g.userId); },
   redeemT1Code: async (userId: number, code: string) => {
-    if (code !== 'ABCDEFGH23') return false;
+    if (code === 'ALREADYQ23') return 'already';
+    if (code !== 'ABCDEFGH23') return 'invalid';
     w.redeemed.push(userId);
     w.locked.delete(userId);
-    return true;
+    return 'redeemed';
   },
   listT1Targets: async () => [],
   setT1Target: async (companyId: number | null, enabled: boolean, adminId: number) => {
@@ -187,6 +188,11 @@ describe('兌換碼', () => {
     expect(await (await redeem(LOCKED, 'abcd-efgh-23')).json()).toEqual({ unlocked: true, codeUsed: true });
     expect(await (await redeem(OPEN, 'ABCDEFGH23')).json()).toEqual({ unlocked: true, codeUsed: false });
     expect(w.redeemed).toEqual([LOCKED]);
+  });
+
+  it('連點：前一下已經解鎖了，後一下回成功、不說碼錯，也沒用掉碼', async () => {
+    const resp = await redeem(LOCKED, 'ALREADYQ23');
+    expect([resp.status, await resp.json()]).toEqual([200, { unlocked: true, codeUsed: false }]);
   });
 
   it('一直試會被擋', async () => {

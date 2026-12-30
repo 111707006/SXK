@@ -40,7 +40,10 @@ export interface T1Access {
 /** 這位家長現在被不被擋；沒有這個人回 null。 */
 export async function t1AccessOfUser(userId: number): Promise<T1Access | null> {
   const [rows] = await pool().execute(ACCESS_SQL, [userId]);
-  const r = (rows as any[])[0];
+  return accessOf((rows as any[])[0]);
+}
+
+function accessOf(r: any): T1Access | null {
   if (!r) return null;
   const locked = isT1Locked({
     charged: Number(r.charged) === 1,
@@ -61,13 +64,21 @@ const UPSERT_UNLOCK = `
     granted_by = VALUES(granted_by), created_at = NOW(), revoked_at = NULL`;
 
 /**
- * 兌一組碼：鎖住那一組 → 還沒用、而且是這家公司的（或不限公司的）→ 標成已用、發解鎖。一個交易，任何一步失敗碼還是未用。
- * 別家公司的碼與錯的、用過的回一樣的 false，不告訴家長是哪一種。
+ * 兌一組碼：先鎖住這位家長（同一個人連點、或同時送兩組，一個一個來），已經解鎖就回 `already`、不用掉碼；
+ * 再鎖住那一組 → 還沒用、而且是這家公司的（或不限公司的）→ 標成已用、發解鎖。一個交易，任何一步失敗碼還是未用。
+ * 別家公司的碼與錯的、用過的回一樣的 `invalid`，不告訴家長是哪一種。
  */
-export async function redeemT1Code(userId: number, code: string): Promise<boolean> {
+export async function redeemT1Code(userId: number, code: string): Promise<'redeemed' | 'already' | 'invalid'> {
   const conn = await pool().getConnection();
   try {
     await conn.beginTransaction();
+    await conn.execute('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
+    // 鎖到之後才讀、而且要讀別人剛提交的那一版（預設的隔離等級從第一次讀就定住快照，所以用 FOR UPDATE 讀解鎖那一列）
+    const [mine] = await conn.execute('SELECT revoked_at FROM t1_unlocks WHERE user_id = ? FOR UPDATE', [userId]);
+    if ((mine as any[])[0] && (mine as any[])[0].revoked_at === null) {
+      await conn.rollback();
+      return 'already';
+    }
     const [rows] = await conn.execute(
       `SELECT c.id FROM t1_codes c
          JOIN t1_code_batches b ON b.id = c.batch_id
@@ -79,12 +90,12 @@ export async function redeemT1Code(userId: number, code: string): Promise<boolea
     const id = Number((rows as any[])[0]?.id);
     if (!id) {
       await conn.rollback();
-      return false;
+      return 'invalid';
     }
     await conn.execute("UPDATE t1_codes SET status = 'used', used_by = ?, used_at = NOW() WHERE id = ?", [userId, id]);
     await conn.execute(UPSERT_UNLOCK, [userId, 'code', null, id, null]);
     await conn.commit();
-    return true;
+    return 'redeemed';
   } catch (err) {
     await conn.rollback();
     throw err;
@@ -152,7 +163,7 @@ export async function listT1Targets(): Promise<T1TargetRow[]> {
 
 /**
  * 開或關一格。**每次由關變開**，那一格裡已經做過 T1 的帳號先記成「開收費之前就做過」（不收）——
- * 收費不該回頭擋住已經在用的人。已經開著再按一次什麼都不做：那時候做過 T1 的人裡有還沒付的。
+ * 收費不該回頭擋住已經在用的人。第二次以後再打開只認有報告的：收費期間作答了、沒付錢的人只有成績沒有報告，關開一次不能變成免收。已經開著再按一次什麼都不做：那時候做過 T1 的人裡有還沒付的。
  * 回傳這次免收了幾位；沒有這家公司回 null。
  */
 export async function setT1Target(companyId: number | null, enabled: boolean, adminId: number): Promise<{ exempted: number } | null> {
@@ -168,17 +179,18 @@ export async function setT1Target(companyId: number | null, enabled: boolean, ad
     }
     const key = targetKeyOf(companyId);
     await conn.execute('INSERT IGNORE INTO t1_paywall_targets (target_key, company_id) VALUES (?, ?)', [key, companyId]);
-    const [rows] = await conn.execute('SELECT enabled FROM t1_paywall_targets WHERE target_key = ? FOR UPDATE', [key]);
+    const [rows] = await conn.execute('SELECT enabled, enabled_at FROM t1_paywall_targets WHERE target_key = ? FOR UPDATE', [key]);
     const was = Number((rows as any[])[0].enabled) === 1;
+    const firstTime = (rows as any[])[0].enabled_at === null;
     let exempted = 0;
     if (enabled && !was) {
       const [r] = await conn.execute(
         `INSERT IGNORE INTO t1_unlocks (user_id, source)
          SELECT u.id, 'earlier' FROM users u JOIN user_data d ON d.user_id = u.id
           WHERE u.company_id <=> ?
-            AND (JSON_SEARCH(d.completed_scores, 'one', 'T1', NULL, '$[*].tierId') IS NOT NULL
+            AND ((? = 1 AND JSON_SEARCH(d.completed_scores, 'one', 'T1', NULL, '$[*].tierId') IS NOT NULL)
               OR JSON_SEARCH(d.report_history, 'one', 'T1_SCREENING', NULL, '$[*].type') IS NOT NULL)`,
-        [companyId]
+        [companyId, firstTime ? 1 : 0]
       );
       exempted = (r as mysql.ResultSetHeader).affectedRows;
     }

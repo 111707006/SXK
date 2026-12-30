@@ -3527,7 +3527,7 @@ const t1PayDeps: T1PayDeps = {
   },
   accessOf: userId => withTimeout(t1PayDb.t1AccessOfUser(userId), 5000),
   redeem: (userId, code) => t1PayDb.redeemT1Code(userId, code),
-  limiter: createRedeemLimiter(),
+  limiter: createRedeemLimiter(Date.now, 300),
   sourceKey: req => normalizeRequestIp(req.ip) || 'unknown',
   placeOrder: async (req, res, userId, priceFen) => {
     const channel = await resolvePayChannel(req, userId);

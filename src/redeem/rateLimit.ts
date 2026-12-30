@@ -6,7 +6,8 @@ export const REDEEM_PER_USER_PER_HOUR = 10;
 export const REDEEM_PER_SOURCE_PER_HOUR = 30;
 const WINDOW_MS = 60 * 60 * 1000;
 
-export function createRedeemLimiter(now: () => number = Date.now) {
+/** `perSource`：同一個來源一小時幾次。T1 站放寬（醫院現場大家共用同一條網路），每位家長的上限不變。 */
+export function createRedeemLimiter(now: () => number = Date.now, perSource: number = REDEEM_PER_SOURCE_PER_HOUR) {
   const hits = new Map<string, number[]>();
   const recent = (key: string) => {
     const cutoff = now() - WINDOW_MS;
@@ -19,7 +20,7 @@ export function createRedeemLimiter(now: () => number = Date.now) {
     take(userKey: string, sourceKey: string): boolean {
       const u = recent(`u:${userKey}`);
       const s = recent(`s:${sourceKey}`);
-      if (u.length >= REDEEM_PER_USER_PER_HOUR || s.length >= REDEEM_PER_SOURCE_PER_HOUR) return false;
+      if (u.length >= REDEEM_PER_USER_PER_HOUR || s.length >= perSource) return false;
       u.push(now());
       s.push(now());
       return true;

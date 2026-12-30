@@ -18,7 +18,7 @@ export interface T1PayDeps {
   /** 已登入、而且帳號還在 → 資料庫的使用者編號。 */
   parentOf(req: express.Request): Promise<number | null>;
   accessOf(userId: number): Promise<T1Access | null>;
-  redeem(userId: number, code: string): Promise<boolean>;
+  redeem(userId: number, code: string): Promise<'redeemed' | 'already' | 'invalid'>;
   limiter: ReturnType<typeof createRedeemLimiter>;
   sourceKey(req: express.Request): string;
   /** 開單並回付款參數；沒有 openid 等自己回應的情況回 null。 */
@@ -82,10 +82,11 @@ export function createT1PayRouter(deps: T1PayDeps): express.Router {
         return void res.status(429).json({ error: '试得太多次了，请过一小时再试。', code: 'RATE_LIMITED' });
       }
       const code = normalizeCode(req.body?.code);
-      if (!code || !(await deps.redeem(userId, code))) {
+      const outcome = code ? await deps.redeem(userId, code) : 'invalid';
+      if (outcome === 'invalid') {
         return void res.status(400).json({ error: '兑换码不正确或已使用', code: 'REDEEM_INVALID' });
       }
-      res.json({ unlocked: true, codeUsed: true });
+      res.json({ unlocked: true, codeUsed: outcome === 'redeemed' });
     } catch (err: any) {
       console.error('[T1Pay] redeem failed:', err?.message ?? err);
       res.status(500).json({ error: '暂时无法兑换，请稍后再试。' });

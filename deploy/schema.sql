@@ -762,7 +762,7 @@ CREATE TABLE IF NOT EXISTS `handoff_invites` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- A 的家长免重新登录转到成人筛查的一次性码（12/25；迁移 deploy/migrations/2026-12-25-sso-codes.sql，只有专案 A、SSO_SECRET 用）。
-CREATE TABLE IF NOT EXISTS。
+-- CREATE TABLE IF NOT EXISTS。
 --
 --   node deploy/migrate.mjs            ← 只检查
 --   node deploy/migrate.mjs --confirm  ← 真的执行

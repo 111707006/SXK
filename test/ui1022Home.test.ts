@@ -69,6 +69,21 @@ describe('1022 開著', () => {
     expect(html).not.toContain('/home/home-t1.jpg');
   });
 
+  // 使用者 2026-12-30：首頁分三塊底色外框（輪播、評估、訓練）。
+  it.each([false, true])('輪播、評估、訓練各一塊，底色不同，內容在自己那一塊裡（電腦版 %s）', async wide => {
+    const scores = [{ tierId: 'T1', status: 'normal', completedAt: '2026-12-22T00:00:00Z', dimensionName: '认知' }];
+    const html = await renderHome('1', { wide, scores, childName: '小安' });
+    const blocks = html.split('<section id="home-block-').slice(1);
+    expect(blocks.map(b => b.slice(0, b.indexOf('"')))).toEqual(['hero', 'assess', 'training']);
+    expect(new Set(blocks.map(b => /class="(bg-ledo-[a-z-]+)/.exec(b)![1])).size).toBe(3);
+    expect(blocks[0]).toContain('home-banner-video');
+    expect(blocks[1]).toContain('id="home-overview"');
+    expect(blocks[1]).toContain('id="home-card-t1"');
+    expect(blocks[1]).not.toContain('home-card-training');
+    expect(blocks[2]).toContain('id="home-card-training"');
+    expect(blocks[2]).toContain('id="home-card-fitness"');
+  });
+
   // 使用者 2026-12-30：微信 H5 審核期間首頁不出現「待上线」。審核通過、把 entry.ts 改回 soon 時這一條一起拿掉。
   it('審核期間：体适能整格不畫，訓練佔滿一排', async () => {
     const html = await renderHome('1', {}, null);

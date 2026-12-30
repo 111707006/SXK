@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DimensionScore } from '../types';
 import { STATUS_WORDING } from '../utils/statusWording';
 import { authFetch } from '../utils/api';
@@ -66,6 +66,19 @@ function homeCardClass(desk: boolean): string {
   return desk
     ? 'overflow-hidden rounded-[28px] bg-white shadow-[0_14px_34px_-26px_rgba(36,51,44,0.5)] transition hover:shadow-[0_18px_40px_-24px_rgba(36,51,44,0.55)]'
     : 'overflow-hidden rounded-3xl border-[1.5px] border-ledo-line bg-white shadow-sm transition active:scale-[0.99]';
+}
+
+/**
+ * 首頁的一塊（使用者 2026-12-30：「首页分三块底色外框（轮播广告、评估、训练）」）。三塊各一個底色，
+ * 不用判定的綠、紅（評估那一塊裡面有綠紅兩格，底色要跟它們分得開）。
+ */
+const BLOCK_TONE = { hero: 'bg-ledo-accent-soft', assess: 'bg-ledo-lav', training: 'bg-ledo-mild' } as const;
+function HomeBlock({ id, desk, children }: { id: keyof typeof BLOCK_TONE; desk: boolean; children: ReactNode }) {
+  return (
+    <section id={`home-block-${id}`} className={`${BLOCK_TONE[id]} ${desk ? 'space-y-5 rounded-[36px] p-5' : 'space-y-3 rounded-[32px] p-3'}`}>
+      {children}
+    </section>
+  );
 }
 
 /** 卡上的「开始评估」「开始训练」。整張卡就是一顆按鈕，這裡只畫樣子。 */
@@ -183,7 +196,7 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
   const namesOf = (st: DimensionScore['status']) => t1.filter(s => s.status === st).map(s => s.dimensionName);
 
   const overview = t1.length > 0 && (
-            <section id="home-overview-block" className={desk ? 'flex flex-col gap-3 rounded-[28px] bg-white p-5 shadow-[0_14px_34px_-26px_rgba(36,51,44,0.5)]' : 'space-y-3 rounded-[28px] bg-ledo-field p-3'}>
+            <section id="home-overview-block" className={desk ? 'flex flex-col gap-3 rounded-[28px] bg-white p-5 shadow-[0_14px_34px_-26px_rgba(36,51,44,0.5)]' : 'space-y-3 rounded-[28px] bg-white p-3'}>
               <SectionHead title={childName ? `${childName}的概况` : '孩子的概况'} />
               <div id="home-overview" className="grid grid-cols-2 gap-2">
                 <Tile tone="ok" value={count('normal')} label={`个方面${STATUS_WORDING.normal.label}`} />
@@ -220,8 +233,7 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
   const halfTitle = `block font-black leading-snug ${desk ? (showFitness ? 'text-xl' : 'text-[28px]') : showFitness ? 'text-base' : 'text-xl'}`;
   const halfSub = `block leading-relaxed text-ledo-ink-2 ${desk ? (showFitness ? 'text-sm' : 'text-base') : showFitness ? 'text-xs' : 'text-sm'}`;
   // 第一排 T1 佔滿一排，第二排訓練、体适能（待上线，不能按）（使用者 2026-12-27）。
-  const assessCards = (
-          <div className={desk ? 'space-y-5' : 'space-y-3 border-t border-ledo-line pt-4'}>
+  const t1CardView = (
             <button
               type="button"
               id={`home-card-${t1Card.id}`}
@@ -237,7 +249,8 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
                 <CardAction>{t1.length > 0 && date ? WORDING_1022.home.t1Card.ctaDone : WORDING_1022.home.t1Card.cta}</CardAction>
               </span>
             </button>
-
+  );
+  const trainingRow = (
             <div className={!showFitness ? 'grid grid-cols-1' : desk ? 'grid grid-cols-2 gap-5' : 'grid grid-cols-2 gap-3'}>
               <button
                 type="button"
@@ -265,20 +278,32 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
                 </div>
               </div>}
             </div>
-          </div>
   );
 
-  if (desk) {
-    // 電腦版（側欄工作台，VITE_DESKTOP_LAYOUT）：同一組區塊排成兩欄 —— 左邊示範片，右邊概況（沒做過 T1 示範片佔滿一排）；T1 一張大卡佔滿一排，下面訓練、体适能兩格。
+  if (PRODUCT.features.ui1022) {
+    // 1022 首頁：輪播、評估（概況＋T1 大卡）、訓練各一塊底色外框（使用者 2026-12-30）。
+    // 原本中間的訓練寬卡（附價錢、选方案）與 T2 卡在客戶 2026-11-13 拿掉（見 homeNav 的 HOME_CARDS_1022）；不畫「看报告」與「本周练过的天数」。
     return (
-      <div id="home-page" className="mx-auto w-full max-w-6xl space-y-5 text-left animate-fade-in">
-        <div className="px-1">{greeting}</div>
-        <div className="grid grid-cols-12 gap-5">
-          {/* 短片是 16:9、人的頭都在畫面上緣：高度跟著寬度走，要裁只裁下面（object-top）。 */}
-          <div className={`${overview ? 'col-span-7 aspect-video w-full self-stretch' : 'col-span-12 aspect-[21/9]'} min-w-0 [&>*]:h-full [&>*]:aspect-auto`}>{hero}</div>
-          {overview && <div className="col-span-5 flex min-w-0 flex-col gap-5">{overview}</div>}
-        </div>
-        {assessCards}
+      <div id="home-page" className={`mx-auto w-full text-left animate-fade-in ${desk ? 'max-w-6xl space-y-5' : 'max-w-xl space-y-3'}`}>
+        <HomeBlock id="hero" desk={desk}>
+          <div className="px-1 pt-1">{greeting}</div>
+          {/* 電腦版：短片是 16:9、人的頭都在畫面上緣，高度跟著寬度走，要裁只裁下面（object-top）。 */}
+          {desk ? <div className="aspect-[21/9] [&>*]:h-full [&>*]:aspect-auto">{hero}</div> : hero}
+        </HomeBlock>
+        <HomeBlock id="assess" desk={desk}>
+          {desk && overview ? (
+            <div className="grid grid-cols-12 gap-5">
+              <div className="col-span-5 flex min-w-0 flex-col [&>*]:flex-1">{overview}</div>
+              <div className="col-span-7 flex min-w-0 [&>*]:flex-1">{t1CardView}</div>
+            </div>
+          ) : (
+            <>
+              {overview}
+              {t1CardView}
+            </>
+          )}
+        </HomeBlock>
+        <HomeBlock id="training" desk={desk}>{trainingRow}</HomeBlock>
       </div>
     );
   }
@@ -289,17 +314,6 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
 
       {hero}
 
-      {PRODUCT.features.ui1022 ? (
-        // 1022 首頁（簡報 11/03 第 12–13 頁，使用者 2026-11-06）：①評估結果（綠、紅）②T1 大卡 ③線上家庭個性化訓練、体适能並排（使用者 2026-12-27）。
-        // 原本中間的訓練寬卡（附價錢、选方案）與 T2 卡在客戶 2026-11-13 拿掉（見 homeNav 的 HOME_CARDS_1022）。
-        // 拿掉「看报告」與「本周练过的天数」；兩塊各有自己的底色或分隔線。
-        <>
-          {overview}
-
-          {assessCards}
-        </>
-      ) : (
-      <>
       {t1.length > 0 && (
         <div id="home-overview-block" className="contents">
           <SectionHead title={childName ? `${childName}的概况` : '孩子的概况'} action={onOpenReport ? '看报告' : undefined} onAction={onOpenReport} />
@@ -348,8 +362,6 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
           />
         ))}
       </div>
-      </>
-      )}
     </div>
   );
 }

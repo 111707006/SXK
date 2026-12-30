@@ -86,7 +86,7 @@ export default function HomeCarousel({ items, fill = false }: { items: HomeMedia
         onTouchStart={() => {
           touchedAt.current = Date.now();
         }}
-        className={`flex ${fill ? 'h-full' : 'aspect-video'} w-full snap-x snap-mandatory overflow-x-auto rounded-[28px] bg-ledo-accent-soft [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
+        className={`flex ${fill ? 'h-full' : 'aspect-video'} w-full snap-x snap-mandatory overflow-x-auto rounded-[28px] bg-white [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
       >
         {items.map((item, i) => (
           <button

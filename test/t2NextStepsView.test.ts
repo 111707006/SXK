@@ -51,6 +51,14 @@ const button = (html: string, id: string) => box(html).match(new RegExp(`<button
 beforeEach(() => { fitness = { state: 'soon' }; });
 
 describe('大框', () => {
+  it('体适能藏起來時：只剩兩個選項，不寫「待上线」，推荐体适能的結果也不標', () => {
+    fitness = { state: 'hidden' };
+    const html = box(render(entry('fitness'), ACTIONS));
+    expect(html).not.toMatch(/体适能|待上线|推荐/);
+    expect(html).toContain('t2v3-next-training');
+    expect(html).toContain('t2v3-next-consult');
+  });
+
   it('排在報告最後、「重新生成」之前；三個選項都是按鈕', () => {
     const html = render(entry('training', { ATT: 'refer', LANG: 'refer' }), ACTIONS);
     expect(html.indexOf('t2v3-next-steps')).toBeGreaterThan(html.indexOf('id="t2v3-review"'));

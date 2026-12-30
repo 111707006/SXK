@@ -8,8 +8,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * 大圖「今天也陪孩子训练一下」、按鈕「居家训练」；頁首一顆「登录／注册」。
  */
 
-async function renderHome(ui1022: '0' | '1', props: Record<string, unknown> = {}) {
+/** `fitness`：体适能那一格（`src/fitness/entry.ts`）。預設測「待上线」那一種；`null`＝用程式現在的值。 */
+async function renderHome(ui1022: '0' | '1', props: Record<string, unknown> = {}, fitness: 'soon' | null = 'soon') {
   vi.resetModules();
+  if (fitness) vi.doMock('../src/fitness/entry', () => ({ useFitnessEntry: () => ({ state: fitness }) }));
+  else vi.doUnmock('../src/fitness/entry');
   vi.stubEnv('VITE_UI_1022', ui1022);
   const { default: LedoHomePage } = await import('../src/home/LedoHomePage');
   return renderToStaticMarkup(createElement(LedoHomePage, { onOpen: () => {}, ...props }));
@@ -64,6 +67,13 @@ describe('1022 開著', () => {
     expect(html).toContain('/ledo/training.jpg');
     expect(html).not.toContain('/ledo/t1-c.jpg');
     expect(html).not.toContain('/home/home-t1.jpg');
+  });
+
+  // 使用者 2026-12-30：微信 H5 審核期間首頁不出現「待上线」。審核通過、把 entry.ts 改回 soon 時這一條一起拿掉。
+  it('審核期間：体适能整格不畫，訓練佔滿一排', async () => {
+    const html = await renderHome('1', {}, null);
+    expect(html).not.toMatch(/体适能|待上线|home-card-fitness|fitness\.jpg/);
+    expect(html).toMatch(/<div class="grid grid-cols-1"><button type="button" id="home-card-training"/);
   });
 
   it('兩顆按鈕「开始评估」「开始训练」；体适能寫「待上线」、不是按鈕', async () => {

@@ -30,6 +30,7 @@ interface NextStepsCardProps {
  */
 export default function NextStepsCard({ next, dimensions, onOpenTraining, onBookConsult, onOpenForms }: NextStepsCardProps) {
   const fitness = useFitnessEntry();
+  const options = NEXT_STEP_OPTIONS.filter(o => o.id !== 'fitness' || fitness.state !== 'hidden');
   const recommended = recommendedOption(next.result, fitness.state === 'open');
   const onSelect: Record<NextStepOption, (() => void) | undefined> = {
     training: onOpenTraining,
@@ -59,8 +60,8 @@ export default function NextStepsCard({ next, dimensions, onOpenTraining, onBook
           <ChevronRight size={15} aria-hidden="true" />
         </button>
       )}
-      <ul className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        {NEXT_STEP_OPTIONS.map(({ id, name }) => {
+      <ul className={`grid grid-cols-1 gap-3 ${options.length === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
+        {options.map(({ id, name }) => {
           const go = onSelect[id];
           const on = id === recommended;
           const look = !go

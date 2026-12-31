@@ -7,6 +7,8 @@ import { loadSplitAttribution, loadSplitRates, saveSplitSnapshot } from './src/d
 import * as profitSharingDb from './src/db/profitSharing';
 import * as t1PayDb from './src/db/t1Pay';
 import { createT1PayRouter, passT1Gate, type T1PayDeps } from './src/t1pay/routes';
+import { createPayLinkRouter } from './src/t1pay/payLinkRoutes';
+import { createUserQueue, openPayToken, PAY_LINK_API, payerCookie, payPagePath, sealPayToken } from './src/t1pay/payLink';
 import { readT1PriceFen } from './src/t1pay/rules';
 import { isH5NotOpened } from './src/payments/h5NotOpened';
 import { readProfitSharingConfig, shouldFlagOrder } from './src/profitSharing/plan';
@@ -143,7 +145,7 @@ import { createFitnessPartnerRouter, createFitnessRouter, type FitnessDeps } fro
 import { createFitnessPayment, grantPaidFitness } from './src/fitness/order';
 import * as fitnessDb from './src/db/fitness';
 import axios from 'axios';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import {
   CSP_REPORT_PATH,
   clientPageCspDirectives,
@@ -396,6 +398,13 @@ const B_HOME_MEDIA = B_HOME_MEDIA_REQUESTED && APP_MODE === 't1only';
 const T1_PAYWALL_REQUESTED = resolvePaywallSwitch('T1_PAYWALL', process.env.T1_PAYWALL);
 const T1_PAYWALL = T1_PAYWALL_REQUESTED && APP_MODE === 't1only';
 const T1_PRICE_FEN = readT1PriceFen(process.env.T1_PRICE_FEN);
+// T1 付款連結（使用者 2026-12-31，同一份規格第 11 節，`src/t1pay/payLink.ts`）：微信外的收費頁給二維碼／可以複製的連結，
+// 在微信裡打開直接付，不必再登入。關著＝那幾支端點不註冊、收費頁照舊。只在專案 B、要同時開 `T1_PAYWALL`。不用遷移。
+const T1_PAY_LINK_REQUESTED = resolvePaywallSwitch('T1_PAY_LINK', process.env.T1_PAY_LINK);
+if (T1_PAY_LINK_REQUESTED && APP_MODE === 't1only' && !T1_PAYWALL) {
+  throw new Error('T1_PAY_LINK=1 needs T1_PAYWALL=1: a payment link has nothing to charge for without the paywall.');
+}
+const T1_PAY_LINK = T1_PAY_LINK_REQUESTED && T1_PAYWALL;
 
 // 後台可編輯的條款（客戶 11/03 第 14 頁，規格 docs/specs/client-changes-2026-11-03.md）：開著時後台「条款」分頁（全域管理員）
 // 編輯服務及免責條款、隱私保護條款（Markdown，`legal_documents` 表），家長端條款彈窗讀公開端點 `GET /api/legal`；
@@ -839,7 +848,11 @@ const apiLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   handler: jsonTooMany,
+  // 付款連結開著時，收費頁每 3 秒問一次 `/api/t1/access`：一家機構幾個人同時等付款就會把整個來源的額度用完，
+  // 所以那一支改按帳號另外算（下面）。
+  skip: req => T1_PAY_LINK && isT1AccessPoll(req),
 });
+const isT1AccessPoll = (req: express.Request) => req.originalUrl.split('?')[0] === '/api/t1/access';
 const aiLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   limit: readIntEnv('RATE_AI_MAX', 200),
@@ -887,6 +900,22 @@ const bookingLimiter = rateLimit({
 });
 
 app.use('/api', apiLimiter);
+if (T1_PAY_LINK) {
+  // 按帳號算：3 秒一次，15 分鐘是 300 次，兩台裝置同時開著也夠。沒有有效通行證的照來源算。
+  app.use('/api/t1/access', rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 800,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: req => {
+      const userId = currentUserId(req);
+      return userId ? `t1-access:u:${userId}` : `t1-access:ip:${ipKeyGenerator(req.ip ?? '')}`;
+    },
+    handler: jsonTooMany,
+  }));
+  // 付款連結那幾支（公開的三支與產連結的一支共用一格）：付一次大約 4–8 個請求，手機網路又常共用同一個來源
+  app.use(PAY_LINK_API, authWindow(readIntEnv('RATE_T1_PAY_LINK_MAX', 300)));
+}
 
 // CSP 違規回報（`CSP_MODE` 是 report／enforce 才註冊）：瀏覽器送 `application/csp-report`（舊）或
 // `application/reports+json`（新），一般的 express.json 不吃這兩種。同一種違規只記一次（最多 500 種），
@@ -3537,30 +3566,84 @@ const t1PayDeps: T1PayDeps = {
     return user ? Number(user.id) : null;
   },
   accessOf: userId => withTimeout(t1PayDb.t1AccessOfUser(userId), 5000),
-  redeem: (userId, code) => t1PayDb.redeemT1Code(userId, code),
+  redeem: async (userId, code) => {
+    const outcome = await t1PayDb.redeemT1Code(userId, code);
+    // 用碼解鎖了，付款連結可能還開在家人手機上：把沒付的單關掉，免得又付一次
+    if (outcome === 'redeemed' && T1_PAY_LINK && wechatPayStatus.config) {
+      void inT1Queue(userId, () => settleOpenT1Orders(userId)).catch(err => console.error('[T1Pay] close after redeem failed:', err?.message ?? err));
+    }
+    return outcome;
+  },
   limiter: createRedeemLimiter(Date.now, 300),
   sourceKey: req => normalizeRequestIp(req.ip) || 'unknown',
+  payLink: T1_PAY_LINK && T1_PAY_READY,
   placeOrder: async (req, res, userId, priceFen) => {
     const channel = await resolvePayChannel(req, userId);
     if (refusePayChannel(res, channel)) return null;
+    return openT1Order(req, channel, userId, priceFen);
+  },
+};
+
+const inT1Queue = createUserQueue();
+
+/** 這個帳號還沒付的 T1 舊單：付了就結算（回 true，不要再開新單），還沒付的關掉。 */
+async function settleOpenT1Orders(userId: number): Promise<boolean> {
+  let paidWhileClosing = false;
+  const open = await mysqlDb.listOpenPayments({ userId, scope: 't1', dimensionId: null, months: null }, OPEN_ORDER_MINUTES);
+  const alreadyPaid = await resolveOpenOrders(open, {
+    query: queryRemoteOrder,
+    settle: settleRemote,
+    close: async no => {
+      try {
+        await wechatPay.closeOrder(wechatPayStatus.config!, no);
+      } catch (err) {
+        if (!T1_PAY_LINK) throw err;
+        // 查的時候還沒付、關的時候剛好付了：微信不給關。再查一次，付了就結算
+        const remote = await queryRemoteOrder(no, 'wechat');
+        if (remote.tradeState !== 'SUCCESS') throw err;
+        const outcome = await settleRemote(no, remote, 'wechat');
+        if (outcome === 'granted' || outcome === 'already') paidWhileClosing = true;
+      }
+    },
+    log: line => console.warn(line),
+  });
+  return alreadyPaid || paidWhileClosing;
+}
+
+async function openT1Order(req: express.Request, channel: PayChannel, userId: number, priceFen: number): Promise<Record<string, unknown>> {
+  const open = async () => {
     // 剛付完、回調還沒到又按一次：先問舊單付了沒，付了就直接解鎖，不讓他付第二次
-    const open = await mysqlDb.listOpenPayments({ userId, scope: 't1', dimensionId: null, months: null }, OPEN_ORDER_MINUTES);
-    const alreadyPaid = await resolveOpenOrders(open, {
-      query: queryRemoteOrder,
-      settle: settleRemote,
-      close: no => wechatPay.closeOrder(wechatPayStatus.config!, no),
-      log: line => console.warn(line),
-    });
-    if (alreadyPaid) return { alreadyUnlocked: true };
+    if (await settleOpenT1Orders(userId)) return { alreadyUnlocked: true };
+    // 排隊等的時候別人付好了
+    if (T1_PAY_LINK && !(await t1PayDeps.accessOf(userId))?.locked) return { alreadyUnlocked: true };
     // 與 A 共用商戶號：前綴分得出是哪一站的單
     const outTradeNo = generateOutTradeNo().replace(/^SXK/, 'SXKT1');
     if (!isValidOutTradeNo(outTradeNo)) throw new Error(`generated out_trade_no violates the official contract: ${outTradeNo}`);
     const paymentId = await mysqlDb.createPayment({ userId, outTradeNo, amountFen: priceFen, scope: 't1', dimensionId: null });
     const placed = await placeChannelOrder(req, channel, { description: '儿少综合发展评估', outTradeNo, amountFen: priceFen });
     return { alreadyUnlocked: false, outTradeNo, paymentId, amountFen: priceFen, scope: 't1', wechatReady: true, ...placed };
-  },
-};
+  };
+  return T1_PAY_LINK ? inT1Queue(userId, open) : open();
+}
+
 if (APP_MODE === 't1only') app.use(createT1PayRouter(t1PayDeps));
+if (T1_PAY_LINK && WECHAT_OAUTH) {
+  app.use(createPayLinkRouter(t1PayDeps, {
+    secret: SESSION_SECRET,
+    publicBase: WECHAT_OAUTH.publicBase,
+    authorizeUrl: state => buildAuthorizeUrl(WECHAT_OAUTH, state),
+    phoneTailOf: async userId => /(\d{4})$/.exec((await withTimeout(mysqlDb.findUserById(userId), 5000))?.phone ?? '')?.[1] ?? null,
+    placeOrderFor: (req, userId, openid, priceFen) => openT1Order(req, { kind: 'jsapi', openid }, userId, priceFen),
+    orderStateOf: async (userId, outTradeNo) => {
+      const payment = isValidOutTradeNo(outTradeNo) ? await mysqlDb.findPaymentByOutTradeNo(outTradeNo) : null;
+      if (!payment || Number(payment.user_id) !== userId || payment.scope !== 't1') return null;
+      if (payment.status === 'success') return 'paid';
+      const remote = await queryRemoteOrder(outTradeNo, 'wechat');
+      if (remote.tradeState !== 'SUCCESS') return 'pending';
+      return (await settleRemote(outTradeNo, remote, 'wechat')) === 'mismatch' ? 'review' : 'paid';
+    },
+  }));
+}
 
 // ── 服務號網頁授權（JSAPI 支付的 openid，2026-11-08，src/wechatOauth.ts）──
 // 三支都只在專案 A（paidOnly）；`WECHAT_OAUTH` 沒設時 status 回 enabled:false、另兩支 404。
@@ -3603,7 +3686,18 @@ wechatPayOnly.post('/api/wechat/oauth/link', async (req, res) => {
 wechatPayOnly.get('/api/wechat/oauth/callback', async (req, res) => {
   if (!WECHAT_OAUTH) return void res.status(404).send('Not found');
   const state = readOauthState(req.query.state, SESSION_SECRET);
-  if (!state) return void res.redirect(302, '/');
+  if (!state) {
+    // 付款連結的授權：這個微信是付款人，不一定是帳號本人 —— 不存進帳號，只放在這個瀏覽器的 cookie 裡給這一筆用
+    const payer = T1_PAY_LINK ? openPayToken('state', req.query.state, SESSION_SECRET) : null;
+    if (!payer) return void res.redirect(302, '/');
+    try {
+      const openid = await exchangeCodeForOpenid(WECHAT_OAUTH, typeof req.query.code === 'string' ? req.query.code : '');
+      res.append('Set-Cookie', payerCookie({ ...payer, openid }, SESSION_SECRET));
+    } catch (err: any) {
+      console.error('[WechatOauth] payer authorization failed:', err.message);
+    }
+    return void res.set('Cache-Control', 'no-store').redirect(302, payPagePath(sealPayToken('link', payer, SESSION_SECRET), true));
+  }
   const back = state.returnPath;
   try {
     const code = typeof req.query.code === 'string' ? req.query.code : '';
@@ -3783,6 +3877,19 @@ async function warnDuplicatePaid(payment: any, outTradeNo: string): Promise<void
   }
 }
 
+/** 付款連結還開著時帳號已經用兌換碼（或我們手動開通）解鎖了，家人又付了：錢多收了，通知人去退。查不到不影響結算。 */
+async function warnPaidAfterUnlock(payment: any, outTradeNo: string): Promise<void> {
+  try {
+    const source = await t1PayDb.activeT1UnlockSource(Number(payment.user_id));
+    // 上一筆付款解鎖的由 `warnDuplicatePaid` 說（它寫得出另一張單號）
+    if (source === null || source === 'payment') return;
+    console.error(`[Payment] ALERT paid after unlock: ${outTradeNo} (user ${payment.user_id}, already unlocked by ${source})`);
+    void alerter.alert('payment', `家长（编号 ${payment.user_id}）已经不用付款了（兑换码、免收或手动开通），又付了一笔：订单 ${outTradeNo}。请核对后退回。`, `after-unlock:${outTradeNo}`);
+  } catch (err: any) {
+    console.error(`[Payment] unlock check failed for ${outTradeNo}: ${err.message}`);
+  }
+}
+
 /**
  * Settles one payment and grants the unlock. The single place entitlements are
  * ever created from a payment — both the callback and the query-order
@@ -3822,6 +3929,7 @@ async function settlePayment(
   }
   const moved = await mysqlDb.markPaymentSuccess(outTradeNo, transactionId);
   if (!moved) return 'already';
+  if (T1_PAY_LINK && payment.scope === 't1') await warnPaidAfterUnlock(payment, outTradeNo);
   if (alipayConfig) void warnDuplicatePaid(payment, outTradeNo);
 
   // 訓練計劃（#111）：發一段 `payment` 使用權（接在既有的後面）。`unique_key` 再擋一次重送。
@@ -6455,6 +6563,13 @@ export async function startServer() {
       console.log(T1_PAYWALL
         ? `[SenXinKang Server] T1 PAYWALL on: ${T1_PRICE_FEN} fen, WeChat ${T1_PAY_READY ? 'ready' : 'NOT configured (codes only)'}. Companies are charged only after being switched on in the admin.`
         : '[SenXinKang Server] T1_PAYWALL is set but ignored: only project B uses it.');
+    }
+    if (T1_PAY_LINK_REQUESTED) {
+      console.log(!T1_PAY_LINK
+        ? '[SenXinKang Server] T1_PAY_LINK is set but ignored: only project B uses it.'
+        : T1_PAY_READY
+          ? '[SenXinKang Server] T1 PAY LINK on: outside WeChat the paywall shows a QR code / payment link.'
+          : '[SenXinKang Server] T1_PAY_LINK is on but WeChat Pay or the 服务号 authorization is not configured: no link is offered.');
     }
     if (B_HOME_MEDIA_REQUESTED) {
       console.log(

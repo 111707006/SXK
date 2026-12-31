@@ -247,6 +247,9 @@ scp -r media/activities root@你的IP:/var/www/sxk/media/
 3. B 的 `.env` 照 A 填 `WECHATPAY_*`、`WECHAT_MP_APPSECRET`，但 `WECHATPAY_NOTIFY_URL=https://t1.sxkscreen.com/api/pay/wechat/notify`、`PAY_RECONCILE_MINUTES=5`；加 `T1_PAYWALL=1`，重启 B。没填微信那几项也能开，家长只能用兑换码。
 4. 后台「评估收费」先只打开「测试机构（内部验收用）」，在微信里实付一笔、用掉一组码，确认重新评估不再收，再开真的公司。
 5. 要停：后台把那一家关掉。**不要直接拿掉 `T1_PAYWALL`**：微信回调也会跟着消失，刚付款的人解不了锁。
+6. **付款连结（使用者 2026-12-31，开关 `T1_PAY_LINK`）**：不用迁移，nginx、服务号、商户平台都不用改（借上面第 2 点的授权回呼与支付目录）。换 B 的程式（前端与 `server.cjs` 要一起换）→ B 的 `.env` 加 `T1_PAY_LINK=1` → 重启 B，日志要有 `T1 PAY LINK on: outside WeChat…`。
+   只用「测试机构」验：① 电脑打开收费页，另一支微信扫码付款，电脑自动进入答题；② 手机浏览器复制连结到微信付款，回浏览器自动继续；③ 换一个人代付之后，帐号本人在微信里付款仍用自己的微信；④ 付款中途取消、重新整理各一次。
+   要停：拿掉 `T1_PAY_LINK` 重启 B，收费页回到「复制网址」；已经开出去的单照常结算。
 
 **筛查系统的图片与广告（客户 12/21，ADR-0024，开关 `B_HOME_MEDIA`，只有 B）**：后台「图片与广告」换评估面板与登录页的图、上传广告横幅，
 档案写进 B 的 `<MEDIA_DIR>/home/`（没设 `MEDIA_DIR` 就是 B 的进程目录底下的 `media/home/`，跟企业微信二维码的 `media/wecom/` 同一层；**不要在 `dist/` 里面**）。照这个顺序：

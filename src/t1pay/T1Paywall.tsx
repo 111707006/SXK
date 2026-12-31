@@ -1,10 +1,12 @@
 /**
  * T1 篩查站的收費頁（使用者 2026-12-30）：只有兩樣 —— 一個價錢、一格兌換碼。沒有方案可選。
  * 付了沒只聽伺服器的（`/api/payment/status` 直接問微信）。微信外付不了（H5 還沒替這個網域申請下來）：
- * 留兌換碼，另外給一條可以貼到微信裡打開的連結（帶公司識別碼，免得登入成另一個帳號）。
+ * 留兌換碼，另外給一條可以貼到微信裡打開的連結（帶公司識別碼，免得登入成另一個帳號）；
+ * 開了 `T1_PAY_LINK` 就換成付款連結（`PayLinkBox.tsx`）：掃碼或點連結直接付，不必再登入。
  */
-import { useEffect, useRef, useState } from 'react';
+import { lazy, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, Copy, Loader2 } from 'lucide-react';
+import LazyBoundary from '../components/LazyBoundary';
 import { trFor, useLang } from '../i18n/lang';
 import { authFetch } from '../utils/api';
 import { goWechatOauth, isInWechat, maybeSilentWechatOauth, startPayment } from '../utils/wechatPayClient';
@@ -12,11 +14,14 @@ import { WORDING_1022 } from '../wording1022';
 import { setT1PayResume, type T1AccessState } from './access';
 import { formatYuan } from './rules';
 
+const PayLinkBox = lazy(() => import('./PayLinkBox'));
+
 const TRIES = 5;
 const GAP_MS = 1500;
 
-export default function T1Paywall({ access, onUnlocked, onBack }: {
+export default function T1Paywall({ access, refresh, onUnlocked, onBack }: {
   access: T1AccessState;
+  refresh: () => Promise<boolean>;
   onUnlocked: () => void;
   onBack: () => void;
 }) {
@@ -151,6 +156,8 @@ export default function T1Paywall({ access, onUnlocked, onBack }: {
                   {tr('微信支付', 'Pay with WeChat')}
                 </button>
               )
+            ) : access.payLink ? (
+              <LazyBoundary><PayLinkBox refresh={refresh} onUnlocked={onUnlocked} /></LazyBoundary>
             ) : (
               <div className="space-y-2 rounded-2xl bg-brand-cream p-4 text-sm leading-relaxed text-brand-charcoal">
                 <p className="font-bold text-brand-forest">{tr('请在微信里打开付款', 'Open in WeChat to pay')}</p>

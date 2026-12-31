@@ -58,6 +58,12 @@ export async function grantT1Unlock(input: { userId: number; source: T1UnlockSou
   await pool().execute(UPSERT_UNLOCK, [input.userId, input.source, input.paymentId ?? null, input.codeId ?? null, input.grantedBy ?? null]);
 }
 
+/** 現在有效的解鎖是怎麼來的；沒有（或被收回）回 null。 */
+export async function activeT1UnlockSource(userId: number): Promise<T1UnlockSource | null> {
+  const [rows] = await pool().execute('SELECT source FROM t1_unlocks WHERE user_id = ? AND revoked_at IS NULL', [userId]);
+  return (rows as any[])[0]?.source ?? null;
+}
+
 const UPSERT_UNLOCK = `
   INSERT INTO t1_unlocks (user_id, source, payment_id, code_id, granted_by) VALUES (?, ?, ?, ?, ?)
   ON DUPLICATE KEY UPDATE source = VALUES(source), payment_id = VALUES(payment_id), code_id = VALUES(code_id),
@@ -301,13 +307,16 @@ export interface T1ParentRow {
   locked: boolean;
   source: T1UnlockSource | null;
   revoked: boolean;
+  /** 付成功（還沒退）的 T1 訂單號；多於一張就是重複付款，要到商戶平台退多的那張。 */
+  paidOrders: string[];
 }
 
 /** 用手機號找帳號（同一支手機在兩家公司是兩列），給手動開通與收回用。 */
 export async function findT1Parents(phone: string): Promise<T1ParentRow[]> {
   const [rows] = await pool().execute(
     `SELECT u.id, u.phone, c.name AS company_name, IFNULL(t.enabled, 0) AS charged, k.source, k.user_id AS unlock_user, k.revoked_at,
-            EXISTS (SELECT 1 FROM payments p WHERE p.user_id = u.id AND p.scope = 't1' AND p.status = 'success') AS paid
+            EXISTS (SELECT 1 FROM payments p WHERE p.user_id = u.id AND p.scope = 't1' AND p.status = 'success') AS paid,
+            (SELECT GROUP_CONCAT(p.out_trade_no ORDER BY p.id) FROM payments p WHERE p.user_id = u.id AND p.scope = 't1' AND p.status = 'success') AS paid_orders
        FROM users u
        LEFT JOIN companies c ON c.id = u.company_id
        LEFT JOIN t1_paywall_targets t ON t.target_key = IF(u.company_id IS NULL, 'unassigned', CONCAT('c:', u.company_id))
@@ -325,6 +334,7 @@ export async function findT1Parents(phone: string): Promise<T1ParentRow[]> {
       locked: isT1Locked({ charged, unlock: has ? { revoked } : null, paid }),
       source: has ? (r.source as T1UnlockSource) : paid ? 'payment' : null,
       revoked,
+      paidOrders: r.paid_orders ? String(r.paid_orders).split(',') : [],
     };
   });
 }

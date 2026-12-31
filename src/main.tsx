@@ -62,6 +62,13 @@ const isAdmin = path === '/admin' || path.startsWith('/admin/');
  */
 const scanToken = path.match(/^\/r\/([^/]+)\/?$/)?.[1] ?? null;
 
+/**
+ * T1 付款連結（`/pay#<憑證>`，`T1_PAY_LINK`，只在專案 B）：付款人不必登入，所以不進 App。
+ * 憑證在 `#` 後面，不會送到伺服器；沒帶憑證的 `/pay` 照舊是首頁。
+ */
+const PayPage = lazy(() => import('./t1pay/PayPage.tsx'));
+const payToken = PRODUCT.mode === 't1only' && path === '/pay' ? window.location.hash.match(/^#([A-Za-z0-9_-]{40,200})$/)?.[1] ?? null : null;
+
 /** 專案 A 打開首頁：首頁那一塊程式與素材清單不等第一次畫完才要，現在就開始載（失敗照舊由 `LazyBoundary`、`useHomeMedia` 處理）。 */
 if (PRODUCT.mode === 'full' && PRODUCT.features.ledo && path === '/') {
   void loadHomeMedia();
@@ -89,6 +96,10 @@ createRoot(document.getElementById('root')!).render(
     ) : isServices ? (
       <LazyBoundary>
         <ServicesPage />
+      </LazyBoundary>
+    ) : payToken !== null ? (
+      <LazyBoundary>
+        <PayPage token={payToken} />
       </LazyBoundary>
     ) : scanToken !== null ? (
       <ScanReportPage token={scanToken} />

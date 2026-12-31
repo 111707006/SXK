@@ -15,6 +15,8 @@ export interface T1PayDeps {
   priceFen: number;
   /** 微信裡付得了嗎（商戶設定與服務號授權都齊）。 */
   payReady: boolean;
+  /** 微信外給付款連結（`T1_PAY_LINK`）。 */
+  payLink: boolean;
   /** 已登入、而且帳號還在 → 資料庫的使用者編號。 */
   parentOf(req: express.Request): Promise<number | null>;
   accessOf(userId: number): Promise<T1Access | null>;
@@ -62,7 +64,7 @@ export function createT1PayRouter(deps: T1PayDeps): express.Router {
       const access = userId === null ? null : await deps.accessOf(userId);
       if (access === null) return void res.status(401).json(NEED_LOGIN);
       const { ownPriceFen, ...rest } = access;
-      res.json({ enabled: true, ...rest, priceFen: ownPriceFen ?? deps.priceFen, payReady: deps.payReady });
+      res.json({ enabled: true, ...rest, priceFen: ownPriceFen ?? deps.priceFen, payReady: deps.payReady, ...(deps.payLink ? { payLink: true } : {}) });
     } catch (err: any) {
       console.error('[T1Pay] access failed:', err?.message ?? err);
       res.status(503).json(TRY_LATER);

@@ -1122,8 +1122,9 @@ export default function App() {
   };
   // 為了付款去微信授權，整頁重載回來：接著回收費頁
   useEffect(() => {
-    if (t1Access.locked && child && takeT1PayResume()) setCurrentView('t1_screening');
-  }, [t1Access.locked, child]);
+    // 有付款連結時，去微信付完回來這一頁可能已經被瀏覽器重載過：不用付了也照樣接著開始
+    if ((t1Access.locked || t1Access.payLink) && child && takeT1PayResume()) setCurrentView('t1_screening');
+  }, [t1Access.locked, t1Access.payLink, child]);
   const outOfRangeCard = t1Blocked && child ? (
     <OutOfRangeCard
       childName={child.name}
@@ -1869,7 +1870,7 @@ export default function App() {
             ) : currentView === 't1_screening' && outOfRangeCard ? (
               <div className="mx-auto w-full max-w-xl animate-fade-in">{outOfRangeCard}</div>
             ) : currentView === 't1_screening' && t1Access.locked ? (
-              <T1Paywall access={t1Access} onUnlocked={onT1Unlocked} onBack={() => setCurrentView('dashboard')} />
+              <T1Paywall access={t1Access} refresh={t1Access.refresh} onUnlocked={onT1Unlocked} onBack={() => setCurrentView('dashboard')} />
             ) : currentView === 't1_screening' ? (
               /* Global adaptive age-band comprehensive questionnaire T1 */
               <div className="animate-fade-in">

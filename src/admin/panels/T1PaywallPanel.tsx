@@ -234,7 +234,14 @@ function ParentsBlock({ onError, onChanged }: { onError: ErrorSink; onChanged: (
           const unlocked = p.source !== null && !p.revoked;
           return (
             <li key={p.userId} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-              <span>{p.companyName ?? '没有归属公司'} · 家长 {p.userId} · {stateOf(p)}</span>
+              <span>
+                {p.companyName ?? '没有归属公司'} · 家长 {p.userId} · {stateOf(p)}
+                {p.paidOrders.length > 1 && (
+                  <span className="mt-1 block text-xs font-bold text-brand-clay">
+                    付了 {p.paidOrders.length} 笔：{p.paidOrders.join('、')}。在商户平台只退多的那一笔，不要按「收回」。
+                  </span>
+                )}
+              </span>
               <Button variant="ghost" busy={action.busy} onClick={() => void action.run(async () => { await adminApi.setT1Parent(p.userId, !unlocked); await search(); onChanged(); })}>
                 {unlocked ? '收回' : '开通'}
               </Button>

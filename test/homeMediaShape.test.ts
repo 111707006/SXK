@@ -98,8 +98,9 @@ describe('上傳前的檢查（後台畫面）', () => {
     expect(precheckHomeMediaFile({ type: 'image/gif', size: 10 })).toHaveProperty('error');
   });
 
-  it('大小：圖片 2 MB、短片 30 MB', () => {
-    expect(precheckHomeMediaFile({ type: 'image/jpeg', size: 2 * 1024 * 1024 + 1 })).toHaveProperty('error');
+  it('大小：圖片原檔 20 MB（之後會自動壓縮）、短片 30 MB', () => {
+    expect(precheckHomeMediaFile({ type: 'image/jpeg', size: 20 * 1024 * 1024 })).toEqual({ kind: 'image' });
+    expect(precheckHomeMediaFile({ type: 'image/jpeg', size: 20 * 1024 * 1024 + 1 })).toHaveProperty('error');
     expect(precheckHomeMediaFile({ type: 'video/mp4', size: 30 * 1024 * 1024 })).toEqual({ kind: 'video' });
     expect(precheckHomeMediaFile({ type: 'video/mp4', size: 30 * 1024 * 1024 + 1 })).toHaveProperty('error');
   });

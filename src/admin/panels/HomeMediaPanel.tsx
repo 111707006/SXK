@@ -12,6 +12,7 @@ import { useCallback, useState } from 'react';
 import { ArrowDown, ArrowUp, Upload } from 'lucide-react';
 import { adminApi, AdminApiError, type AdminCompany } from '../adminApi';
 import type { AdminErrorView } from '../adminView';
+import { compressHomeImage, compressionNote, MAX_SOURCE_IMAGE_BYTES } from '../imageCompress';
 import { readVideoInfo } from '../videoFrame';
 import {
   HOME_CARD_SLOTS,
@@ -64,13 +65,13 @@ const SCREENING_HINT: Partial<Record<HomeMediaSlot, string>> = {
   card_t1: '家长登录后「开始评估」那张卡上的图，只收图片；只用启用中排在最前的那一张，全部停用时用内建的图。',
 };
 
-/** 上傳前在瀏覽器先擋（伺服器照樣再擋）。回錯誤訊息，沒問題回 null。卡片、登录页、廣告只收圖片。 */
+/** 上傳前在瀏覽器先擋（伺服器照樣再擋）。卡片、登录页、廣告只收圖片。圖片之後會自動壓縮，所以這裡看的是原檔上限。 */
 export function precheckHomeMediaFile(file: { type: string; size: number }, slot?: HomeMediaSlot): { kind: HomeMediaKind } | { error: string } {
   const imageOnly = slot !== undefined && IMAGE_ONLY_SLOTS.includes(slot);
   const kind: HomeMediaKind | null = HOME_MEDIA_TYPES.video.includes(file.type) ? 'video' : HOME_MEDIA_TYPES.image.includes(file.type) ? 'image' : null;
   if (imageOnly && kind !== 'image') return { error: slot !== undefined && HOME_CARD_SLOTS.includes(slot) ? '卡片的图只收 jpg、png 图片。' : '这个位置只收 jpg、png 图片。' };
   if (!kind) return { error: '只收 jpg、png 图片或 mp4 短片。' };
-  const max = kind === 'video' ? MAX_HOME_VIDEO_BYTES : MAX_HOME_IMAGE_BYTES;
+  const max = kind === 'video' ? MAX_HOME_VIDEO_BYTES : MAX_SOURCE_IMAGE_BYTES;
   if (file.size > max) return { error: `${kind === 'video' ? '短片' : '图片'}太大了（上限 ${max / 1024 / 1024} MB）。` };
   return { kind };
 }
@@ -193,6 +194,7 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
   const [items, setItems] = useState<HomeMediaItem[] | null>(null);
   const [uploading, setUploading] = useState<HomeMediaSlot | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadNote, setUploadNote] = useState<string | null>(null);
   // 下一張廣告給誰看：'' ＝預設（沒有自己廣告的公司與沒有歸屬的家長）。
   const [adCompany, setAdCompany] = useState('');
   const list = items ?? data?.items ?? [];
@@ -203,6 +205,7 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
 
   const upload = async (slot: HomeMediaSlot, file: File) => {
     setUploadError(null);
+    setUploadNote(null);
     const check = precheckHomeMediaFile(file, slot);
     if ('error' in check) {
       setUploadError(check.error);
@@ -210,12 +213,18 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
     }
     setUploading(slot);
     try {
-      let { item } = await adminApi.uploadHomeMedia(slot, check.kind, file, slot === 'ad' && adCompany !== '' ? Number(adCompany) : undefined);
+      const body = check.kind === 'image' ? await compressHomeImage(file, slot) : file;
+      if (check.kind === 'image' && body.size > MAX_HOME_IMAGE_BYTES) {
+        setUploadError('图片压缩后还是超过 2 MB，请换一张小一点的。');
+        return;
+      }
+      let { item } = await adminApi.uploadHomeMedia(slot, check.kind, body, slot === 'ad' && adCompany !== '' ? Number(adCompany) : undefined);
       if (check.kind === 'video') {
         const info = await readVideoInfo(file);
         if (info.poster) item = (await adminApi.uploadHomeMediaPoster(item.id, info.poster)).item;
       }
       setItems([...list, item]);
+      if (check.kind === 'image') setUploadNote(compressionNote(file, body));
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : '上传失败。');
     } finally {
@@ -257,6 +266,7 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
   return (
     <div className="space-y-4">
       {uploadError && <ErrorNote message={uploadError} />}
+      {uploadNote && <p id="home-media-note" role="status" className="rounded-xl border border-brand-stone bg-white px-3.5 py-2.5 text-xs font-bold text-brand-forest">{uploadNote}</p>}
       {(data?.slots ?? []).map(slot => {
         const imageOnly = IMAGE_ONLY_SLOTS.includes(slot);
         const inSlot = list.filter(i => i.slot === slot).sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
@@ -308,7 +318,7 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
               </p>
             )}
             {inSlot.length === 0 ? (
-              <EmptyState title={`还没有${title}素材`} hint={imageOnly ? '图片 jpg／png 2 MB 以内。' : '图片 jpg／png 2 MB 以内，短片 mp4 30 MB 以内。'} />
+              <EmptyState title={`还没有${title}素材`} hint={imageOnly ? '图片 jpg／png 20 MB 以内，上传时自动压缩。' : '图片 jpg／png 20 MB 以内（上传时自动压缩），短片 mp4 30 MB 以内。'} />
             ) : (
               <ul className="space-y-2.5">
                 {inSlot.map((item, i) => (

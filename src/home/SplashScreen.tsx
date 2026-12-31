@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { PRODUCT } from '../productConfig';
 import type { HomeMediaItem } from '../homeMedia/shape';
 import { loadHomeMedia, openMediaLink } from './homeMediaClient';
-import { readSplashSeen, sessionStorageOrNull, shouldShowSplash, splashPossible, SPLASH_SECONDS, writeSplashSeen } from './splash';
+import { imageReady, readSplashSeen, sessionStorageOrNull, shouldShowSplash, splashPossible, splashStill, SPLASH_READY_MS, SPLASH_SECONDS, writeSplashSeen } from './splash';
 
 /**
  * 開屏（#88，`HOME_MEDIA`）：蓋在整個家長端上面。圖片停 3 秒、短片靜音播到 3 秒（播不了停在封面，一樣 3 秒），
  * 右上角「跳过」，點畫面去連結（站內路徑與 https 都整頁換過去）。同一個分頁工作階段只出現一次；
- * 素材讀不到或逾時（`loadHomeMedia` 1.5 秒）就不出現，家長直接看到首頁。
+ * 素材讀不到或逾時（`loadHomeMedia` 1.5 秒）就不出現，家長直接看到首頁。圖載好才出現、才開始倒數；
+ * 太慢（`SPLASH_READY_MS`）或家長已經開始點首頁，這一次就不出現，也不記成看過。
  */
 export default function SplashScreen() {
   const [splash, setSplash] = useState<HomeMediaItem | null>(null);
@@ -20,13 +21,25 @@ export default function SplashScreen() {
     // 先擋掉不必問的情況，連端點都不打。
     if (!splashPossible(base)) return;
     let alive = true;
-    void loadHomeMedia().then(media => {
-      if (!alive || !shouldShowSplash({ ...base, splash: media.splash })) return;
+    const startedAt = Date.now();
+    // 圖還在載時家長已經在用首頁：不要蓋上去。
+    const touched = () => {
+      alive = false;
+    };
+    window.addEventListener('pointerdown', touched, { once: true });
+    void (async () => {
+      const { splash: item } = await loadHomeMedia();
+      if (!alive || !item || !shouldShowSplash({ ...base, splash: item })) return;
+      const still = splashStill(item);
+      if (still && !(await imageReady(still, SPLASH_READY_MS - (Date.now() - startedAt)))) return;
+      if (!alive) return;
+      window.removeEventListener('pointerdown', touched);
       writeSplashSeen(storage);
-      setSplash(media.splash);
-    });
+      setSplash(item);
+    })();
     return () => {
       alive = false;
+      window.removeEventListener('pointerdown', touched);
     };
   }, []);
 

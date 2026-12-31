@@ -10,7 +10,7 @@
  * 做法照 T2 報告（`src/t2/report/generate.ts`、`proseV3.ts`）：引擎由呼叫端傳進來（正式站傳 T1 報告
  * 原本那一串：Qwen → 豆包 → DashScope → Gemini），**任一項不過，整份丟**，不重試；
  * `aiEngine` 三種（引擎代號／`template:<引擎>`／`template:all_engines_failed`）。
- * 使用者 2026-12-31 起多一個開關（`pipeline.ts`）：只換掉沒過的那幾段（`repaired:<引擎>`）。
+ * 使用者 2026-12-31 起多兩個開關（`pipeline.ts`）：只換掉沒過的那幾段（`repaired:<引擎>`）、拆成幾段同時叫。
  *
  * 【驗證器擋什麼】（規則在 `rules.ts`；使用者 2026-10-08 選 a 之後放寬）
  * 1. 形狀：五個欄位、字數範圍、條數；多出來的欄位也擋（模型自己加一個 `criticalMetrics` 就是編數字）。
@@ -444,8 +444,8 @@ export function validateT1Report(value: unknown, input: T1ReportInput, options: 
 
   // 有方面被標記卻寫「各方面发展稳定」：與下一句互相矛盾（九項全黃時模型常這樣寫，2026-12-31 實測）。
   // 一個紅燈都沒有卻提「优先安排专业咨询」也是（同一天實測：「…不适用本次结果」）。
-  // 只在補的時候擋 —— 那時只換掉這一段；開關關著時照以前。
-  if (options.salvage) {
+  // 只在補／拆段時擋 —— 那時只換掉這一段；兩個開關都關著時照以前。
+  if (options.salvage || options.split) {
     const noRed = !flagged.some(d => d.status === 'delay');
     for (const { where, text } of texts) {
       if (flagged.length && ALL_STEADY.test(text)) errors.push(`${where}：有方面被标记，却写各方面发展稳定`);
@@ -528,7 +528,7 @@ export type T1ReportOutcome = T1Outcome<T1RealReport>;
 /** 永遠回得出一份報告：模型過了用模型的，否則用模板（`salvage` 開著時只換沒過的那幾段）。 */
 export function generateT1Report(input: T1ReportInput, engine: ProseEngine, options: T1ReportOptions = {}): Promise<T1ReportOutcome> {
   return runT1Pipeline<T1RealReport>({
-    prompt: () => buildT1ReportPrompt(input, options),
+    prompt: part => buildT1ReportPrompt(input, options, part),
     validate: value => validateT1Report(value, input, options),
     template: () => templateT1Report(input, options),
     asModelOutput,

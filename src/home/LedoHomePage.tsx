@@ -221,17 +221,15 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
   );
 
   const card = homeCardClass(desk);
-  /** 体适能那一格藏起來時（`src/fitness/entry.ts`），訓練卡佔滿一排，排法同 T1 大卡。 */
-  const showFitness = useFitnessEntry().state !== 'hidden';
+  /** 微信 H5 審核期間（`src/fitness/entry.ts` 的 `hidden`）那一格是一張海報：圖上寫「体适能 待上线」，不做按鈕狀、不能按（使用者 2026-12-31）。 */
+  const fitnessPoster = useFitnessEntry().state === 'hidden';
   const [t1Card, trainingCard] = HOME_CARDS_1022;
   // 第二排兩格：電腦版左圖右字，手機上圖下字。
-  const half = desk ? `grid min-w-0 ${showFitness ? 'grid-cols-[minmax(0,44%)_1fr]' : 'grid-cols-[minmax(0,40%)_1fr]'}` : 'flex min-w-0 flex-col';
-  const halfArt = desk
-    ? `relative block overflow-hidden bg-ledo-accent-soft ${showFitness ? 'min-h-[190px]' : 'min-h-[240px]'}`
-    : `relative block w-full overflow-hidden bg-ledo-accent-soft ${showFitness ? 'aspect-[4/3]' : 'aspect-video'}`;
-  const halfBody = desk ? `flex min-w-0 flex-col justify-center ${showFitness ? 'gap-2.5 p-6' : 'gap-3 p-8'}` : `flex min-w-0 flex-1 flex-col gap-2 ${showFitness ? 'p-3' : 'p-4'}`;
-  const halfTitle = `block font-black leading-snug ${desk ? (showFitness ? 'text-xl' : 'text-[28px]') : showFitness ? 'text-base' : 'text-xl'}`;
-  const halfSub = `block leading-relaxed text-ledo-ink-2 ${desk ? (showFitness ? 'text-sm' : 'text-base') : showFitness ? 'text-xs' : 'text-sm'}`;
+  const half = desk ? 'grid min-w-0 grid-cols-[minmax(0,44%)_1fr]' : 'flex min-w-0 flex-col';
+  const halfArt = desk ? 'relative block min-h-[190px] overflow-hidden bg-ledo-accent-soft' : 'relative block aspect-[4/3] w-full overflow-hidden bg-ledo-accent-soft';
+  const halfBody = desk ? 'flex min-w-0 flex-col justify-center gap-2.5 p-6' : 'flex min-w-0 flex-1 flex-col gap-2 p-3';
+  const halfTitle = `block font-black leading-snug ${desk ? 'text-xl' : 'text-base'}`;
+  const halfSub = `block leading-relaxed text-ledo-ink-2 ${desk ? 'text-sm' : 'text-xs'}`;
   // 第一排 T1 佔滿一排，第二排訓練、体适能（待上线，不能按）（使用者 2026-12-27）。
   const t1CardView = (
             <button
@@ -251,7 +249,7 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
             </button>
   );
   const trainingRow = (
-            <div className={!showFitness ? 'grid grid-cols-1' : desk ? 'grid grid-cols-2 gap-5' : 'grid grid-cols-2 gap-3'}>
+            <div className={desk ? 'grid grid-cols-2 gap-5' : 'grid grid-cols-2 gap-3'}>
               <button
                 type="button"
                 id={`home-card-${trainingCard.id}`}
@@ -268,7 +266,16 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
                 </span>
               </button>
 
-              {showFitness && <div id="home-card-fitness" className={`${half} overflow-hidden bg-ledo-field ${desk ? 'rounded-[28px]' : 'rounded-3xl border-[1.5px] border-ledo-line'}`}>
+              {fitnessPoster ? (
+                <div id="home-fitness-poster" className={`relative overflow-hidden ${desk ? 'rounded-[28px]' : 'rounded-3xl'}`}>
+                  <img src={CARD_ART_1022.fitness} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+                  <div className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent text-white ${desk ? 'px-6 pb-5 pt-16' : 'px-3 pb-3 pt-12'}`}>
+                    <h3 className={halfTitle}>{WORDING_1022.home.fitnessCard.title}</h3>
+                    <p className={desk ? 'mt-1 text-sm' : 'mt-0.5 text-xs'}>{WORDING_1022.home.fitnessCard.soon}</p>
+                  </div>
+                </div>
+              ) : (
+              <div id="home-card-fitness" className={`${half} overflow-hidden bg-ledo-field ${desk ? 'rounded-[28px]' : 'rounded-3xl border-[1.5px] border-ledo-line'}`}>
                 <span className={halfArt}>
                   <img src={CARD_ART_1022.fitness} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
                 </span>
@@ -276,7 +283,8 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
                   <h3 className={`${halfTitle} text-ledo-ink-2`}>{WORDING_1022.home.fitnessCard.title}</h3>
                   <span className="self-start"><Chip tone="white">{WORDING_1022.home.fitnessCard.soon}</Chip></span>
                 </div>
-              </div>}
+              </div>
+              )}
             </div>
   );
 

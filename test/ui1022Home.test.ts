@@ -85,10 +85,16 @@ describe('1022 開著', () => {
   });
 
   // 使用者 2026-12-30：微信 H5 審核期間首頁不出現「待上线」。審核通過、把 entry.ts 改回 soon 時這一條一起拿掉。
-  it('審核期間：体适能整格不畫，訓練佔滿一排', async () => {
+  // 使用者 2026-12-31：那一格是海報，不做成按鈕。
+  it('審核期間：体适能那一格是一張海報，寫「待上线」、不能按', async () => {
     const html = await renderHome('1', {}, null);
-    expect(html).not.toMatch(/体适能|待上线|home-card-fitness|fitness\.jpg/);
-    expect(html).toMatch(/<div class="grid grid-cols-1"><button type="button" id="home-card-training"/);
+    expect(html).not.toContain('home-card-fitness');
+    expect(html).toContain('<div id="home-fitness-poster"');
+    const photo = html.slice(html.indexOf('<div id="home-fitness-poster"'));
+    expect(photo).toMatch(/体适能.*待上线/);
+    expect(photo).toContain('/ledo/fitness.jpg');
+    expect(photo).not.toContain('<button');
+    expect(html.indexOf('id="home-fitness-poster"')).toBeGreaterThan(html.indexOf('id="home-card-training"'));
   });
 
   it('兩顆按鈕「开始评估」「开始训练」；体适能寫「待上线」、不是按鈕', async () => {

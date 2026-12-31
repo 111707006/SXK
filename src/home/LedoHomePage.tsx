@@ -58,7 +58,7 @@ const CARD_ART_1022: Record<string, string> = {
   t2: LEDO_ART.deepAssessment,
   training: LEDO_ART.training,
   // 使用者 2026-12-28 給的圖（右緣截圖的圓鈕已裁掉）。
-  fitness: '/ledo/fitness.jpg',
+  fitness: '/ledo/fitness-2.jpg',
 };
 
 /** 1022 首頁卡片的外框（電腦版白底陰影、手機有底框）。 */
@@ -221,7 +221,7 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
   );
 
   const card = homeCardClass(desk);
-  /** 微信 H5 審核期間（`src/fitness/entry.ts` 的 `hidden`）那一格是一張海報：圖上只寫「体适能」，不寫「待上线」，不做按鈕狀、不能按（使用者 2026-12-31）。 */
+  /** 微信 H5 審核期間（`src/fitness/entry.ts` 的 `hidden`）那一格是一張海報：圖上寫「体适能」、小字「即将上线」，不做按鈕狀、不能按（使用者 2026-12-31）。 */
   const fitnessPoster = useFitnessEntry().state === 'hidden';
   const [t1Card, trainingCard] = HOME_CARDS_1022;
   // 第二排兩格：電腦版左圖右字，手機上圖下字。
@@ -268,9 +268,10 @@ export default function LedoHomePage({ onOpen, onOpenReport, childName, scores =
 
               {fitnessPoster ? (
                 <div id="home-fitness-poster" className={`relative overflow-hidden ${desk ? 'rounded-[28px]' : 'rounded-3xl'}`}>
-                  <img src={CARD_ART_1022.fitness} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+                  <img src={CARD_ART_1022.fitness} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover object-[53%_18%]" />
                   <div className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent text-white ${desk ? 'px-6 pb-5 pt-16' : 'px-3 pb-3 pt-12'}`}>
                     <h3 className={halfTitle}>{WORDING_1022.home.fitnessCard.title}</h3>
+                    <p className={desk ? 'mt-0.5 text-sm' : 'text-xs'}>{WORDING_1022.home.fitnessCard.posterNote}</p>
                   </div>
                 </div>
               ) : (

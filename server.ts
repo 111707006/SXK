@@ -320,6 +320,11 @@ const T1_REPORT_REAL = T1_REPORT_REAL_REQUESTED;
 const T1_REPORT_1022_REQUESTED = resolvePaywallSwitch('T1_REPORT_1022', process.env.T1_REPORT_1022);
 assertT1ReportSwitches(T1_REPORT_REAL_REQUESTED, T1_REPORT_1022_REQUESTED);
 const T1_REPORT_1022 = T1_REPORT_REAL && T1_REPORT_1022_REQUESTED;
+// 使用者 2026-12-31（`src/t1report/pipeline.ts`）：驗證沒過只換掉那幾段。
+const T1_REPORT_SALVAGE = resolvePaywallSwitch('T1_REPORT_SALVAGE', process.env.T1_REPORT_SALVAGE);
+if (T1_REPORT_SALVAGE && !T1_REPORT_REAL) {
+  throw new Error('T1_REPORT_SALVAGE requires T1_REPORT_REAL=1: it only applies to the new T1 report (src/t1report/).');
+}
 
 // 掃碼頁改走 SPA（客戶 10/17 第 1 項，規格 docs/specs/client-changes-2026-10-17.md §2）：開著時 `/r/:token` 交給 SPA，
 // 前端打 `GET /api/r/:token` 拿那一筆報告快照、畫與 App 同一個 `ReportBody`。關著＝那支端點不註冊、`/r/:token`
@@ -1272,12 +1277,17 @@ app.post('/api/report', async (req: express.Request, res: express.Response) => {
       // 雙語（`T1_BILINGUAL`）：家長畫面是英文時前端帶 `lang: 'en'`，產英文報告（快照帶 `lang: 'en'`）；開關關著一律中文。
       const english = T1_BILINGUAL && req.body?.lang === 'en';
       const nextStep = APP_MODE === 't1only' ? 'expert' as const : 't2' as const;
+      const pipeline = { salvage: T1_REPORT_SALVAGE };
       const outcome = english
-        ? await generateT1ReportEn(t1ReportInputOf(child, scores), t1ReportEngine, { nextStep })
+        ? await generateT1ReportEn(t1ReportInputOf(child, scores), t1ReportEngine, { nextStep, ...pipeline })
         : await generateT1Report(t1ReportInputOf(child, scores), t1ReportEngine, {
           ...(T1_REPORT_1022 ? { writing: '1022' as const } : {}),
           nextStep,
+          ...pipeline,
         });
+      if (outcome.replaced.length) {
+        console.warn(`[T1 report] repaired (${outcome.aiEngine}) ${outcome.replaced.join(', ')}:`, outcome.errors.slice(0, 8).join(' | '));
+      }
       if (!outcome.isAiGenerated) {
         console.warn(`[T1 report] template (${outcome.aiEngine}):`, outcome.errors.slice(0, 8).join(' | '));
       }

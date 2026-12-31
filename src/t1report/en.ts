@@ -14,7 +14,8 @@
  */
 
 import { getT1AgeBand } from '../t1Data';
-import { ALL_ENGINES_FAILED, templateEngineLabel, type ProseEngine } from '../t2/report/generate';
+import type { ProseEngine } from '../t2/report/generate';
+import { runT1Pipeline, type T1Outcome } from './pipeline';
 import { flaggedDimensions, itemsAnswered, type T1Answers, type T1DimensionAnswers } from './answers';
 import { T1_REPORT_REAL_VERSION, type T1RealReport } from './shape';
 import type { T1ReportInput, T1ReportOptions } from './report';
@@ -443,6 +444,15 @@ export function validateT1ReportEn(value: unknown, input: T1ReportInput, options
     if (n !== 3) errors.push(`summary: must be three sentences, got ${n}`);
   }
 
+  // 只在補的時候擋（同中文版）
+  if (options.salvage) {
+    const noRed = !flagged.some(d => d.status === 'delay');
+    for (const { where, text: t } of texts) {
+      if (flagged.length && /\bstead(?:y|ily) in (?:every|all)\b/i.test(t)) errors.push(`${where}: says every area is steady, but some are marked`);
+      if (noRed && t.toLowerCase().includes(DELAY_ADVICE_EN.toLowerCase())) errors.push(`${where}: "${DELAY_ADVICE_EN}" but no area needs more support`);
+    }
+  }
+
   const questions = questionTextsEn(input.answers);
   const scrub = (t: string) => questions.reduce((acc, q) => acc.split(q).join(''), t);
   for (const { where, text: t } of texts) {
@@ -500,23 +510,15 @@ export function asModelOutputEn(report: T1RealReport): Record<string, unknown> {
 // 呼叫模型
 // ---------------------------------------------------------------------------
 
-export interface T1ReportOutcomeEn {
-  report: T1RealReportEn;
-  isAiGenerated: boolean;
-  aiEngine: string;
-  errors: string[];
-}
+export type T1ReportOutcomeEn = T1Outcome<T1RealReportEn>;
 
-export async function generateT1ReportEn(input: T1ReportInput, engine: ProseEngine, options: T1ReportOptions = {}): Promise<T1ReportOutcomeEn> {
-  const { system, user } = buildT1ReportPromptEn(input, options);
-  let raw: unknown;
-  let aiEngine: string;
-  try {
-    ({ report: raw, aiEngine } = await engine(system, user));
-  } catch (err: any) {
-    return { report: templateT1ReportEn(input, options), isAiGenerated: false, aiEngine: ALL_ENGINES_FAILED, errors: [`all engines failed: ${err?.message ?? err}`] };
-  }
-  const checked = validateT1ReportEn(raw, input, options);
-  if (checked.ok) return { report: checked.report, isAiGenerated: true, aiEngine, errors: [] };
-  return { report: templateT1ReportEn(input, options), isAiGenerated: false, aiEngine: templateEngineLabel(aiEngine), errors: checked.errors };
+export function generateT1ReportEn(input: T1ReportInput, engine: ProseEngine, options: T1ReportOptions = {}): Promise<T1ReportOutcomeEn> {
+  return runT1Pipeline<T1RealReportEn>({
+    prompt: () => buildT1ReportPromptEn(input, options),
+    validate: value => validateT1ReportEn(value, input, options),
+    template: () => templateT1ReportEn(input, options),
+    asModelOutput: asModelOutputEn,
+    flaggedIds: flaggedDimensions(input.answers).map(d => d.dimensionId),
+    listCount: T1_REPORT_LIMITS_EN.rehabCount,
+  }, engine, options);
 }

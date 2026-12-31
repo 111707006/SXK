@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import type { HomeMediaItem } from '../src/homeMedia/shape';
-import { isSplashFreePath, readSplashSeen, shouldShowSplash, splashPossible, SPLASH_SEEN_KEY, writeSplashSeen } from '../src/home/splash';
+import { imageReady, isSplashFreePath, readSplashSeen, shouldShowSplash, splashPossible, splashStill, SPLASH_SEEN_KEY, writeSplashSeen } from '../src/home/splash';
 
 /**
  * 開屏「該不該顯示」（#88，`HOME_MEDIA`）：開關（素材讀不到就是 null）、素材、工作階段、路徑；storage 壞掉不擋家長。
@@ -55,6 +55,41 @@ describe('工作階段的記號', () => {
     expect(readSplashSeen(broken)).toBe(false);
     expect(() => writeSplashSeen(broken)).not.toThrow();
     expect(readSplashSeen(null)).toBe(false);
+  });
+});
+
+describe('圖載好才出現（使用者 2026-12-31）', () => {
+  const fake = () => ({ onload: null, onerror: null, src: '' }) as unknown as HTMLImageElement;
+
+  it('等的是圖片本身、短片等封面、沒有封面就不等', () => {
+    expect(splashStill(splash)).toBe(splash.url);
+    expect(splashStill({ kind: 'video', url: '/a.mp4', posterUrl: '/a.jpg' })).toBe('/a.jpg');
+    expect(splashStill({ kind: 'video', url: '/a.mp4', posterUrl: null })).toBeNull();
+  });
+
+  it('載好 → true；載不到 → false', async () => {
+    const ok = fake();
+    const loaded = imageReady('/a.jpg', 1000, () => ok);
+    expect(ok.src).toBe('/a.jpg');
+    ok.onload!(new Event('load'));
+    expect(await loaded).toBe(true);
+    const bad = fake();
+    const failed = imageReady('/a.jpg', 1000, () => bad);
+    (bad.onerror as (e: Event) => void)(new Event('error'));
+    expect(await failed).toBe(false);
+  });
+
+  it('太慢、或時間已經用完 → false（不出現）', async () => {
+    expect(await imageReady('/a.jpg', 20, fake)).toBe(false);
+    expect(await imageReady('/a.jpg', 0, () => { throw new Error('不該再去載'); })).toBe(false);
+  });
+
+  it('畫面先等圖、再記「看過了」與開始倒數', () => {
+    const src = readFileSync('src/home/SplashScreen.tsx', 'utf8');
+    const wait = src.indexOf('await imageReady(');
+    expect(wait).toBeGreaterThan(0);
+    expect(src.indexOf('writeSplashSeen(storage)')).toBeGreaterThan(wait);
+    expect(src.indexOf('setSplash(item)')).toBeGreaterThan(wait);
   });
 });
 

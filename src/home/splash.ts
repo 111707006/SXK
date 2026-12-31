@@ -5,6 +5,11 @@
 import type { HomeMediaItem } from '../homeMedia/shape';
 
 export const SPLASH_SECONDS = 3;
+/**
+ * 從打開網站算起，圖最晚多久要載好（使用者 2026-12-31：慢的時候先看到黑屏在倒數）。超過就不出現、直接看首頁 ——
+ * 家長已經在看首頁了，這時候才蓋上來更擾人。暫採 2.5 秒。
+ */
+export const SPLASH_READY_MS = 2500;
 export const SPLASH_SEEN_KEY = 'sxk_splash_seen';
 
 /** 不出開屏的路徑：掃碼報告頁、交接落地頁、後台。家長是帶著別的事進來的。 */
@@ -65,4 +70,29 @@ export function sessionStorageOrNull(): Storage | null {
   } catch {
     return null;
   }
+}
+
+/** 出現之前要先載好的那張圖：圖片是它自己、短片是封面；短片沒有封面就沒得等。 */
+export function splashStill(item: Pick<HomeMediaItem, 'kind' | 'url' | 'posterUrl'>): string | null {
+  return item.kind === 'video' ? item.posterUrl : item.url;
+}
+
+/** 等一張圖載好：`ms` 內載好回 true；載不到、逾時回 false（下載照樣繼續，下次開就有快取）。 */
+export function imageReady(
+  url: string,
+  ms: number,
+  create: () => Pick<HTMLImageElement, 'onload' | 'onerror' | 'src'> = () => new Image(),
+): Promise<boolean> {
+  if (ms <= 0) return Promise.resolve(false);
+  return new Promise(resolve => {
+    const timer = setTimeout(() => resolve(false), ms);
+    const done = (ok: boolean) => {
+      clearTimeout(timer);
+      resolve(ok);
+    };
+    const img = create();
+    img.onload = () => done(true);
+    img.onerror = () => done(false);
+    img.src = url;
+  });
 }

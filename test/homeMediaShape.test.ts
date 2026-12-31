@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { HOME_MEDIA_SLOTS, adsForCompany, homeMediaFromRow, isSafeMediaLink, publicHomeMedia, readPublicAds, readPublicHomeMedia, type HomeMediaItem } from '../src/homeMedia/shape';
 import { precheckHomeMediaFile } from '../src/admin/homeMediaFile';
+import { MAX_SOURCE_IMAGE_BYTES } from '../src/admin/imageCompress';
 
 /**
  * 首頁素材的純函式（#87）：連結只收站內路徑或 https、公開那一份只有啟用中的、上傳前的格式與大小檢查；
@@ -98,8 +99,10 @@ describe('上傳前的檢查（後台畫面）', () => {
     expect(precheckHomeMediaFile({ type: 'image/gif', size: 10 })).toHaveProperty('error');
   });
 
-  it('大小：圖片 2 MB、短片 30 MB', () => {
+  it('大小：圖片 2 MB、短片 30 MB；會先自動壓縮的入口收到 20 MB 的原檔', () => {
     expect(precheckHomeMediaFile({ type: 'image/jpeg', size: 2 * 1024 * 1024 + 1 })).toHaveProperty('error');
+    expect(precheckHomeMediaFile({ type: 'image/jpeg', size: MAX_SOURCE_IMAGE_BYTES }, 'ad', MAX_SOURCE_IMAGE_BYTES)).toEqual({ kind: 'image' });
+    expect(precheckHomeMediaFile({ type: 'image/jpeg', size: MAX_SOURCE_IMAGE_BYTES + 1 }, 'ad', MAX_SOURCE_IMAGE_BYTES)).toHaveProperty('error');
     expect(precheckHomeMediaFile({ type: 'video/mp4', size: 30 * 1024 * 1024 })).toEqual({ kind: 'video' });
     expect(precheckHomeMediaFile({ type: 'video/mp4', size: 30 * 1024 * 1024 + 1 })).toHaveProperty('error');
   });

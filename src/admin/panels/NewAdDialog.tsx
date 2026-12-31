@@ -8,8 +8,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ImagePlus, X } from 'lucide-react';
 import { adminApi, type AdminCompany } from '../adminApi';
 import type { AdminErrorView } from '../adminView';
-import { isSafeMediaLink, type HomeMediaItem } from '../../homeMedia/shape';
+import { isSafeMediaLink, MAX_HOME_IMAGE_BYTES, type HomeMediaItem } from '../../homeMedia/shape';
 import { precheckHomeMediaFile } from '../homeMediaFile';
+import { compressHomeImage, compressionNote, MAX_SOURCE_IMAGE_BYTES } from '../imageCompress';
 import { Button, ErrorNote, Select, TextInput, toErrorView } from '../ui';
 
 /** 「给谁看」的選項值：'' 還沒選、'default' 預設那一組、其他是公司 id。 */
@@ -55,8 +56,8 @@ export default function NewAdDialog({
 }: {
   companies: ReadonlyArray<AdminCompany>;
   onClose: () => void;
-  /** `failedLink`：圖上去了、網址沒存到時，剛剛填的那個網址與原因。 */
-  onCreated: (item: HomeMediaItem, failedLink: { link: string; reason: string } | null) => void;
+  /** `failedLink`：圖上去了、網址沒存到時，剛剛填的那個網址與原因。`note`：自動壓縮了多少，沒壓是 null。 */
+  onCreated: (item: HomeMediaItem, failedLink: { link: string; reason: string } | null, note: string | null) => void;
   onError: (view: AdminErrorView) => void;
 }) {
   const [audience, setAudience] = useState<AdAudience>('');
@@ -102,7 +103,7 @@ export default function NewAdDialog({
   }, []);
 
   const pickFile = (next: File) => {
-    const check = precheckHomeMediaFile(next, 'ad');
+    const check = precheckHomeMediaFile(next, 'ad', MAX_SOURCE_IMAGE_BYTES);
     if ('error' in check) {
       setFileError(check.error);
       return;
@@ -118,8 +119,13 @@ export default function NewAdDialog({
     setLeaving(false);
     setFailure(null);
     try {
-      const { item, linkError } = await createAd(adminApi, { audience, file, link });
-      onCreated(item, linkError === null ? null : { link, reason: linkError });
+      const body = await compressHomeImage(file, 'ad');
+      if (body.size > MAX_HOME_IMAGE_BYTES) {
+        setFailure('图片压缩后还是超过 2 MB，请换一张小一点的。');
+        return;
+      }
+      const { item, linkError } = await createAd(adminApi, { audience, file: body, link });
+      onCreated(item, linkError === null ? null : { link, reason: linkError }, compressionNote(file, body));
     } catch (err) {
       const view = toErrorView(err);
       setFailure(`图片没有上传成功：${view.message}`);
@@ -157,7 +163,7 @@ export default function NewAdDialog({
             </Select>
           </Step>
 
-          <Step no={2} title="上传图片" hint="建议尺寸 1200×300。jpg、png，2 MB 以内。左上角会自动加一个小小的「AD」。">
+          <Step no={2} title="上传图片" hint="建议尺寸 1200×300。jpg、png，20 MB 以内，上传时自动压缩。左上角会自动加一个小小的「AD」。">
             <label className="block cursor-pointer rounded-xl focus-within:ring-2 focus-within:ring-brand-moss">
               <span className={`flex aspect-[4/1] w-full items-center justify-center overflow-hidden rounded-xl bg-brand-cream ${file ? 'border border-brand-stone' : 'border-2 border-dashed border-brand-stone'}`}>
                 {file && preview ? (

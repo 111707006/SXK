@@ -20,10 +20,12 @@ import {
   HOME_MEDIA_SLOTS_A,
   IMAGE_ONLY_SLOTS,
   isSafeMediaLink,
+  MAX_HOME_IMAGE_BYTES,
   type HomeMediaItem,
   type HomeMediaSlot,
 } from '../../homeMedia/shape';
 import { precheckHomeMediaFile } from '../homeMediaFile';
+import { compressHomeImage, compressionNote, MAX_SOURCE_IMAGE_BYTES } from '../imageCompress';
 import NewAdDialog from './NewAdDialog';
 import { Button, EmptyState, ErrorNote, Field, Panel, Spinner, TextInput, useAsyncData } from '../ui';
 
@@ -180,6 +182,7 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
   const [items, setItems] = useState<HomeMediaItem[] | null>(null);
   const [uploading, setUploading] = useState<HomeMediaSlot | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadNote, setUploadNote] = useState<string | null>(null);
   const [addingAd, setAddingAd] = useState(false);
   const [linkNotice, setLinkNotice] = useState<{ id: number; link: string; reason: string } | null>(null);
   const list = items ?? data?.items ?? [];
@@ -195,19 +198,26 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
 
   const upload = async (slot: HomeMediaSlot, file: File) => {
     setUploadError(null);
-    const check = precheckHomeMediaFile(file, slot);
+    setUploadNote(null);
+    const check = precheckHomeMediaFile(file, slot, MAX_SOURCE_IMAGE_BYTES);
     if ('error' in check) {
       setUploadError(check.error);
       return;
     }
     setUploading(slot);
     try {
-      let { item } = await adminApi.uploadHomeMedia(slot, check.kind, file);
+      const body = check.kind === 'image' ? await compressHomeImage(file, slot) : file;
+      if (check.kind === 'image' && body.size > MAX_HOME_IMAGE_BYTES) {
+        setUploadError('图片压缩后还是超过 2 MB，请换一张小一点的。');
+        return;
+      }
+      let { item } = await adminApi.uploadHomeMedia(slot, check.kind, body);
       if (check.kind === 'video') {
         const info = await readVideoInfo(file);
         if (info.poster) item = (await adminApi.uploadHomeMediaPoster(item.id, info.poster)).item;
       }
       setItems(prev => [...(prev ?? data?.items ?? []), item]);
+      if (check.kind === 'image') setUploadNote(compressionNote(file, body));
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : '上传失败。');
     } finally {
@@ -266,6 +276,7 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
   return (
     <div className="space-y-4">
       {uploadError && <ErrorNote message={uploadError} />}
+      {uploadNote && <p id="home-media-note" role="status" className="rounded-xl border border-brand-stone bg-white px-3.5 py-2.5 text-xs font-bold text-brand-forest">{uploadNote}</p>}
       {(data?.slots ?? []).map(slot => {
         const imageOnly = IMAGE_ONLY_SLOTS.includes(slot);
         const inSlot = list.filter(i => i.slot === slot).sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
@@ -310,7 +321,7 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
               </p>
             )}
             {inSlot.length === 0 ? (
-              <EmptyState title={`还没有${title}素材`} hint={imageOnly ? '图片 jpg／png 2 MB 以内。' : '图片 jpg／png 2 MB 以内，短片 mp4 30 MB 以内。'} />
+              <EmptyState title={`还没有${title}素材`} hint={imageOnly ? '图片 jpg／png 20 MB 以内，上传时自动压缩。' : '图片 jpg／png 20 MB 以内（上传时自动压缩），短片 mp4 30 MB 以内。'} />
             ) : slot === 'ad' ? (
               <div className="space-y-5">
                 {adGroups(inSlot, companies).map(g => (
@@ -334,9 +345,10 @@ export default function HomeMediaPanel({ onError, companies = [], screening = fa
           companies={companies}
           onClose={() => setAddingAd(false)}
           onError={onError}
-          onCreated={(item, failedLink) => {
+          onCreated={(item, failedLink, note) => {
             setItems(prev => [...(prev ?? data?.items ?? []), item]);
             setLinkNotice(failedLink === null ? null : { id: item.id, ...failedLink });
+            setUploadNote(note);
             setAddingAd(false);
           }}
         />

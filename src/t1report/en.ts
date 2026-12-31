@@ -15,7 +15,7 @@
 
 import { getT1AgeBand } from '../t1Data';
 import type { ProseEngine } from '../t2/report/generate';
-import { runT1Pipeline, type T1Outcome } from './pipeline';
+import { runT1Pipeline, type T1Outcome, type T1PromptPart } from './pipeline';
 import { flaggedDimensions, itemsAnswered, type T1Answers, type T1DimensionAnswers } from './answers';
 import { T1_REPORT_REAL_VERSION, type T1RealReport } from './shape';
 import type { T1ReportInput, T1ReportOptions } from './report';
@@ -281,7 +281,8 @@ export function templateT1ReportEn(input: T1ReportInput, options: T1ReportOption
 
 const ANSWER_EN: Record<0 | 1 | 2, string> = { 2: OPTION_LABEL_EN[2], 1: OPTION_LABEL_EN[1], 0: OPTION_LABEL_EN[0] };
 
-export function buildT1ReportPromptEn(input: T1ReportInput, options: T1ReportOptions = {}): { system: string; user: string } {
+/** `part`：拆成幾段同時叫時只要哪一部分（`pipeline.ts`）；不帶＝整份。 */
+export function buildT1ReportPromptEn(input: T1ReportInput, options: T1ReportOptions = {}, part?: T1PromptPart): { system: string; user: string } {
   const L = T1_REPORT_LIMITS_EN;
   const r = (x: { min: number; max: number }) => `${x.min}–${x.max} words`;
   const expert = options.nextStep === 'expert';
@@ -291,7 +292,7 @@ export function buildT1ReportPromptEn(input: T1ReportInput, options: T1ReportOpt
     '',
     'MOST IMPORTANT RULES',
     '- The result for each area (developing steadily / needs a little support / needs more support) has already been decided. Do not change it or give your own judgement.',
-    `- Write "${DELAY_ADVICE_EN.toLowerCase()}" only for areas that need more support. For areas that need a little support, write "${STATUS_WORDING_EN.borderline.tag.toLowerCase()}". Never put both kinds of area in the same piece of advice.`,
+    ...(part === undefined || part === 'summary' ? [`- Write "${DELAY_ADVICE_EN.toLowerCase()}" only for areas that need more support. For areas that need a little support, write "${STATUS_WORDING_EN.borderline.tag.toLowerCase()}". Never put both kinds of area in the same piece of advice.`] : []),
     '- Only use what is in the material: which questions were answered "Yes, can do it", "Sometimes / partly", or "Not yet". When quoting a question, copy its text exactly inside " ".',
     '- Describe everyday behavior parents can see. Do not explain brain mechanisms.',
     `- This screening is a checklist for an age band; it does not compare the child with other children. If you mention any prediction (what will happen in a number of weeks or months, a percentage of progress), add "${PREDICTION_DISCLAIMER_TEXT_EN}" right after that sentence. If unsure, do not predict.`,
@@ -301,19 +302,39 @@ export function buildT1ReportPromptEn(input: T1ReportInput, options: T1ReportOpt
     '',
     'OUTPUT FORMAT',
     'Output a single JSON object and nothing else (no code fences). Fields, and no others:',
+    ...(part !== undefined && part !== 'summary' ? [] : [
     `- summary: ${r(L.summary)}. The "specialist's conclusion" at the top of the report, exactly three sentences, each ending with a period:`,
     '  first, the overall picture;',
     `  second, which areas to focus on first — areas needing more support first, each named, followed by "${DELAY_ADVICE_EN.toLowerCase()}"; then areas needing a little support, followed by "${STATUS_WORDING_EN.borderline.tag.toLowerCase()}", separated by a semicolon;`,
     `  third, the next step: if any area is marked, ${expert ? 'suggest a one-on-one talk with a specialist' : 'suggest the "in-depth assessment"'} to look at those areas more closely; if every area is steady, suggest screening again in three months to compare.${expert ? ' Do not mention "T2" or an in-depth assessment.' : ''}`,
     '  If every area is steady, the first sentence says the child is developing steadily in every area, which makes a good baseline for later comparison.',
+    ]),
+    ...(typeof part === 'string' ? [] : [
     `- perDimension: an array of { dimensionId, note }. Write exactly the areas listed under "Areas that need a note", no more and no fewer, copying dimensionId. Each note ${r(L.note)}, starting with "${NOTE_OPENING_EN}": first one sentence on what was seen in this area (from the questions answered "Not yet" or "Sometimes / partly"), then how to practice at home (what, how long, how to join in).`,
+    ]),
+    ...(part !== undefined ? [] : [
     `- rehabSuggestions: ${L.rehabCount.min}–${L.rehabCount.max} items, each ${r(L.listItem)}. How to arrange practice for the marked areas at home; nothing to buy.`,
     `- homeGuidance: ${L.homeCount.min}–${L.homeCount.max} items, each ${r(L.listItem)}. Ways to fit practice into meals, bath time, going out, and bedtime.`,
+    ]),
+    ...(typeof part === 'object' ? [`- Do not write conclusions such as "${DELAY_ADVICE_EN.toLowerCase()}" or "${STATUS_WORDING_EN.borderline.tag.toLowerCase()}" in a note; the top of the report says it. After what was seen, go straight to how to practice. Keep each note to 45–90 words.`] : []),
+    ...(part === 'lists' ? [
+    `- rehabSuggestions: ${L.rehabCount.min} items, each 12–30 words. Only how to arrange practice: how many things at a time, what time of day, what to do when the child does not want to, how to notice progress. No specific activities, and do not name any area.`,
+    '  Example: "Fit practice into a fixed time, such as after dinner, when your child finds it easier to join in."',
+    `- homeGuidance: ${L.homeCount.min} items, each 12–30 words. Each item is one everyday moment (three of: meals, bath time, going out, bedtime) and what the parent can do in it, picked from what the child cannot do yet or does only sometimes. Nothing to buy.`,
+    '  Example: "Before going out, let your child put on their own shoes and wait beside them, then say what they managed."',
+    '- Output only these two fields. How to practice each area, the conclusion, and whether to talk with a specialist are written elsewhere in the report; leave them out.',
+    ] : []),
+    ...(part !== undefined && part !== 'summary' ? [] : [
     `- nextSteps: ${r(L.nextSteps)}. What to do next: which small things to start with${expert ? '' : ''}, for areas needing more support "${DELAY_ADVICE_EN.toLowerCase()}", and screen again in three months to see the change.`,
+    ]),
+    // 孩子的名字是中文時，模型偶爾整段用中文寫（2026-12-31 實測）
+    ...(part !== undefined ? ["- Write everything in English, but keep the child's name exactly as given, even when it is in Chinese."] : []),
+    ...(part === 'summary' ? ['- Output only summary and nextSteps. In nextSteps, just say which one or two areas to start with; do not add activities of your own, and do not list every area name again.'] : []),
   ].join('\n');
 
   const { child, answers } = input;
-  const flagged = flaggedDimensions(answers);
+  const mine = (d: T1DimensionAnswers) => part === undefined || typeof part === 'string' || part.includes(d.dimensionId);
+  const flagged = flaggedDimensions(answers).filter(mine);
   const lines: string[] = [];
   lines.push('Child:');
   lines.push(`- Name: ${child.name || 'your child'}`);
@@ -325,12 +346,25 @@ export function buildT1ReportPromptEn(input: T1ReportInput, options: T1ReportOpt
   }
   lines.push('');
   lines.push('Answers by area:');
-  for (const d of answers.dimensions) {
+  for (const d of answers.dimensions.filter(mine)) {
     lines.push(`[${nameEn(d)}] (dimensionId: ${d.dimensionId}) result: ${STATUS_WORDING_EN[d.status].label}`);
     if (d.items) for (const it of d.items) lines.push(`  - "${questionEn(it.questionId, it.text)}": ${ANSWER_EN[it.answer]}`);
     else lines.push('  - (answers to individual questions were not saved for this area)');
   }
   lines.push('');
+  if (part === 'lists') return { system, user: lines.join('\n').trimEnd() };
+  if (part === 'summary') {
+    const names = (status: string) => answers.dimensions.filter(d => d.status === status).map(nameEn).join(', ') || 'none';
+    lines.push(flagged.some(d => d.status === 'delay')
+      ? `Areas needing more support (the second sentence of summary must name every one of them, even if there are many): ${names('delay')}`
+      : 'Areas needing more support: none. Do not mention talking with a specialist about any area, and do not explain why.');
+    lines.push(`Areas needing a little support: ${names('borderline')}`);
+    lines.push(`Areas developing steadily: ${names('normal')}`);
+    lines.push(flagged.length
+      ? `Not every area is steady: do not write that the child is developing steadily in every area, and make the third sentence of summary suggest ${expert ? 'a one-on-one talk with a specialist' : 'the "in-depth assessment"'}.`
+      : 'Every area is steady.');
+    return { system, user: lines.join('\n') };
+  }
   lines.push(flagged.length
     ? `Areas that need a note (write perDimension for these, in this order): ${flagged.map(d => `${d.dimensionId} (${nameEn(d)}, ${STATUS_WORDING_EN[d.status].label})`).join(', ')}`
     : 'Areas that need a note: none (output perDimension as an empty array []).');
@@ -444,8 +478,8 @@ export function validateT1ReportEn(value: unknown, input: T1ReportInput, options
     if (n !== 3) errors.push(`summary: must be three sentences, got ${n}`);
   }
 
-  // 只在補的時候擋（同中文版）
-  if (options.salvage) {
+  // 只在補／拆段時擋（同中文版）
+  if (options.salvage || options.split) {
     const noRed = !flagged.some(d => d.status === 'delay');
     for (const { where, text: t } of texts) {
       if (flagged.length && /\bstead(?:y|ily) in (?:every|all)\b/i.test(t)) errors.push(`${where}: says every area is steady, but some are marked`);
@@ -514,7 +548,7 @@ export type T1ReportOutcomeEn = T1Outcome<T1RealReportEn>;
 
 export function generateT1ReportEn(input: T1ReportInput, engine: ProseEngine, options: T1ReportOptions = {}): Promise<T1ReportOutcomeEn> {
   return runT1Pipeline<T1RealReportEn>({
-    prompt: () => buildT1ReportPromptEn(input, options),
+    prompt: part => buildT1ReportPromptEn(input, options, part),
     validate: value => validateT1ReportEn(value, input, options),
     template: () => templateT1ReportEn(input, options),
     asModelOutput: asModelOutputEn,

@@ -8,8 +8,9 @@
  * 回來先過驗證器，不過就整份丟、退模板。模板也照這個孩子的作答組：哪幾方面被標記、哪幾題還不能。
  *
  * 做法照 T2 報告（`src/t2/report/generate.ts`、`proseV3.ts`）：引擎由呼叫端傳進來（正式站傳 T1 報告
- * 原本那一串：Qwen → 豆包 → DashScope → Gemini），**任一項不過，整份丟**，不重試、不局部修補；
+ * 原本那一串：Qwen → 豆包 → DashScope → Gemini），**任一項不過，整份丟**，不重試；
  * `aiEngine` 三種（引擎代號／`template:<引擎>`／`template:all_engines_failed`）。
+ * 使用者 2026-12-31 起多兩個開關（`pipeline.ts`）：只換掉沒過的那幾段（`repaired:<引擎>`）、拆成幾段同時叫。
  *
  * 【驗證器擋什麼】（規則在 `rules.ts`；使用者 2026-10-08 選 a 之後放寬）
  * 1. 形狀：五個欄位、字數範圍、條數；多出來的欄位也擋（模型自己加一個 `criticalMetrics` 就是編數字）。
@@ -26,13 +27,14 @@
 
 import { getT1AgeBand } from '../t1Data';
 import { ALL_CLEAR_SUMMARY, STATUS_WORDING, flaggedSummary } from '../utils/statusWording';
-import { ALL_ENGINES_FAILED, templateEngineLabel, type ProseEngine } from '../t2/report/generate';
+import type { ProseEngine } from '../t2/report/generate';
 import { charCount } from '../t2/report/prose';
 import { flaggedDimensions, itemsAnswered, t1AnswersOf, type T1Answers, type T1DimensionAnswers } from './answers';
 import { T1_REPORT_REAL_VERSION, type T1RealReport } from './shape';
+import { runT1Pipeline, type T1Outcome, type T1PipelineSwitches } from './pipeline';
 import { buildT1ReportPrompt } from './prompt';
 import {
-  NOTE_OPENING_1022, T1_REPORT_LIMITS, findAdviceMismatch, findTallySentence, findT1ReportViolations, sentencesOf, tidyDisclaimers,
+  DELAY_ADVICE, NOTE_OPENING_1022, T1_REPORT_LIMITS, findAdviceMismatch, findTallySentence, findT1ReportViolations, sentencesOf, tidyDisclaimers,
 } from './rules';
 
 export {
@@ -45,7 +47,7 @@ export {
  * `'1022'` ＝ 客戶 10/22 的新寫法：首席專家結論（`summary`）三句、不寫題數；被標記方面的說明以「这次看到的是：」開頭、
  * 接練法、沒有「这一项 N 题里」那種統計句。驗證器另擋統計句、說明的開頭、結論的句數。快照形狀與 `version` 不變。
  */
-export interface T1ReportOptions {
+export interface T1ReportOptions extends T1PipelineSwitches {
   writing?: '1022';
   /**
    * 1022 寫法結論第三句的下一步：不帶／`'t2'` ＝ 做「深度评估」（專案 A）；`'expert'` ＝ 约专家一对一说明
@@ -351,6 +353,8 @@ function templateT1ReportRaw(input: T1ReportInput, options: T1ReportOptions): T1
 // 驗證
 // ---------------------------------------------------------------------------
 
+const ALL_STEADY = /(?:各|所有|全部|每[一个]?|九个?)(?:个|项)?方面(?:目前|的)?(?:都|均)?发展(?:都|均|得)?(?:较|比较|很)?(?:稳定|平稳)/;
+
 const AI_FIELDS = ['summary', 'perDimension', 'rehabSuggestions', 'homeGuidance', 'nextSteps'] as const;
 
 export type T1ReportValidation = { ok: true; report: T1RealReport } | { ok: false; errors: string[] };
@@ -438,6 +442,17 @@ export function validateT1Report(value: unknown, input: T1ReportInput, options: 
     }
   }
 
+  // 有方面被標記卻寫「各方面发展稳定」：與下一句互相矛盾（九項全黃時模型常這樣寫，2026-12-31 實測）。
+  // 一個紅燈都沒有卻提「优先安排专业咨询」也是（同一天實測：「…不适用本次结果」）。
+  // 只在補／拆段時擋 —— 那時只換掉這一段；兩個開關都關著時照以前。
+  if (options.salvage || options.split) {
+    const noRed = !flagged.some(d => d.status === 'delay');
+    for (const { where, text } of texts) {
+      if (flagged.length && ALL_STEADY.test(text)) errors.push(`${where}：有方面被标记，却写各方面发展稳定`);
+      if (noRed && text.includes(DELAY_ADVICE)) errors.push(`${where}：没有需要较多支持的方面，却写了「${DELAY_ADVICE}」`);
+    }
+  }
+
   const questions = questionTextsOf(input.answers);
   for (const { where, text } of texts) for (const hit of findT1ReportViolations(text, questions)) errors.push(`${where}：用字 ${hit}`);
 
@@ -508,25 +523,16 @@ export function asModelOutput(report: T1RealReport): Record<string, unknown> {
 // 呼叫模型
 // ---------------------------------------------------------------------------
 
-export interface T1ReportOutcome {
-  report: T1RealReport;
-  isAiGenerated: boolean;
-  aiEngine: string;
-  /** 退模板的原因，只給日誌與測試，不給家長、不存。 */
-  errors: string[];
-}
+export type T1ReportOutcome = T1Outcome<T1RealReport>;
 
-/** 永遠回得出一份報告：模型過了用模型的，否則用模板。 */
-export async function generateT1Report(input: T1ReportInput, engine: ProseEngine, options: T1ReportOptions = {}): Promise<T1ReportOutcome> {
-  const { system, user } = buildT1ReportPrompt(input, options);
-  let raw: unknown;
-  let aiEngine: string;
-  try {
-    ({ report: raw, aiEngine } = await engine(system, user));
-  } catch (err: any) {
-    return { report: templateT1Report(input, options), isAiGenerated: false, aiEngine: ALL_ENGINES_FAILED, errors: [`所有引擎皆失敗：${err?.message ?? err}`] };
-  }
-  const checked = validateT1Report(raw, input, options);
-  if (checked.ok) return { report: checked.report, isAiGenerated: true, aiEngine, errors: [] };
-  return { report: templateT1Report(input, options), isAiGenerated: false, aiEngine: templateEngineLabel(aiEngine), errors: checked.errors };
+/** 永遠回得出一份報告：模型過了用模型的，否則用模板（`salvage` 開著時只換沒過的那幾段）。 */
+export function generateT1Report(input: T1ReportInput, engine: ProseEngine, options: T1ReportOptions = {}): Promise<T1ReportOutcome> {
+  return runT1Pipeline<T1RealReport>({
+    prompt: part => buildT1ReportPrompt(input, options, part),
+    validate: value => validateT1Report(value, input, options),
+    template: () => templateT1Report(input, options),
+    asModelOutput,
+    flaggedIds: flaggedDimensions(input.answers).map(d => d.dimensionId),
+    listCount: T1_REPORT_LIMITS.rehabCount,
+  }, engine, options);
 }

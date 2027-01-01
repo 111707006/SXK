@@ -51,7 +51,7 @@ export function BeianFooter() {
           href={MIIT_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="hover:text-brand-forest transition-colors"
+          className="inline-block py-1 hover:text-brand-forest transition-colors"
         >
           {ICP}
         </a>
@@ -62,7 +62,7 @@ export function BeianFooter() {
             href={policeUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="hover:text-brand-forest transition-colors"
+            className="inline-block py-1 hover:text-brand-forest transition-colors"
           >
             {POLICE}
           </a>

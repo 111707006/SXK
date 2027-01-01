@@ -12,6 +12,7 @@ import { WORDING_1022 } from '../wording1022';
 import { reportSourceLabel } from '../utils/reportSource';
 import { reportNumber } from '../utils/reportNumber';
 import type { RenderableReport } from '../utils/reportHistory';
+import { labelLines } from '../utils/labelLines';
 import {
   IntegrationGauges, NeuralNetworkTopology, WeeklyRehabPlanner, PrognosisTrajectoryChart,
 } from './ReportCharts';
@@ -501,12 +502,6 @@ export default function ReportBody({
   );
 }
 
-/** 雷達圖上的維度名：五個字以上在「与」前面折成兩行，字才放得大、也不會露出卡片（「生活自理与适应」曾被削掉一個字）。 */
-function labelLines(name: string): string[] {
-  const at = name.length > 4 ? name.indexOf('与') : -1;
-  return at > 0 ? [name.slice(0, at), name.slice(at)] : [name];
-}
-
 /**
  * 九大維度的雷達圖。
  *
@@ -528,7 +523,7 @@ function RadarSection({ scores, lang = 'zh' }: { scores: DimensionScore[]; lang?
   const attentionCount = redCount + yellowCount;
 
   // 雷达图参数
-  const cx = 160, cy = 160, maxR = 112;
+  const cx = 160, cy = 160, maxR = 102;
   const axes = sortedScores.length;
   const angleStep = axes > 0 ? (2 * Math.PI) / axes : 0;
 
@@ -542,6 +537,14 @@ function RadarSection({ scores, lang = 'zh' }: { scores: DimensionScore[]; lang?
       x: cx + r * Math.cos(angle),
       y: cy + r * Math.sin(angle),
     };
+  };
+
+  // 分數寫在點的外側；分數高時改寫在內側，不壓到外圈的方面名字；分數低時離中心留一段，九個數字才不會疊在一起。
+  const numberPoint = (index: number, value: number) => {
+    const angle = angleStep * index - Math.PI / 2;
+    const r = (Math.max(0, Math.min(value, 8)) / 8) * maxR;
+    const at = value > 6 ? r - 16 : Math.max(r + 16, 30);
+    return { x: cx + at * Math.cos(angle), y: cy + at * Math.sin(angle) };
   };
 
   // 生成数据多边形路径
@@ -647,12 +650,13 @@ function RadarSection({ scores, lang = 'zh' }: { scores: DimensionScore[]; lang?
           {/* 数据点 */}
           {sortedScores.map((s, i) => {
             const pt = getPoint(i, s.concernScore);
+            const num = numberPoint(i, s.concernScore);
             const color = look(s.status).hex;
             return (
               <g key={`point-${i}`}>
                 <circle cx={pt.x} cy={pt.y} r="4" fill={color} stroke="white" strokeWidth="2" />
                 {/* 数值标签 */}
-                <text x={pt.x} y={pt.y - 8} textAnchor="middle" fontSize="12" fontWeight="bold" fill={color}>
+                <text x={num.x} y={num.y + 6} textAnchor="middle" fontSize="17" fontWeight="bold" fill={color} stroke="white" strokeWidth="3" paintOrder="stroke">
                   {s.concernScore}
                 </text>
               </g>
@@ -662,7 +666,7 @@ function RadarSection({ scores, lang = 'zh' }: { scores: DimensionScore[]; lang?
           {/* 维度标签 */}
           {sortedScores.map((s, i) => {
             const angle = angleStep * i - Math.PI / 2;
-            const labelR = maxR + 20;
+            const labelR = maxR + 17;
             const lx = cx + labelR * Math.cos(angle);
             const ly = cy + labelR * Math.sin(angle);
 
@@ -676,12 +680,12 @@ function RadarSection({ scores, lang = 'zh' }: { scores: DimensionScore[]; lang?
               <text
                 key={`label-${i}`}
                 textAnchor={textAnchor}
-                fontSize="13"
+                fontSize="17"
                 fontWeight="600"
                 fill="#374151"
               >
                 {labelLines(lang === 'en' ? DIMENSION_SHORT_EN[s.dimensionId] ?? s.dimensionName : s.dimensionName).map((line, k, all) => (
-                  <tspan key={k} x={lx} y={ly + 4 + (k - (all.length - 1) / 2) * 15}>{line}</tspan>
+                  <tspan key={k} x={lx} y={ly + 6 + (k - (all.length - 1) / 2) * 19}>{line}</tspan>
                 ))}
               </text>
             );

@@ -7,6 +7,7 @@ import {
   ABILITY_MAP_COPY, ABILITY_MAP_COPY_EN, ABILITY_RING, abilityLinksFor, abilityName as abilityNameZh, abilityShortName,
   linkSentences as linkSentencesIn, type AbilityLinkView,
 } from '../t1report/abilityLinks';
+import { labelLines } from '../utils/labelLines';
 import { STATUS_HEX } from './ReportRealBlocks';
 import { STATUS_CLASS } from './reportStatusClass';
 
@@ -119,7 +120,9 @@ export function AbilityLinksMap({ scores, lang = 'zh' }: { scores: DimensionScor
           const name = abilityName(id);
           const anchor = p.cos > 0.3 ? 'start' : p.cos < -0.3 ? 'end' : 'middle';
           const lx = anchor === 'start' ? p.x + NODE_R + 6 : anchor === 'end' ? p.x - NODE_R - 6 : p.x;
-          const ly = anchor === 'middle' ? (p.sin < 0 ? p.y - NODE_R - 8 : p.y + NODE_R + 18) : p.y + 5;
+          const lines = labelLines(abilityShortName(id, lang));
+          const extra = (lines.length - 1) * 21;
+          const ly = anchor === 'middle' ? (p.sin < 0 ? p.y - NODE_R - 8 - extra : p.y + NODE_R + 20) : p.y + 7 - extra / 2;
           const picked = selectedNode === id;
           const dim = sel !== null && !picked && !(selectedLink && (selectedLink.a === id || selectedLink.b === id))
             && !(selectedNode && nodeLinks.some(l => l.a === id || l.b === id));
@@ -133,12 +136,16 @@ export function AbilityLinksMap({ scores, lang = 'zh' }: { scores: DimensionScor
               onClick={() => toggle({ kind: 'node', id })}
               onKeyDown={onActivate(() => toggle({ kind: 'node', id }))}
               className="cursor-pointer focus:outline-none"
-              opacity={dim ? 0.45 : 1}
+              opacity={dim ? 0.75 : 1}
             >
               <circle cx={p.x} cy={p.y} r={NODE_R + 6} fill="transparent" />
               <circle cx={p.x} cy={p.y} r={NODE_R} fill="white" stroke={colorOf(id)} strokeWidth={picked ? 5 : 3.5} />
               <circle cx={p.x} cy={p.y} r={NODE_R - 7} fill={colorOf(id)} />
-              <text x={lx} y={ly} textAnchor={anchor} fontSize="13" fontWeight="bold" fill="#2f3a2f">{abilityShortName(id, lang)}</text>
+              <text textAnchor={anchor} fontSize="19" fontWeight="bold" fill="#2f3a2f">
+                {lines.map((line, k) => (
+                  <tspan key={k} x={lx} y={ly + k * 21}>{line}</tspan>
+                ))}
+              </text>
             </g>
           );
         })}

@@ -663,7 +663,7 @@ npx tsx scripts/t1-report-compare.ts --all --writing 1022 --out <路径>   # 现
 - React 19，不需要 `import React from 'react'`
 - Tailwind CSS 4 使用 `@theme` 指令定义设计令牌
 - 品牌色系： moss/forest/clay/cream/stone 等自然色调
-- 字体：全站只用思源黑体（Noto Sans SC，OFL；2026-09 评审会议为规避版权风险定案）。字档自己放在 `dist/fonts/noto-sans-sc-<版本>/`（`vite.config.ts` 的 `brandFont()`），不走 Google Fonts；伺服器吐的 HTML 与 canvas 用 `src/brandFont.ts` 的 `BRAND_FONT_STACK`，不点名其他字型（`test/brandFont.test.ts`）。升级字型套件要一起改 `BRAND_FONT_VERSION`
+- 字体：全站只用思源黑体（Noto Sans SC，OFL；2026-09 评审会议为规避版权风险定案）。字档自己放在 `dist/fonts/noto-sans-sc-<版本>/`（`vite.config.ts` 的 `brandFont()`），不走 Google Fonts；伺服器吐的 HTML 与 canvas 用 `src/brandFont.ts` 的 `BRAND_FONT_STACK`，不点名其他字型（`test/brandFont.test.ts`）。升级字型套件要一起改 `BRAND_FONT_VERSION`。成人筛查的建置另外预载一个小字档（登入、首页固定会出现的字，`src/fonts/`；`scripts/font/siteFont.ts`），其余的字照旧由原本的片补；`test/siteFont.test.ts` 说少字、或升级套件时重跑 `npx tsx scripts/font-site-subset.ts`（要 Python 的 fonttools、brotli）
 
 ## 施工规则（2026-10-07 起，T2 v3）
 

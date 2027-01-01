@@ -5,6 +5,7 @@ import {createRequire} from 'module';
 import path from 'path';
 import {defineConfig, type Plugin} from 'vite';
 import {BRAND_FONT_CSS_HREF, BRAND_FONT_DIR, BRAND_FONT_VERSION} from './src/brandFont';
+import {buildSiteFont} from './scripts/font/siteFont';
 import {WORDING_1022} from './src/wording1022';
 
 /**
@@ -129,6 +130,10 @@ function shareCard1022(): Plugin {
  * - 首頁：`<head>` 注入那一行 `<link>`。不寫死在 `index.html`：寫死的話 Vite 會去打包它、
  *   找不到檔案；而版本號也只該寫在一個地方。
  *
+ * - 成人篩查（`VITE_APP_MODE=adhd`）：登入與首頁固定會出現的字另做成一個小字檔、`<head>` 先預載，其餘的字照舊由
+ *   那 101 片補（`scripts/font/siteFont.ts`）。首頁改連 `site-<雜湊>.css`；原本的 `index.css` 照樣放著
+ *   （伺服器自己吐的頁與後台導出連的是它）。
+ *
  * 套件版本與 `BRAND_FONT_VERSION` 不一致就停下來：路徑沒跟著換，伺服器那一年的快取會讓
  * 家長拿到舊字檔配新 CSS。
  */
@@ -150,14 +155,20 @@ function brandFont(): Plugin {
       .map(name => `files/${name}`),
   ];
   const known = new Set(assets);
+  const site =
+    process.env.VITE_APP_MODE === 'adhd'
+      ? buildSiteFont(__dirname, fs.readFileSync(path.join(pkgDir, 'index.css'), 'utf8'))
+      : null;
+  const siteFiles: Record<string, string | Buffer> = site?.files ?? {};
 
   return {
     name: 'sxk-brand-font',
     configureServer(server) {
       server.middlewares.use(`/${BRAND_FONT_DIR}`, (req, res, next) => {
         const rel = (req.url ?? '').split('?')[0].replace(/^\//, '');
-        if (!known.has(rel)) return next();
+        if (!known.has(rel) && !Object.hasOwn(siteFiles, rel)) return next();
         res.setHeader('Content-Type', rel.endsWith('.css') ? 'text/css; charset=utf-8' : 'font/woff2');
+        if (Object.hasOwn(siteFiles, rel)) return res.end(siteFiles[rel]);
         fs.createReadStream(path.join(pkgDir, rel)).pipe(res);
       });
     },
@@ -169,9 +180,21 @@ function brandFont(): Plugin {
           source: fs.readFileSync(path.join(pkgDir, rel)),
         });
       }
+      for (const [rel, source] of Object.entries(siteFiles)) {
+        this.emitFile({ type: 'asset', fileName: `${BRAND_FONT_DIR}/${rel}`, source });
+      }
     },
     transformIndexHtml() {
-      return [{ tag: 'link', attrs: { rel: 'stylesheet', href: BRAND_FONT_CSS_HREF }, injectTo: 'head' }];
+      if (!site) return [{ tag: 'link', attrs: { rel: 'stylesheet', href: BRAND_FONT_CSS_HREF }, injectTo: 'head' }];
+      // 預載：不等程式跑起來、畫面出來才發現要抓字。`crossorigin` 不能省，省了會抓兩次。
+      return [
+        {
+          tag: 'link',
+          attrs: { rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: true, href: `/${BRAND_FONT_DIR}/${site.fontName}` },
+          injectTo: 'head-prepend',
+        },
+        { tag: 'link', attrs: { rel: 'stylesheet', href: `/${BRAND_FONT_DIR}/${site.cssName}` }, injectTo: 'head' },
+      ];
     },
   };
 }

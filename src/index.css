@@ -101,6 +101,18 @@ body {
   background: var(--color-brand-moss);
 }
 
+/*
+ * 手機、平板上輸入框的字至少 16px（2027-01-02）：iPhone 點進小於 16px 的欄位會自動把整頁放大，填完要自己縮回來。
+ * 只看觸控（`pointer: coarse`），電腦照各欄位自己的字級。這條不在 `@layer` 裡，所以蓋得過 Tailwind 的 `text-xs`／`text-sm`。
+ */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='file']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 /* Animations */
 /*
  * 只淡入，不位移。原本有 `translateY(6px) → 0`：`.animate-fade-in` 用 `forwards` 把動畫的最後一格

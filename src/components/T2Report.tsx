@@ -222,7 +222,7 @@ export default function T2Report({ onBack, onBookService, childName, generateOnO
       type="button"
       onClick={onBack}
       disabled={busy}
-      className={`print:hidden flex items-center gap-1.5 text-xs font-semibold text-brand-charcoal hover:text-brand-forest transition ${busy ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
+      className={`tap-area print:hidden flex items-center gap-1.5 text-xs font-semibold text-brand-charcoal hover:text-brand-forest transition ${busy ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
     >
       <ArrowLeft size={16} />
       {backToLibrary ? '返回评估报告' : '返回问卷清单'}

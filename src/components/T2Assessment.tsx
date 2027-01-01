@@ -191,7 +191,7 @@ export default function T2Assessment({ onBack, onOpenReport }: T2AssessmentProps
       type="button"
       onClick={onClick}
       disabled={submitting}
-      className={`flex items-center gap-1.5 text-xs font-semibold text-brand-charcoal hover:text-brand-forest transition ${submitting ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
+      className={`tap-area flex items-center gap-1.5 text-xs font-semibold text-brand-charcoal hover:text-brand-forest transition ${submitting ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
     >
       <ArrowLeft size={16} />
       {label}

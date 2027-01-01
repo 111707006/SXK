@@ -431,7 +431,7 @@ function DetailBody({ activity: a, place, from, active, series }: {
             </ol>
           )}
           {guide && guide.principles.length > 3 && (
-            <button type="button" onClick={() => setAllPrinciples(v => !v)} className="mt-2 text-[13px] text-brand-forest flex items-center gap-0.5 cursor-pointer">
+            <button type="button" onClick={() => setAllPrinciples(v => !v)} className="tap-area mt-2 text-[13px] text-brand-forest flex items-center gap-0.5 cursor-pointer">
               {allPrinciples ? DETAIL.collapse : expandAll(guide.principles.length)}
               <ChevronDown size={14} className={allPrinciples ? 'rotate-180' : ''} />
             </button>
@@ -463,7 +463,7 @@ function DetailBody({ activity: a, place, from, active, series }: {
             <button
               type="button"
               onClick={() => nav.openSheet({ kind: 'actions', id: a.id, from })}
-              className="mt-3 text-[13px] text-brand-charcoal/80 flex items-center cursor-pointer"
+              className="tap-area mt-3 text-[13px] text-brand-charcoal/80 flex items-center cursor-pointer"
             >
               {guide && guide.shots.length > 0 ? DETAIL.stepsMoreWithSay : DETAIL.stepsMore}
               <ChevronRight size={14} />

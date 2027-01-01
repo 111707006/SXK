@@ -129,7 +129,7 @@ export default function HomeCarousel({ items, fill = false }: { items: HomeMedia
               aria-selected={i === at}
               aria-label={`看第 ${i + 1} 张`}
               onClick={() => go(i)}
-              className={`h-1.5 rounded-full transition-all cursor-pointer ${i === at ? 'w-4 bg-white' : 'w-1.5 bg-white/60'}`}
+              className={`relative h-1.5 rounded-full transition-all cursor-pointer before:absolute before:-inset-x-[3px] before:-inset-y-3 before:content-[''] ${i === at ? 'w-4 bg-white' : 'w-1.5 bg-white/60'}`}
             />
           ))}
         </div>

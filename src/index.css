@@ -113,6 +113,18 @@ body {
   }
 }
 
+/*
+ * 只有一行字高的按鈕（「返回」「查看」這類）：點得到的範圍上下各加 12px、左右各加 6px，外觀與排版不動（2027-01-02）。
+ */
+.tap-area {
+  position: relative;
+}
+.tap-area::before {
+  content: '';
+  position: absolute;
+  inset: -12px -6px;
+}
+
 /* Animations */
 /*
  * 只淡入，不位移。原本有 `translateY(6px) → 0`：`.animate-fade-in` 用 `forwards` 把動畫的最後一格

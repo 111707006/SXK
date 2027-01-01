@@ -61,7 +61,7 @@ export function SectionHead({ title, action, onAction }: { title: ReactNode; act
     <div className="flex items-baseline justify-between gap-2">
       <h3 className="text-[15px] font-black text-ledo-ink">{title}</h3>
       {action && (onAction ? (
-        <button type="button" onClick={onAction} className="whitespace-nowrap text-xs font-bold text-ledo-coral-ink cursor-pointer">{action}</button>
+        <button type="button" onClick={onAction} className="tap-area whitespace-nowrap text-xs font-bold text-ledo-coral-ink cursor-pointer">{action}</button>
       ) : (
         <span className="whitespace-nowrap text-xs text-ledo-ink-2">{action}</span>
       ))}

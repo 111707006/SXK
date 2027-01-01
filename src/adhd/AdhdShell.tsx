@@ -381,14 +381,14 @@ export default function AdhdShell() {
           <h1 className="text-base font-black text-brand-forest flex-1 min-w-0 leading-snug">{title}</h1>
           {identity && <span className="text-xs text-brand-charcoal/70 hidden sm:inline">{identity}</span>}
           {ageHome && (
-            <button type="button" onClick={() => pick(null)} className="shrink-0 whitespace-nowrap text-xs font-bold text-brand-forest hover:underline cursor-pointer">
+            <button type="button" onClick={() => pick(null)} className="tap-area shrink-0 whitespace-nowrap text-xs font-bold text-brand-forest hover:underline cursor-pointer">
               回首页
             </button>
           )}
           <button
             type="button"
             onClick={logoutToLogin}
-            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-bold text-brand-forest hover:underline cursor-pointer"
+            className="tap-area inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-bold text-brand-forest hover:underline cursor-pointer"
           >
             <LogOut size={13} />
             退出登录
@@ -494,7 +494,7 @@ export default function AdhdShell() {
                   </div>
                   <a
                     href={`${pageOf(it.module).path}?view=${it.id}`}
-                    className="inline-flex items-center gap-1 text-xs font-extrabold text-brand-forest hover:underline"
+                    className="tap-area inline-flex items-center gap-1 text-xs font-extrabold text-brand-forest hover:underline"
                   >
                     <FileText size={13} />
                     查看

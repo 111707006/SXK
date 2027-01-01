@@ -44,9 +44,10 @@ interface BirthDateSelectProps {
 }
 
 // 字級 16px 以上，iOS Safari 聚焦時才不會把整頁放大。
+// 手機上年份那一格放寬、左右邊距收窄：「2022 年」在 375 寬的手機上原本會被切掉最後一個字。
 const FIELD_SIZE = {
-  md: { field: 'pl-3 pr-8 py-3 rounded-2xl text-base', chevron: 14 },
-  sm: { field: 'pl-2.5 pr-7 py-2.5 rounded-xl text-base', chevron: 13 },
+  md: { field: 'pl-2 pr-5 sm:pl-3 sm:pr-8 py-3 rounded-2xl text-base', chevron: 14 },
+  sm: { field: 'pl-2 pr-5 sm:pl-2.5 sm:pr-7 py-2.5 rounded-xl text-base', chevron: 13 },
 } as const;
 
 export default function BirthDateSelect({
@@ -85,7 +86,7 @@ export default function BirthDateSelect({
   ];
 
   return (
-    <div className="grid grid-cols-3 gap-2">
+    <div className="grid grid-cols-[1.28fr_1fr_1fr] gap-1.5 max-[359px]:gap-1 sm:grid-cols-3 sm:gap-2">
       {parts.map(({ key, label, unit, options }) => (
         <div key={key} className="relative">
           <select
@@ -107,7 +108,7 @@ export default function BirthDateSelect({
           {/* appearance-none 拿掉了原生箭頭，補一個回去，否則它看起來像個文字欄位 */}
           <ChevronDown
             size={FIELD_SIZE[size].chevron}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-brand-charcoal/80 pointer-events-none"
+            className="absolute right-1.5 sm:right-2.5 top-1/2 -translate-y-1/2 text-brand-charcoal/80 pointer-events-none"
           />
         </div>
       ))}

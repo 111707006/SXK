@@ -186,7 +186,7 @@ function AgeHome({ host, notice, onPick }: { host: AdultModule; notice: string |
   return (
     <div className="min-h-screen bg-brand-cream/40 flex flex-col items-center justify-center gap-5 p-4 text-brand-charcoal">
       <h1 className="text-lg font-black text-brand-forest text-center">{copy.title}</h1>
-      <p className="text-xs text-brand-charcoal/70">请选择要做的筛查</p>
+      <p className="text-xs text-brand-charcoal/80">请选择要做的筛查</p>
       {notice && <SsoNotice text={notice} />}
       <div className="w-full max-w-md grid gap-3">
         <AgeCard group="child" name="儿少" desc={copy.child ?? ADULT_PAGES[childModule].title} onPick={onPick} />
@@ -379,7 +379,7 @@ export default function AdhdShell() {
         <div className="max-w-3xl mx-auto px-4 py-3 flex items-center gap-3">
           <BrandMark box="w-10 h-10 rounded-2xl bg-brand-forest text-white flex items-center justify-center font-extrabold overflow-hidden" />
           <h1 className="text-base font-black text-brand-forest flex-1 min-w-0 leading-snug">{title}</h1>
-          {identity && <span className="text-xs text-brand-charcoal/70 hidden sm:inline">{identity}</span>}
+          {identity && <span className="text-xs text-brand-charcoal/80 hidden sm:inline">{identity}</span>}
           {ageHome && (
             <button type="button" onClick={() => pick(null)} className="tap-area shrink-0 whitespace-nowrap text-xs font-bold text-brand-forest hover:underline cursor-pointer">
               回首页
@@ -480,15 +480,15 @@ export default function AdhdShell() {
         <section className="bg-white rounded-3xl border border-brand-stone/60 p-5 space-y-3">
           <h2 className="text-sm font-black text-brand-forest">我的结果</h2>
           {error && <p className="text-xs text-rose-700">{error}</p>}
-          {items === null && !error && <p className="text-xs text-brand-charcoal/60">读取中…</p>}
-          {items?.length === 0 && <p className="text-xs text-brand-charcoal/60">还没有完成的评估。</p>}
+          {items === null && !error && <p className="text-xs text-brand-charcoal/80">读取中…</p>}
+          {items?.length === 0 && <p className="text-xs text-brand-charcoal/80">还没有完成的评估。</p>}
           {items && items.length > 0 && (
             <ul className="divide-y divide-brand-stone/40">
               {items.map(it => (
                 <li key={it.id} className="py-3 flex items-center gap-3">
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-bold text-brand-charcoal truncate">{it.conclusionTitle}</p>
-                    <p className="text-xs text-brand-charcoal/60">
+                    <p className="text-xs text-brand-charcoal/80">
                       {pageOf(it.module).label} · {it.subjectName} · {when(it.updatedAt || it.createdAt)}
                     </p>
                   </div>
@@ -506,7 +506,7 @@ export default function AdhdShell() {
         </section>
       </main>
 
-      <footer className="max-w-3xl mx-auto px-4 pb-8 text-center text-[11px] text-brand-charcoal/50">
+      <footer className="max-w-3xl mx-auto px-4 pb-8 text-center text-xs text-brand-charcoal/80">
         © 2026 {title}
         <BeianFooter />
       </footer>

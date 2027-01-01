@@ -78,7 +78,7 @@ export function Tile({ tone, value, label, note, className = '', children }: {
     <div className={`flex min-w-0 flex-col gap-1 rounded-3xl p-3.5 ${t.bg} ${t.ink} ${className}`}>
       {value !== undefined && <span className="text-[28px] font-black leading-tight tabular-nums">{value}</span>}
       <span className="text-xs font-bold">{label}</span>
-      {note && <span className="text-xs opacity-90">{note}</span>}
+      {note && <span className="text-xs">{note}</span>}
       {children}
     </div>
   );

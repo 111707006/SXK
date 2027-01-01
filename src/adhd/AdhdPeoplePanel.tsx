@@ -163,7 +163,7 @@ export default function AdhdPeoplePanel({ onError, isGlobal = false }: { onError
                 清除
               </Button>
             )}
-            {data && <span className="text-brand-charcoal/50">共 {data.total} 笔</span>}
+            {data && <span className="text-brand-charcoal/80">共 {data.total} 笔</span>}
           </form>
         )}
         {loading && <Spinner />}
@@ -175,7 +175,7 @@ export default function AdhdPeoplePanel({ onError, isGlobal = false }: { onError
           <>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="text-[11px] text-brand-charcoal/50">
+                <thead className="text-xs text-brand-charcoal/80">
                   <tr>
                     <th className="py-2 pr-3">筛查</th>
                     <th className="py-2 pr-3">姓名</th>
